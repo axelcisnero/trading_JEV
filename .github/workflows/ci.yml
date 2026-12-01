@@ -3,18 +3,25 @@ name: CI
 # Las pruebas corren en cada push y en cada PR. Tienen que estar en verde antes de que
 # Axel apruebe un PR (RNF4 del PRD).
 on:
+  # Solo main y los PR: si se escucharan todas las ramas, cada PR correria dos veces.
   push:
-    branches: ["**"]
+    branches: [main]
   pull_request:
     branches: [main]
 
 permissions:
   contents: read
 
+# Un push nuevo sobre la misma rama cancela la ejecucion anterior.
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
 jobs:
   pruebas:
     name: Pruebas (pytest)
     runs-on: ubuntu-latest
+    timeout-minutes: 10
     steps:
       - name: Bajar el repo
         uses: actions/checkout@v4
@@ -41,6 +48,7 @@ jobs:
   secretos:
     name: Revisión de secretos
     runs-on: ubuntu-latest
+    timeout-minutes: 5
     steps:
       - name: Bajar el repo
         uses: actions/checkout@v4

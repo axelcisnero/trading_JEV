@@ -15,7 +15,8 @@ logs, la caché, la bitácora ni una captura.
 python tools/revisar_secretos.py
 ```
 
-Revisa los archivos que Git tiene registrados y lo que esté preparado para commit, y busca:
+Revisa todo lo que podría acabar en el repo —registrado, preparado y **también lo que aún no tiene
+`git add`**, porque esta revisión se corre antes de commitear— y busca:
 
 - archivos que nunca deben estar en el repo: `.env`, `secrets.toml`, `*.db`, `*.pem`, `*.key`,
   `_plantillas/`, `jev_cache/`
@@ -36,10 +37,24 @@ Un test que comprueba que el detector funciona necesita claves falsas, y el dete
 "OPENROUTER_API_KEY=sk-or-v1-0123456789abcdef"  # secreto-de-prueba
 ```
 
-Se usa **solo** para claves inventadas en `tests/` y para ejemplos de la documentación, nunca para
-callar un aviso incómodo. La marca silencia los patrones, pero **no** silencia el valor real de un
-secreto: esa comprobación se hace siempre, con marca o sin ella. Si ves esta marca en un PR fuera
-de un test o un ejemplo, es un hallazgo que bloquea.
+La marca tiene tres límites, para que no se convierta en la puerta de atrás:
+
+- **Solo vale dentro de `tests/`, `docs/` y `.claude/`.** En cualquier otro archivo no silencia
+  nada y además sale como hallazgo, así que no se puede callar un aviso incómodo poniéndola en
+  `app.py`.
+- **Nunca silencia el valor real de un secreto.** Esa comprobación se hace siempre, con marca o sin
+  ella.
+- Solo cuenta cuando de verdad está tapando algo: nombrarla en el CHANGELOG o en esta misma skill
+  no dispara nada.
+
+Si ves esta marca en un PR fuera de un test o un ejemplo, es un hallazgo que bloquea.
+
+### Si la revisión no puede revisar, se pone en rojo
+
+Si Git no responde (no es un repo, falta `git`, `safe.directory` en un contenedor) o no devuelve
+ningún archivo, el programa **falla a propósito** en vez de decir "sin hallazgos". Un control de
+seguridad que pasa en verde sin haber mirado nada es peor que no tenerlo, porque la casilla del PR
+se marca igual.
 
 ## Si algo se filtró
 
