@@ -50,6 +50,11 @@ PATRONES = [
 #: No se leen como texto: se revisan solo por su ruta.
 BINARIOS = {".pdf", ".png", ".jpg", ".jpeg", ".gif", ".ico", ".webp", ".drawio", ".xlsx", ".zip"}
 
+#: Una línea con esta marca no se revisa por patrón. Es para las claves inventadas de los tests
+#: y los ejemplos de la documentación. **No silencia el valor real de un secreto**: esa
+#: comprobación se hace siempre, con marca o sin ella.
+MARCA_PERMITIDA = "secreto-de-prueba"
+
 
 def git(*args: str) -> str:
     r = subprocess.run(["git", *args], cwd=RAIZ, capture_output=True, text=True,
@@ -111,15 +116,15 @@ def main() -> int:
         except (UnicodeDecodeError, OSError):
             continue
 
-        for patron, motivo in PATRONES:
-            encontrado = patron.search(texto)
-            if encontrado:
-                linea = texto[:encontrado.start()].count("\n") + 1
-                hallazgos.append(f"{ruta}:{linea}: {motivo}")
-
-        for nombre, valor in secretos.items():
-            if valor in texto:
-                hallazgos.append(f"{ruta}: contiene el valor real de {nombre}")
+        for numero, linea in enumerate(texto.splitlines(), 1):
+            if MARCA_PERMITIDA not in linea:
+                for patron, motivo in PATRONES:
+                    if patron.search(linea):
+                        hallazgos.append(f"{ruta}:{numero}: {motivo}")
+            # El valor real de un secreto no se puede silenciar con la marca.
+            for nombre, valor in secretos.items():
+                if valor in linea:
+                    hallazgos.append(f"{ruta}:{numero}: contiene el valor real de {nombre}")
 
     print(f"Archivos revisados: {len(rutas)}")
     print(f"Secretos presentes en esta máquina: {len(secretos)} de {len(nombres_de_secretos())}"

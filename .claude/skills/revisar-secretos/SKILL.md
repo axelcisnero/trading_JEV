@@ -26,6 +26,21 @@ Si encuentra algo, **imprime solo el nombre de la variable y el archivo, nunca e
 termina con código 1. La misma comprobación corre en la CI (`.github/workflows/ci.yml`), así que un
 PR con un secreto se pone en rojo solo.
 
+### Claves inventadas en tests y ejemplos
+
+Un test que comprueba que el detector funciona necesita claves falsas, y el detector las encuentra
+(pasó en el primer PR: la CI se puso roja por el propio archivo de pruebas). Para eso está la marca
+`secreto-de-prueba` al final de la línea:
+
+```python
+"OPENROUTER_API_KEY=sk-or-v1-0123456789abcdef"  # secreto-de-prueba
+```
+
+Se usa **solo** para claves inventadas en `tests/` y para ejemplos de la documentación, nunca para
+callar un aviso incómodo. La marca silencia los patrones, pero **no** silencia el valor real de un
+secreto: esa comprobación se hace siempre, con marca o sin ella. Si ves esta marca en un PR fuera
+de un test o un ejemplo, es un hallazgo que bloquea.
+
 ## Si algo se filtró
 
 1. No hagas push.

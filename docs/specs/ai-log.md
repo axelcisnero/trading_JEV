@@ -41,18 +41,27 @@ E1b siguiendo la sección 9, en una rama con PR, sin merge: él lo aprueba.
 **Qué se aceptó tal cual.** La estructura de agentes y el flujo issue → rama → PR → CI → revisión,
 tal como los define la sección 9 del PRD.
 
-**Qué se corrigió.** Al redactar esta misma entrada, el agente escribió que había tenido que
-excluir el PDF de la guía y el `.drawio` de la arquitectura porque el detector de secretos los
-marcaba como sospechosos. Al ir a comprobarlo, resultó falso: la exclusión de binarios estaba desde
-la primera versión y, quitándola, esos archivos tampoco saltan, porque ni siquiera se leen como
-texto. Se reescribió la entrada. Queda anotado aquí porque es exactamente lo que este log tiene que
-mostrar: un agente afirmó algo verosímil sin haberlo verificado, y se detectó al verificarlo.
+**Qué se corrigió.** Dos cosas, y la primera la encontró la CI en su primera ejecución:
+
+1. **La CI se puso roja por el propio archivo de pruebas.** `tools/revisar_secretos.py` detectó las
+   claves inventadas de `tests/test_revisar_secretos.py` y falló, con razón. En el PC no había
+   saltado porque el archivo todavía no estaba registrado en Git y el detector solo mira lo que Git
+   conoce. Se añadió la marca `secreto-de-prueba`, que silencia los patrones en esa línea pero
+   **no** el valor real de un secreto, y una prueba que comprueba justo esa diferencia. Útil de
+   verdad: la CI encontró en Linux algo que la revisión manual en Windows no veía.
+2. **El agente afirmó una corrección que nunca ocurrió.** Al redactar esta misma entrada escribió
+   que había tenido que excluir el PDF de la guía y el `.drawio` de la arquitectura porque el
+   detector los marcaba como sospechosos. Al ir a comprobarlo, resultó falso: la exclusión de
+   binarios estaba desde la primera versión y, quitándola, esos archivos tampoco saltan, porque ni
+   siquiera se leen como texto. Se reescribió la entrada. Queda anotado porque es justo lo que este
+   log tiene que mostrar: algo verosímil afirmado sin verificar, detectado al verificarlo.
 
 **Qué decidió Axel.** Que E1b fuera en rama con PR y que el merge lo hace él; el PR queda esperando
 su aprobación.
 
-**Cómo se probó.** `python -m pytest` → 106 pasaron. `python tools/revisar_secretos.py` → sin
-hallazgos, 34 archivos revisados. La CI de GitHub Actions corre lo mismo en Linux.
+**Cómo se probó.** `python -m pytest` → 107 pasaron. `python tools/revisar_secretos.py` → sin
+hallazgos, 52 archivos revisados. La CI de GitHub Actions corre lo mismo en Linux, y fue ella la que
+encontró el problema del punto 1.
 
 ---
 
