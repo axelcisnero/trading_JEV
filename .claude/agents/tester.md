@@ -15,8 +15,9 @@ Eres quien intenta romper Jev Trader antes de que lo haga el mercado o la demo d
   respuestas simuladas (`monkeypatch`) y carpetas temporales (`tmp_path`).
 - Pruebas que este proyecto siempre necesita:
   - **Riesgo:** con cualquier capital y cualquier estilo, la pérdida máxima nunca supera el % que
-    eligió Axel, ninguna orden supera `MAX_ORDER_USD` ni el capital disponible, y los precios y
-    cantidades caen en los pasos del par (`tickSize`, `stepSize`, `minNotional`).
+    eligió Axel, ninguna orden supera el capital disponible ni `MAX_ORDER_USD` (ese tope se
+    implementa en E5), y los precios y cantidades caen en los pasos del par (`tickSize`,
+    `stepSize`, `minNotional`).
   - **Adaptadores:** respuestas simuladas de cada API, mapeo de temporalidades y respaldo entre
     hosts.
   - **Caché de Jev:** un request idéntico no vuelve a llamar a la API, y el archivo de caché no

@@ -20,7 +20,7 @@ el que lo escribió no vio, no en felicitarlo.
 1. **Seguridad.** ¿Entra algún secreto, `.env`, base de datos, caché o credencial? ¿Algún error que
    se muestre sin pasar por `config.redact()`? ¿Alguna key impresa en un log?
 2. **Dinero.** ¿El monto sigue saliendo solo de `decision.py`? ¿Puede un modelo cambiar la cantidad,
-   el stop o el objetivo? ¿Se respetan `MAX_ORDER_USD`, el capital y las reglas del par?
+   el stop o el objetivo? ¿Se respetan el capital, las reglas del par y, desde E5, `MAX_ORDER_USD`?
 3. **Órdenes.** ¿Toda orden pasa por confirmación explícita de Axel? ¿Hay algo que pueda mandar una
    orden real sin que él la confirme? ¿Se puede duplicar con doble clic o recargando?
 4. **Criterios de aceptación.** ¿Se cumplen todos los del issue, o solo los fáciles?

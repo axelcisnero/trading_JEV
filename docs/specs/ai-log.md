@@ -56,12 +56,44 @@ tal como los define la sección 9 del PRD.
    siquiera se leen como texto. Se reescribió la entrada. Queda anotado porque es justo lo que este
    log tiene que mostrar: algo verosímil afirmado sin verificar, detectado al verificarlo.
 
+**Qué dijo el Revisor.** Veredicto: *aprobable con cambios menores*. Nada del PR ponía en riesgo un
+secreto ni tocaba dinero, órdenes o la decisión, pero encontró tres cosas que sí importaban en el
+propio detector de secretos, y las tres se arreglaron:
+
+1. **Fallaba hacia verde.** Si Git no respondía (no es un repo, falta `git`, `safe.directory` en un
+   contenedor), `archivos()` devolvía una lista vacía y el programa imprimía "sin hallazgos" y
+   terminaba en 0. Un control de seguridad que pasa en verde sin haber mirado nada es peor que no
+   tenerlo, porque la casilla del PR se marca igual. Ahora falla en rojo a propósito.
+2. **Solo miraba lo registrado en Git,** que es la causa de raíz de la CI roja: la skill manda
+   correr la revisión *antes* de commitear, justo cuando el archivo nuevo todavía no está
+   registrado. El arreglo anterior tapaba el síntoma. Ahora también revisa lo que no tiene
+   `git add`.
+3. **La marca `secreto-de-prueba` valía en cualquier archivo,** así que un comentario en `app.py`
+   podía silenciar un aviso. Ahora solo vale en `tests/`, `docs/` y `.claude/`, y fuera de ahí es un
+   hallazgo.
+
+También señaló falsos positivos del patrón de "cadena larga": un sha256 escrito entero (que
+`CLAUDE.md` documenta como nombre de la caché), un `--hash=sha256:` de requirements y una URL de
+GitHub con el sha de un commit habrían puesto la CI roja sin que hubiera ningún secreto. Se
+descartan los hashes por longitud y se exige que la cadena mezcle mayúsculas, minúsculas y dígitos.
+Y faltaba detectar JWT, relevante para el login de Google de E2: se agregó.
+
+De sus observaciones no bloqueantes, se aceptaron dos (cada PR corría la CI dos veces: se limita
+`push` a `main` y se agrega `concurrency` y `timeout-minutes`; y `outcome.md` daba por hechos
+indicadores que todavía no existen, como `MAX_ORDER_USD` o el panel "Cómo se decidió": ahora dicen
+en qué etapa llegan). Se descartó una: fijar las acciones de GitHub por SHA en vez de por tag
+mayor, que se deja anotado para cuando la CI despliegue en el VPS. Y se mantuvo
+`test_el_repo_actual_esta_limpio` pese a que duplica el trabajo del job de la CI, porque es el que
+avisa en el PC antes de subir.
+
 **Qué decidió Axel.** Que E1b fuera en rama con PR y que el merge lo hace él; el PR queda esperando
 su aprobación.
 
-**Cómo se probó.** `python -m pytest` → 107 pasaron. `python tools/revisar_secretos.py` → sin
+**Cómo se probó.** `python -m pytest` → 117 pasaron. `python tools/revisar_secretos.py` → sin
 hallazgos, 52 archivos revisados. La CI de GitHub Actions corre lo mismo en Linux, y fue ella la que
-encontró el problema del punto 1.
+encontró el problema del punto 1. Cada arreglo pedido por el Revisor lleva su prueba: que falle en
+rojo si Git no responde, que revise lo que no está registrado, que la marca fuera de su sitio sea un
+hallazgo, y que un sha256 o una URL larga no la disparen.
 
 ---
 

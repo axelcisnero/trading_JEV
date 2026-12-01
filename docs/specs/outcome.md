@@ -39,14 +39,16 @@ acciones de EE. UU. (Alpaca). Quiere decidir con orden, no con impulso.
 
 ## Cómo sabremos que se logró
 
+Lo que ya se mide hoy no lleva marca; lo que todavía no existe dice en qué etapa llega.
+
 | Indicador | Meta | Dónde se mide |
 |---|---|---|
 | Análisis registrados con su razón | 100 % | tabla `decisiones` de la bitácora |
 | La pérdida por operación no supera el % elegido | 100 % | pruebas de riesgo en `tests/test_decision.py` |
-| Ninguna orden supera `MAX_ORDER_USD` | 100 % | tope duro en `decision.py` + pruebas |
-| Operaciones de prueba registradas antes de la demo | ≥ 30 | dashboard |
-| El asistente entiende bien las noticias pegadas | ≥ 95 % de JSON válido | evaluación de modelos (`eval/`) |
-| Un análisis deja la traza de los 6 agentes | 100 % | panel "Cómo se decidió" |
+| Ninguna orden supera `MAX_ORDER_USD` | 100 % | tope duro en `decision.py` + pruebas · **pendiente, llega en E5** |
+| Operaciones de prueba registradas antes de la demo | ≥ 30 | dashboard · **pendiente, llega en E6** |
+| El asistente entiende bien las noticias pegadas | ≥ 95 % de JSON válido | evaluación de modelos (`eval/`) · **pendiente, llega en E4** |
+| Un análisis deja la traza de los 6 agentes | 100 % | panel "Cómo se decidió" · **pendiente, llega en E4** |
 
 ## Decisiones que no se negocian
 

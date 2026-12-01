@@ -13,7 +13,9 @@ Las fechas van en `AAAA-MM-DD`. El detalle de qué hizo cada agente está en
   AI Development Log (#1).
 - Integración continua en GitHub Actions: pytest y revisión de secretos en cada push y cada PR (#1).
 - `tools/revisar_secretos.py`: busca claves, credenciales y datos locales antes de subir, y nunca
-  imprime un valor. Las claves inventadas de los tests se marcan con `secreto-de-prueba`, que no
+  imprime un valor. Revisa también lo que todavía no tiene `git add`, detecta JWT, descarta hashes
+  para no dar falsos positivos y **falla en rojo si no puede revisar**. Las claves inventadas de los
+  tests se marcan con `secreto-de-prueba`, que solo vale en `tests/`, `docs/` y `.claude/` y nunca
   silencia el valor real de un secreto (#1).
 - Plantillas de issue y de PR en `.github/` (#1).
 - `docs/specs/outcome.md` y `docs/specs/ai-log.md` (#1).
