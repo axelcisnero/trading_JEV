@@ -1,0 +1,39 @@
+# --- Secretos y credenciales: nada de esto entra NUNCA al repo ---
+.env
+.env.*
+!.env.example
+**/secrets.toml
+*.pem
+*.key
+*.ppk
+*.p12
+*.pfx
+id_rsa*
+id_ed25519*
+_plantillas/
+.claude/settings.local.json
+
+# --- Datos locales de Axel (bitácora, caché de Jev, evaluaciones) ---
+*.db
+*.sqlite
+*.sqlite3
+jev_cache/
+eval/resultados/
+data/
+*.log
+
+# --- Python ---
+.venv/
+venv/
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.ruff_cache/
+
+# --- Sistema y editores ---
+Thumbs.db
+desktop.ini
+.DS_Store
+.idea/
+.vscode/
+_to_delete/

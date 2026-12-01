@@ -1,0 +1,10 @@
+# La app solo escucha en esta computadora: nada de exponerla a la red ni a internet.
+[server]
+address = "127.0.0.1"
+port = 8501
+headless = false
+
+[browser]
+gatherUsageStats = false
+serverAddress = "localhost"
+serverPort = 8501

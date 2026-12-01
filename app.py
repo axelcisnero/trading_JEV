@@ -1,0 +1,381 @@
+"""Jev Trader — pantalla principal.
+
+Arrancar con doble clic en «Jev Trader.bat», o:  streamlit run app.py
+
+Esta pantalla solo pregunta y muestra. Quien decide es jev.py (las preguntas a Jev)
+y decision.py (las reglas y el tamaño de la posición).
+"""
+import streamlit as st
+
+import config
+import decision as dec
+import indicators
+import jev
+import journal
+import llm
+from markets import etiquetas, fuente
+
+st.set_page_config(page_title="Jev Trader", page_icon="📈", layout="wide")
+ss = st.session_state
+
+MONEDAS = {
+    "Bitcoin (BTC)": "BTCUSDT",
+    "Ethereum (ETH)": "ETHUSDT",
+    "Solana (SOL)": "SOLUSDT",
+    "BNB": "BNBUSDT",
+    "XRP": "XRPUSDT",
+    "Cardano (ADA)": "ADAUSDT",
+    "Dogecoin (DOGE)": "DOGEUSDT",
+    "Otra (la escribo yo)": None,
+}
+
+# Las etiquetas viven en markets/base.py. Por ahora se ofrecen las mismas cuatro de siempre;
+# en E3 se abren las seis del PRD añadiendo "1w" y "1M" a esta tupla.
+TEMPORALIDADES = etiquetas(("15m", "1h", "4h", "1d"))
+
+HORIZONTES = {
+    "Unas horas (intradía)": "horas (intradía)",
+    "Unos días (swing)": "días (swing)",
+    "Unas semanas": "semanas",
+}
+
+PERFILES = {
+    "Prudente": dict(riesgo_pct=0.5, umbral_confianza=0.6, zona_gris=0.10, min_prob_long=0.65,
+                     min_tendencia_long=3.0, max_noticia_negativa=0.3, max_sobreextendido=0.5,
+                     atr_mult=2.0, rr=2.5),
+    "Normal": dict(riesgo_pct=1.0, umbral_confianza=0.5, zona_gris=0.15, min_prob_long=0.60,
+                   min_tendencia_long=2.5, max_noticia_negativa=0.4, max_sobreextendido=0.6,
+                   atr_mult=1.5, rr=2.0),
+    "Atrevido": dict(riesgo_pct=2.0, umbral_confianza=0.4, zona_gris=0.15, min_prob_long=0.55,
+                     min_tendencia_long=2.0, max_noticia_negativa=0.5, max_sobreextendido=0.7,
+                     atr_mult=1.25, rr=1.5),
+}
+PERFIL_AYUDA = ["Pocas señales, stop ancho, arriesgas poco.",
+                "Lo habitual: 1 % del capital por operación.",
+                "Más señales y más riesgo. Solo cuando ya midas tus resultados."]
+
+VEREDICTOS = {
+    "COMPRAR": ("✅ Señal de compra", "green",
+                "Se cumplen todas tus condiciones. Abajo tienes el precio, el stop y la cantidad exacta."),
+    "REVISIÓN MANUAL": ("🟡 Dudoso — míralo tú", "orange",
+                        "Casi todo apunta a comprar, pero Jev no lo ve claro. "
+                        "Mira el gráfico o espera a la siguiente vela."),
+    "SEÑAL BAJISTA — NO COMPRAR": ("🔻 El mercado apunta hacia abajo", "red",
+                                   "No es momento de comprar. En spot no puedes ponerte corto."),
+    "NO OPERAR": ("⛔ No operar ahora", "gray",
+                  "Falta alguna condición. Quedarse fuera también es operar bien."),
+}
+
+ETIQUETAS_JEV = {
+    "noticia_negativa": "Riesgo por noticias",
+    "sentimiento_favorable": "Ánimo del mercado",
+    "sobreextendido": "Precio estirado",
+    "grafico_alcista": "Tu captura es alcista",
+}
+
+
+# ---------------- Ayudas ----------------
+
+def nivel(p: float) -> str:
+    return "bajo" if p < 0.34 else ("medio" if p < 0.67 else "alto")
+
+
+def mensaje_error(e: Exception, simbolo: str = "") -> str:
+    t = config.redact(str(e))
+    if "No se pudo consultar Binance" in t:
+        return (f"No pude leer el mercado. Puede que el par **{simbolo}** no exista en Binance spot "
+                "(se escribe junto y en mayúsculas, por ejemplo BTCUSDT) o que no haya internet.")
+    if "JEV_API_KEY" in t:
+        return "Falta la clave de Jev en este PC. Mira la pestaña **Ayuda**."
+    return "Algo falló: " + t
+
+
+@st.cache_data(ttl=120, show_spinner=False)
+def cargar_mercado(simbolo: str, tf: str, nombre_fuente: str = "binance"):
+    """Velas, resumen de indicadores y reglas del activo. En E3 llegan más fuentes."""
+    m = fuente(nombre_fuente)
+    df = m.get_candles(simbolo, tf)
+    return df, indicators.summarize(df), m.get_rules(simbolo)
+
+
+# ---------------- Barra lateral: dinero y estilo ----------------
+
+with st.sidebar:
+    st.header("Tu dinero")
+    capital = st.number_input("¿Cuánto puedes poner en esta operación? (USDT)",
+                              min_value=10.0, value=100.0, step=50.0)
+    estilo = st.radio("Tu estilo", list(PERFILES), index=1, captions=PERFIL_AYUDA)
+    cfg = dict(PERFILES[estilo])
+    usar_cache = True
+
+    with st.expander("Ajustes avanzados"):
+        st.caption("Si no sabes qué tocar, no toques nada: el estilo de arriba ya los fija.")
+        cfg["riesgo_pct"] = st.slider("Riesgo por operación (% del capital)", 0.25, 5.0,
+                                      float(cfg["riesgo_pct"]), 0.25)
+        cfg["rr"] = st.slider("Por cada 1 que arriesgo, quiero ganar", 1.0, 4.0, float(cfg["rr"]), 0.5)
+        cfg["atr_mult"] = st.slider(
+            "Distancia del stop (× volatilidad)", 0.5, 3.0, float(cfg["atr_mult"]), 0.25,
+            help="Más alto = stop más lejos, cantidad menor y menos probable que te saquen por ruido.")
+        cfg["umbral_confianza"] = st.slider("Claridad mínima de Jev", 0.0, 1.0,
+                                            float(cfg["umbral_confianza"]), 0.05)
+        cfg["min_prob_long"] = st.slider("Probabilidad mínima de que suba", 0.0, 1.0,
+                                         float(cfg["min_prob_long"]), 0.05)
+        cfg["min_tendencia_long"] = st.slider("Fuerza mínima de la tendencia (0-4)", 0.0, 4.0,
+                                              float(cfg["min_tendencia_long"]), 0.25)
+        cfg["max_noticia_negativa"] = st.slider("Riesgo máximo por noticias", 0.0, 1.0,
+                                                float(cfg["max_noticia_negativa"]), 0.05)
+        cfg["max_sobreextendido"] = st.slider("Precio estirado: máximo tolerado", 0.0, 1.0,
+                                              float(cfg["max_sobreextendido"]), 0.05)
+        usar_cache = st.checkbox(
+            "Reutilizar análisis idénticos", value=True,
+            help="Si vuelves a pedir exactamente lo mismo, se reutiliza la respuesta guardada.")
+
+    perfil = dec.Perfil(capital=capital, **cfg)
+    st.info(f"Si salta el stop pierdes como mucho **{capital * cfg['riesgo_pct'] / 100:.2f} USDT**.")
+
+    st.divider()
+    jev_ok = config.jev_key_available()
+    st.caption(("✅ Jev conectado" if jev_ok else "❌ Falta la clave de Jev — mira la pestaña Ayuda")
+               + " · " + ("✅ Resumen con IA activo" if llm.available()
+                          else "Resumen con IA: no configurado (opcional)"))
+
+tab_analizar, tab_ops, tab_ayuda = st.tabs(["Analizar", "Mis operaciones", "Ayuda"])
+
+
+# ================= ANALIZAR =================
+
+with tab_analizar:
+    st.title("Jev Trader")
+    st.caption("Elige la moneda, pega lo que esté pasando y pulsa Analizar. Te digo si hay compra, "
+               "a qué precio, cuánto comprar y dónde poner el stop. Las órdenes las pones tú en Binance.")
+
+    c1, c2, c3 = st.columns(3)
+    etiqueta = c1.selectbox("Moneda", list(MONEDAS))
+    simbolo = MONEDAS[etiqueta]
+    if simbolo is None:
+        simbolo = c1.text_input("Escríbelo tal cual está en Binance", "BTCUSDT").upper().strip()
+    tf = TEMPORALIDADES[c2.selectbox("Temporalidad", list(TEMPORALIDADES), index=2)]
+    horizonte = HORIZONTES[c3.selectbox("¿Cuánto aguantarías la operación?", list(HORIZONTES), index=1)]
+
+    with st.expander("¿Está pasando algo? Noticias, redes y captura (opcional, pero mejora la decisión)"):
+        n1, n2 = st.columns(2)
+        noticias = n1.text_area("Noticias que has leído", height=150,
+                                placeholder="Pega titulares o resúmenes, en español o inglés.")
+        redes = n2.text_area("Qué se dice en redes", height=150,
+                             placeholder="X, Reddit, Telegram, grupos...")
+        captura = st.file_uploader("Captura de tu gráfico", type=["png", "jpg", "jpeg"],
+                                   help="Opcional. Si la subes, Jev también mira el dibujo de las velas.")
+        usar_llm = llm.available() and st.checkbox("Ordenar el texto con IA antes de enviarlo", value=True)
+
+    if not jev_ok:
+        st.error("No encuentro la clave de Jev en este PC, así que no puedo analizar. "
+                 "En la pestaña **Ayuda** te explico cómo dejarla puesta.")
+
+    if st.button("🔎 Analizar ahora", type="primary", width="stretch", disabled=not jev_ok):
+        datos = None
+        try:
+            with st.spinner("Leyendo el mercado en Binance..."):
+                datos = cargar_mercado(simbolo, tf)
+        except Exception as e:
+            st.error(mensaje_error(e, simbolo))
+
+        if datos:
+            df, ind, filtros = datos
+            ctx = None
+            if usar_llm and (noticias or redes):
+                try:
+                    with st.spinner("Ordenando tus noticias..."):
+                        ctx = llm.preparar_contexto(simbolo, tf, ind, noticias, redes)
+                except Exception as e:
+                    st.warning("No pude usar la IA de texto, sigo sin ella. " + config.redact(str(e)))
+
+            state = {
+                "activo": simbolo,
+                "mercado": "Binance spot (solo compras, sin apalancamiento)",
+                "timeframe": tf,
+                "horizonte": horizonte,
+                "indicadores": ind,
+            }
+            if ctx:
+                state["contexto"] = {k: v for k, v in ctx.items() if k != "preguntas_para_el_usuario"}
+            else:
+                state["noticias"] = noticias or "(sin noticias)"
+                state["redes_sociales"] = redes or "(sin datos)"
+
+            img = captura.getvalue() if captura else None
+            fmt = captura.name.rsplit(".", 1)[-1] if captura else "png"
+            answers = None
+            try:
+                with st.spinner("Jev está decidiendo..."):
+                    answers, debug = jev.ask(state, img, fmt, use_cache=usar_cache)
+            except Exception as e:
+                st.error(mensaje_error(e))
+
+            if answers:
+                d = dec.decidir(answers, ind, filtros, perfil, simbolo)
+                ss.res = {"simbolo": simbolo, "tf": tf, "ind": ind, "df": df, "filtros": filtros,
+                          "answers": answers, "debug": debug, "ctx": ctx,
+                          "journal_id": journal.guardar(simbolo, tf, d, answers, state)}
+
+    # ---- Resultado (se recalcula si cambias el dinero o el estilo) ----
+    if "res" in ss:
+        r = ss.res
+        a = r["answers"]
+        d = dec.decidir(a, r["ind"], r["filtros"], perfil, r["simbolo"])
+        titulo, color, explica = VEREDICTOS.get(d["accion"], (d["accion"], "gray", ""))
+
+        st.divider()
+        st.markdown(f"## :{color}[{titulo}]")
+        st.write(f"**{r['simbolo']}** · {r['tf']} · {explica}")
+
+        if d["accion"] == "COMPRAR":
+            m = st.columns(4)
+            m[0].metric("Compra a", f"{d['entrada']:g}")
+            m[1].metric("Stop loss", f"{d['stop']:g}", delta=f"-{d['perdida_max']:.2f} USDT",
+                        delta_color="inverse")
+            m[2].metric("Objetivo", f"{d['take_profit']:g}", delta=f"+{d['ganancia_obj']:.2f} USDT")
+            m[3].metric("Cantidad", f"{d['cantidad']:g}", help="Cuánto comprar del activo")
+            st.caption(f"Son unos {d['notional']:.2f} USDT de los {capital:.2f} que tienes.")
+
+            with st.container(border=True):
+                st.markdown("#### Cómo poner la orden en Binance")
+                for i, p in enumerate(d["pasos"], 1):
+                    st.markdown(f"{i}. {p}")
+
+        with st.container(border=True):
+            c1, c2 = st.columns(2)
+            with c1:
+                st.markdown("**Qué se cumplió y qué no**")
+                for nombre, ok, detalle in d["checks"]:
+                    st.markdown(f"{'✅' if ok else '❌'} **{nombre}** · {detalle}")
+                for n in d["notas"]:
+                    st.caption(n)
+            with c2:
+                st.markdown("**Cómo lo ve Jev**")
+                dirn = a["direccion"]
+                p_long = dirn["probabilities"].get("long", 0)
+                st.markdown(f"Jev dice que **{dec.TRADUCCION.get(dirn['choice'], dirn['choice'])}**, "
+                            f"y lo ve con una claridad del {dirn.get('confidence', 0):.0%}.")
+                st.progress(p_long, text=f"Probabilidad de que suba: {p_long:.0%}")
+                st.progress(a["fuerza_tendencia"]["score"] / 4,
+                            text=f"Fuerza de la tendencia: {a['fuerza_tendencia']['score']:.1f} de 4")
+                for k, et in ETIQUETAS_JEV.items():
+                    if k in a:
+                        v = a[k]["noul"]
+                        st.progress(v, text=f"{et}: {v:.0%} ({nivel(v)})")
+                st.caption("La claridad dice qué tan nítidos son los datos, no si vas a ganar.")
+
+        if r.get("ctx"):
+            with st.expander("Resumen de tus noticias (hecho con IA)"):
+                st.write(r["ctx"].get("resumen_noticias", ""))
+                if r["ctx"].get("riesgos"):
+                    st.warning("Riesgos: " + " · ".join(r["ctx"]["riesgos"]))
+
+        with st.expander("El mercado ahora", expanded=d["accion"] == "COMPRAR"):
+            ind = r["ind"]
+            m = st.columns(4)
+            m[0].metric("Precio", f"{ind['precio']:g}")
+            m[1].metric("RSI 14", ind["rsi14"],
+                        help="Menos de 30 = muy vendido. Más de 70 = muy comprado.")
+            m[2].metric("Volatilidad (ATR)", f"{ind['atr_pct']} %")
+            m[3].metric("Últimas 24 velas", f"{ind['variacion_ultimas_24_velas_pct']} %")
+            st.line_chart(indicators.add_indicators(r["df"])[["close", "ema20", "ema50", "ema200"]].tail(150))
+
+        with st.expander("Detalle técnico"):
+            st.caption(f"Respuesta de Jev desde "
+                       f"{'la copia guardada' if r['debug']['desde_cache'] else 'la API'}"
+                       f" · modelo {r['debug']['modelo_respuesta']}"
+                       f" · guardada en Mis operaciones con el número {r['journal_id']}.")
+            st.json(a)
+            st.json(r["debug"])
+
+
+# ================= MIS OPERACIONES =================
+
+with tab_ops:
+    st.title("Mis operaciones")
+    s = journal.estadisticas()
+    c = st.columns(3)
+    c[0].metric("Operaciones cerradas", s["operaciones_cerradas"])
+    c[1].metric("Acierto", f"{s['win_rate_pct']} %" if s["win_rate_pct"] is not None else "—")
+    c[2].metric("Resultado total (USDT)", s["pnl_total"])
+
+    df_ops = journal.listar()
+    if not len(df_ops):
+        st.info("Todavía no hay nada. Cada vez que pulses **Analizar** se guarda aquí la decisión, "
+                "la hayas operado o no.")
+    else:
+        vista = df_ops.copy()
+        vista["fecha"] = vista["fecha"].astype(str).str.replace("T", " ").str[:16]
+        vista = vista.rename(columns={"id": "Nº", "fecha": "Fecha", "simbolo": "Par",
+                                       "timeframe": "Velas", "accion": "Decisión", "puntaje": "Puntaje",
+                                       "confianza": "Claridad", "entrada": "Entrada", "stop": "Stop",
+                                       "take_profit": "Objetivo", "cantidad": "Cantidad",
+                                       "resultado": "Resultado", "pnl": "USDT", "notas": "Notas"})
+        st.dataframe(vista, width="stretch", hide_index=True)
+
+        st.subheader("Apunta cómo terminó")
+
+        def etiqueta_op(i: int) -> str:
+            fila = df_ops[df_ops.id == i].iloc[0]
+            return f"Nº {i} · {fila.simbolo} · {fila.accion} · {str(fila.fecha)[:16].replace('T', ' ')}"
+
+        with st.form("resultado"):
+            c = st.columns([3, 2, 2, 3])
+            id_ = c[0].selectbox("¿Cuál?", df_ops.id.tolist(), format_func=etiqueta_op)
+            res = c[1].selectbox("¿Cómo terminó?", ["ganada", "perdida", "breakeven", "no ejecutada"])
+            pnl = c[2].number_input("Ganaste o perdiste (USDT)", value=0.0, step=0.5)
+            notas = c[3].text_input("Nota para ti", placeholder="Qué harías distinto")
+            if st.form_submit_button("Guardar", type="primary"):
+                journal.actualizar_resultado(int(id_), res, pnl, notas)
+                st.rerun()
+        st.caption("Con unas 30 operaciones apuntadas ya se ve si el sistema te funciona. "
+                   "Hasta entonces, montos mínimos.")
+
+
+# ================= AYUDA =================
+
+with tab_ayuda:
+    st.title("Ayuda")
+    st.markdown("""
+### Qué hace esta app
+1. Lee las velas reales de Binance y calcula los indicadores (RSI, medias, ATR, MACD).
+2. Le pasa todo eso a **Jev**, que responde preguntas concretas: ¿sube o baja?, ¿qué tan fuerte es la
+   tendencia?, ¿hay malas noticias?, ¿el precio está estirado?
+3. Las **reglas del programa** deciden y calculan la cantidad con tu dinero y tu riesgo.
+   El monto nunca lo inventa un modelo: sale de `cantidad = dinero × riesgo% ÷ (entrada − stop)`.
+4. Guarda la decisión en **Mis operaciones** para que luego midas si te funciona.
+
+**La app no pone órdenes.** Te da los números y tú los escribes en Binance.
+
+### Cómo se usa
+1. En la barra de la izquierda pon cuánto dinero vas a usar y elige tu estilo.
+2. Elige la moneda y la temporalidad.
+3. Si hay noticias o movimiento en redes, pégalo. Si tienes una captura del gráfico, súbela.
+4. Pulsa **Analizar ahora** y lee el veredicto.
+5. Si operas, vuelve luego a **Mis operaciones** y apunta cómo terminó.
+
+### Qué significa cada veredicto
+- **✅ Señal de compra**: se cumple todo. Tienes precio de entrada, stop, objetivo y cantidad.
+- **🟡 Dudoso**: casi todo encaja pero Jev no lo ve claro. Decides tú.
+- **🔻 Hacia abajo**: no compres. En spot no se gana con la bajada.
+- **⛔ No operar**: falta alguna condición.
+
+### Cosas que conviene tener claras
+- La **claridad** de Jev mide qué tan nítidos están los datos, **no** la probabilidad de ganar.
+- Con poco dinero y un stop ajustado a veces no se llega al mínimo de Binance (5 USDT). La app avisa.
+- Nunca muevas el stop hacia abajo después de entrar.
+
+### Si falta la clave de Jev
+Abre PowerShell y pega esto. Te la pedirá sin que quede escrita en ningún archivo:
+
+```powershell
+$k = Read-Host "Clave de Jev"; [Environment]::SetEnvironmentVariable("JEV_API_KEY", $k, "User"); Remove-Variable k
+```
+
+Luego cierra la app y vuelve a abrirla.
+
+### Resumen con IA (opcional)
+Sirve para que tus noticias lleguen ordenadas a Jev. Necesita una clave de OpenRouter y elegir modelo.
+Sin eso la app funciona igual: el texto va tal cual.
+""")

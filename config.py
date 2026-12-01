@@ -1,0 +1,75 @@
+"""Configuración.
+
+La API key de Jev NO se guarda en ningún archivo del proyecto: se lee de la variable de
+entorno de usuario de Windows JEV_API_KEY. Nunca se imprime ni se registra.
+"""
+import os
+
+from dotenv import load_dotenv
+
+load_dotenv()  # solo para la configuración opcional del LLM; la key de Jev no va en .env
+
+# --- Jev (TypeSafe) ---
+TYPESAFE_BASE = os.getenv("TYPESAFE_BASE", "https://api.typesafe.ai/v1")
+# Desarrollo: jev-latest. Cuando el proyecto sea estable, fija la versión: JEV_MODEL=jev-1.14.0
+JEV_MODEL = os.getenv("JEV_MODEL", "jev-latest")
+JEV_CACHE_DIR = os.getenv("JEV_CACHE_DIR", "jev_cache")
+
+# --- LLM de chat vía OpenRouter (key en la variable de usuario OPENROUTER_API_KEY) ---
+LLM_BASE_URL = os.getenv("LLM_BASE_URL", "https://openrouter.ai/api/v1")
+LLM_MODEL = os.getenv("LLM_MODEL", "")  # se elige con la evaluación de modelos (ver CLAUDE.md)
+
+# --- Bitácora ---
+JOURNAL_DB = os.getenv("JOURNAL_DB", "bitacora.db")
+
+
+#: Todos los secretos del proyecto. Al agregar uno nuevo hay que ponerlo aquí
+#: para que redact() lo oculte en cualquier error que se muestre en pantalla.
+SECRET_NAMES = ("JEV_API_KEY", "OPENROUTER_API_KEY",
+                "ALPACA_API_KEY", "ALPACA_API_SECRET",
+                "BINANCE_TESTNET_API_KEY", "BINANCE_TESTNET_API_SECRET",
+                "BINANCE_API_KEY", "BINANCE_API_SECRET")
+
+
+def get_secret(name: str, required: bool = True) -> str | None:
+    """Lee un secreto sin mostrarlo nunca.
+
+    1) os.environ[name]
+    2) Si la consola se abrió antes de crear la variable, la lee del registro del
+       usuario (HKCU\\Environment), que es donde Windows guarda las variables de usuario.
+    """
+    val = os.environ.get(name)
+    if not val and os.name == "nt":
+        try:
+            import winreg
+            with winreg.OpenKey(winreg.HKEY_CURRENT_USER, "Environment") as k:
+                val, _ = winreg.QueryValueEx(k, name)
+        except OSError:
+            val = None
+    if not val:
+        if required:
+            raise RuntimeError(f"No se encontró la variable de entorno de usuario {name}. "
+                               "Este programa debe ejecutarse en tu PC con Windows.")
+        return None
+    return val.strip()
+
+
+def get_jev_key() -> str:
+    return get_secret("JEV_API_KEY")
+
+
+def secret_available(name: str) -> bool:
+    return get_secret(name, required=False) is not None
+
+
+def jev_key_available() -> bool:
+    return secret_available("JEV_API_KEY")
+
+
+def redact(text: str) -> str:
+    """Quita cualquier secreto conocido de un texto antes de mostrarlo (errores, logs)."""
+    for name in SECRET_NAMES:
+        val = get_secret(name, required=False)
+        if val:
+            text = text.replace(val, "***")
+    return text
