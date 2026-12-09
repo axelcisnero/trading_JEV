@@ -1,0 +1,34 @@
+# Jev Trader en el VPS. Los pasos para desplegar están en deploy.md.
+#
+# El contenedor escucha SOLO en 127.0.0.1: a internet se sale por el proxy que ya tiene el VPS
+# (Caddy o Nginx), que es quien pone el HTTPS. Así nadie llega al puerto 8501 por su cuenta.
+services:
+  jev-trader:
+    build: .
+    image: jev-trader:latest
+    container_name: jev-trader
+    restart: unless-stopped
+
+    # Las claves del VPS. Este archivo vive fuera del repo, con chmod 600.
+    env_file:
+      - /opt/jev-trader/.env
+
+    environment:
+      # La bitácora y la caché van al volumen, no dentro de la imagen.
+      JOURNAL_DB: /data/bitacora.db
+      JEV_CACHE_DIR: /data/jev_cache
+
+    volumes:
+      # Bitácora, caché de Jev y evaluaciones: sobreviven a cada despliegue.
+      - /opt/jev-trader/datos:/data
+      # Login de Google. Solo lectura, y nunca entra al repo ni a la imagen.
+      - /opt/jev-trader/secrets.toml:/app/.streamlit/secrets.toml:ro
+
+    ports:
+      - "127.0.0.1:8501:8501"
+
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"

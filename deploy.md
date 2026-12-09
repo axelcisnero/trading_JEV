@@ -1,0 +1,241 @@
+# Desplegar Jev Trader en el VPS
+
+La app queda publicada en `https://axelicisnero.com/trade`, con login de Google y solo para los
+correos autorizados.
+
+Cómo encaja todo:
+
+```
+internet → HTTPS → proxy del VPS (/trade) → 127.0.0.1:8501 → contenedor jev-trader
+                                                                   ↓
+                                        /opt/jev-trader/.env          (claves)
+                                        /opt/jev-trader/secrets.toml  (login de Google)
+                                        /opt/jev-trader/datos         (bitácora y caché)
+```
+
+El contenedor **no** está expuesto a internet: escucha en `127.0.0.1:8501` y solo el proxy del
+propio VPS llega a él. Quien pone el HTTPS es el proxy, que ya existe y ya tiene el certificado
+del dominio.
+
+---
+
+## Reglas que no se rompen
+
+- **Ningún secreto entra al repo ni a la imagen.** Las claves viven en `/opt/jev-trader/.env`
+  (fuera del repo, `chmod 600`) y el login en `/opt/jev-trader/secrets.toml`. Docker los monta.
+- **Las claves del VPS son distintas a las del PC de Axel.** Si una se filtra, se revoca una sola.
+- **La clave real de Binance existe solo en el VPS**, restringida a su IP y sin permiso de retiro.
+- **Antes de tocar el proxy:** respaldar la configuración y que Axel apruebe el cambio.
+- **Antes de subir algo:** `python -m pytest` y `python tools/revisar_secretos.py` en verde.
+
+---
+
+## 1. Una sola vez: preparar el VPS
+
+### 1.1 Carpetas
+
+```bash
+sudo mkdir -p /opt/jev-trader/datos
+sudo chown -R $USER:$USER /opt/jev-trader
+chmod 700 /opt/jev-trader
+```
+
+La carpeta `datos` es el volumen: ahí quedan la bitácora (`bitacora.db`) y la caché de Jev, y
+sobreviven a cada despliegue.
+
+### 1.2 Las claves
+
+Crear `/opt/jev-trader/.env` con el editor, **sin** pasar los valores por la línea de comandos
+(quedarían en el historial del shell):
+
+```bash
+nano /opt/jev-trader/.env
+chmod 600 /opt/jev-trader/.env
+```
+
+Contenido (una por línea, sin comillas y sin espacios alrededor del `=`):
+
+```
+JEV_API_KEY=...
+ALLOWED_EMAILS=axel.cisnero@gmail.com
+```
+
+Opcionales, según lo que ya esté listo: `OPENROUTER_API_KEY`, `LLM_MODEL`,
+`BINANCE_TESTNET_API_KEY`, `BINANCE_TESTNET_API_SECRET`.
+
+`ALLOWED_EMAILS` admite varios correos separados por coma. **Si queda vacía o mal escrita no
+entra nadie**, ni Axel: la app se cierra en vez de abrirse.
+
+> Para la presentación conviene agregar el correo del profesor, si lo va a abrir él.
+
+### 1.3 Login de Google
+
+En [Google Cloud Console](https://console.cloud.google.com/apis/credentials) → *Create
+credentials* → *OAuth client ID*, tipo **Web application**:
+
+- **Authorized redirect URI:** `https://axelicisnero.com/trade/oauth2callback`
+
+Esa ruta no es una suposición: Streamlit monta `oauth2callback` bajo el `baseUrlPath` de la app
+(`streamlit/web/server/starlette/starlette_app.py`), y además exige que `redirect_uri` termine
+exactamente en `/oauth2callback`.
+
+Si la pantalla de consentimiento está en modo *Testing*, hay que añadir cada correo como **Test
+user** o Google no lo deja entrar. Para la presentación es más seguro ponerla en *Production*
+(no hace falta verificación si solo se piden los permisos básicos de perfil y correo).
+
+Después, copiar la plantilla y rellenarla:
+
+```bash
+cp .streamlit/secrets.toml.example /opt/jev-trader/secrets.toml
+nano /opt/jev-trader/secrets.toml
+chmod 600 /opt/jev-trader/secrets.toml
+```
+
+El `cookie_secret` es una cadena aleatoria, no un secreto de nadie; se genera así:
+
+```bash
+python3 -c "import secrets; print(secrets.token_urlsafe(48))"
+```
+
+### 1.4 El código
+
+```bash
+cd /opt/jev-trader
+git clone https://github.com/axelcisnero/trading_JEV.git app
+cd app
+```
+
+El repo es privado: hace falta un token o una clave SSH de despliegue (solo lectura).
+
+---
+
+## 2. Levantar la app
+
+```bash
+cd /opt/jev-trader/app
+docker compose up -d --build
+docker compose ps          # debe decir "healthy" tras unos 30 segundos
+docker compose logs -f     # Ctrl+C para salir
+```
+
+Comprobación sin pasar por internet, desde el propio VPS:
+
+```bash
+curl -s -o /dev/null -w "%{http_code}\n" http://127.0.0.1:8501/trade/_stcore/health   # 200
+```
+
+Si eso responde 200, la app está bien y lo que falte es cosa del proxy.
+
+---
+
+## 3. El proxy
+
+> **Este paso necesita la aprobación de Axel.** Antes de cambiar nada: identificar si el VPS usa
+> Caddy o Nginx, respaldar la configuración, mostrarle el cambio y esperar su sí.
+
+Respaldo primero, siempre:
+
+```bash
+# Caddy
+sudo cp /etc/caddy/Caddyfile /etc/caddy/Caddyfile.bak.$(date +%F-%H%M)
+# Nginx
+sudo cp /etc/nginx/sites-available/axelicisnero.com /etc/nginx/sites-available/axelicisnero.com.bak.$(date +%F-%H%M)
+```
+
+### Si es Caddy
+
+Dentro del bloque del dominio que ya existe:
+
+```caddy
+handle /trade* {
+    reverse_proxy 127.0.0.1:8501
+}
+```
+
+Caddy pasa los WebSockets solo con eso, que es justo lo que Streamlit necesita para no quedarse
+"conectando" para siempre.
+
+```bash
+sudo caddy validate --config /etc/caddy/Caddyfile
+sudo systemctl reload caddy
+```
+
+### Si es Nginx
+
+Dentro del `server { ... }` del dominio (el que ya tiene el `listen 443 ssl`):
+
+```nginx
+location /trade/ {
+    proxy_pass http://127.0.0.1:8501/trade/;
+    proxy_http_version 1.1;
+
+    # Sin estas dos líneas Streamlit se queda "conectando": usa WebSockets.
+    proxy_set_header Upgrade    $http_upgrade;
+    proxy_set_header Connection "upgrade";
+
+    proxy_set_header Host              $host;
+    proxy_set_header X-Real-IP         $remote_addr;
+    proxy_set_header X-Forwarded-For   $proxy_add_x_forwarded_for;
+    proxy_set_header X-Forwarded-Proto $scheme;
+
+    proxy_read_timeout 3600s;   # la sesión de Streamlit es larga
+    proxy_buffering off;
+}
+```
+
+```bash
+sudo nginx -t
+sudo systemctl reload nginx
+```
+
+### Comprobar
+
+Abrir `https://axelicisnero.com/trade` en el navegador: debe salir la pantalla de login con el
+botón **Entrar con Google**, con el candado del HTTPS y sin avisos.
+
+---
+
+## 4. Publicar una versión nueva
+
+```bash
+cd /opt/jev-trader/app
+git pull
+docker compose up -d --build
+docker compose ps
+```
+
+La bitácora y la caché no se tocan: viven en el volumen, no en la imagen.
+
+### Volver atrás
+
+```bash
+cd /opt/jev-trader/app
+git log --oneline -5
+git checkout <commit-que-funcionaba>
+docker compose up -d --build
+```
+
+Y si el problema es el proxy, restaurar el respaldo de la sección 3 y recargar.
+
+---
+
+## 5. Cuando algo no funciona
+
+| Lo que se ve | Qué suele ser |
+|---|---|
+| "Please wait..." para siempre | El proxy no pasa WebSockets. Faltan `Upgrade`/`Connection` en Nginx. |
+| 404 en `/trade` | Falta el `location`/`handle`, o la app no arrancó con `--server.baseUrlPath=trade`. |
+| 502 Bad Gateway | El contenedor está caído: `docker compose ps` y `docker compose logs`. |
+| `redirect_uri_mismatch` de Google | La URI del Cloud Console no es idéntica a la de `secrets.toml`. |
+| "Acceso denegado" con la cuenta de Axel | `ALLOWED_EMAILS` no tiene ese correo, o el `.env` no se recargó: `docker compose up -d`. |
+| Pide login en el PC de Axel | Apareció un `.streamlit/secrets.toml` local. Ahí no debe existir. |
+| La bitácora aparece vacía | El volumen no está montado. Revisar `volumes:` en `docker-compose.yml`. |
+
+Ver qué está pasando dentro:
+
+```bash
+docker compose logs --tail=100
+docker compose exec jev-trader env | grep -c JEV_API_KEY   # 1 = la clave llegó (no imprime el valor)
+```
+
+> Nunca hacer `docker compose exec jev-trader env` sin filtrar: imprimiría las claves en pantalla.

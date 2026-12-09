@@ -1,0 +1,43 @@
+# Nada de secretos ni datos locales dentro de la imagen.
+.env
+.env.*
+!.env.example
+**/secrets.toml
+*.pem
+*.key
+*.ppk
+_plantillas/
+
+# Datos del PC de Axel: la bitácora y la caché del VPS viven en el volumen /data.
+*.db
+*.sqlite
+*.sqlite3
+jev_cache/
+eval/resultados/
+data/
+*.log
+
+# Entorno y basura local
+.venv/
+venv/
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.ruff_cache/
+.git/
+.github/
+.claude/
+tests/
+conftest.py
+pytest.ini
+requirements-dev.txt
+
+# El config.toml de desarrollo escucha solo en 127.0.0.1: dentro del contenedor
+# mandan las banderas del CMD.
+.streamlit/config.toml
+
+Thumbs.db
+desktop.ini
+.DS_Store
+.idea/
+.vscode/
