@@ -54,11 +54,34 @@ Arquitecto, Implementador, Tester, Revisor y DevOps.
   queda vacía o mal escrita, **no entra nadie**, ni Axel. Lo contrario —abrirse ante la duda—
   dejaría la app en internet sin puerta. También se exige `email_verified`.
 
+**Qué encontró el Revisor (PR #10).** Tres hallazgos que bloqueaban, los tres aceptados. El
+importante: **siguiendo `deploy.md` al pie de la letra, lo más probable era que la app quedara
+publicada en internet sin login, y en silencio.**
+
+1. *Fail-open.* `configurado()` se tragaba cualquier excepción y devolvía `False`, y "no hay login"
+   valía por "adelante". El camino real: si `/opt/jev-trader/secrets.toml` no existía al primer
+   `docker compose up`, Docker creaba un **directorio** con ese nombre, y la app arrancaba abierta
+   con la clave de Jev cargada. Lo mismo pasaba si el archivo existía pero el contenedor no podía
+   leerlo. Se cerró por tres lados: `REQUIRE_LOGIN=1` en el contenedor, un `except` que solo se
+   traga "no existe el archivo", y montar la carpeta en vez del archivo.
+2. *Permisos.* La app corre como uid 10001 y las carpetas del host eran del usuario 1000: el login
+   no se podía leer (que llevaba al punto 1) y la bitácora no se podía escribir.
+3. *Tracebacks al navegador.* `showErrorDetails` venía en `full`, así que un visitante sin sesión
+   podía ver una excepción. Lo prohíbe CLAUDE.md.
+
+También señaló algo más fino que ninguno de los dos había visto: la comprobación del despliegue
+pedía un `200` en `/trade`, y **un `200` es exactamente lo que devuelve la app abierta**. La
+comprobación no distinguía el éxito del fracaso que se quería evitar.
+
+**Qué se rechazó, y por qué.** El rollback de imagen por etiqueta. Es correcto, pero añade una
+convención de etiquetado a una semana de la presentación, y el rollback por commit más `rebuild` ya
+cubre el caso. Anotado para E7.
+
 **Qué decidió Axel.** Pendiente: el cambio de nginx está escrito y respaldado, pero **sin aplicar**,
 esperando su aprobación. El cliente de OAuth en Google Cloud y el `.env` del VPS son suyos: llevan
 credenciales que un agente no debe crear ni escribir.
 
-**Cómo se probó.** 146 tests (`python -m pytest`), `python tools/revisar_secretos.py` sin hallazgos,
+**Cómo se probó.** 162 tests (`python -m pytest`), 16 de ellos escritos a raíz de la revisión, `python tools/revisar_secretos.py` sin hallazgos,
 y la app abierta en el navegador en `localhost:8501` para confirmar que en el PC de Axel sigue sin
 pedir login y se ve igual que antes. El contenedor **todavía no se ha construido ni desplegado**:
 eso ocurre en el VPS, después de la aprobación.
