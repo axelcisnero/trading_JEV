@@ -42,13 +42,18 @@ que ya está, sin tocar nada de eso**.
 ### 1.1 Carpetas
 
 ```bash
-sudo mkdir -p /opt/jev-trader/datos
+sudo mkdir -p /opt/jev-trader/datos /opt/jev-trader/conf
 sudo chown -R $USER:$USER /opt/jev-trader
 chmod 700 /opt/jev-trader
 ```
 
 La carpeta `datos` es el volumen: ahí quedan la bitácora (`bitacora.db`) y la caché de Jev, y
-sobreviven a cada despliegue.
+sobreviven a cada despliegue. En `conf` va el `secrets.toml` del login.
+
+> **Los permisos importan más de lo que parece.** Dentro del contenedor la app corre como el
+> usuario `10001`, no como tú. Si las carpetas quedan solo a tu nombre, pasan dos cosas feas: la
+> bitácora no se puede escribir, y el login no se puede leer. Por eso, al final de la sección 1,
+> los archivos se le pasan a ese usuario.
 
 ### 1.2 Las claves
 
@@ -93,9 +98,9 @@ user** o Google no lo deja entrar. Para la presentación es más seguro ponerla 
 Después, copiar la plantilla y rellenarla:
 
 ```bash
-cp .streamlit/secrets.toml.example /opt/jev-trader/secrets.toml
-nano /opt/jev-trader/secrets.toml
-chmod 600 /opt/jev-trader/secrets.toml
+cp .streamlit/secrets.toml.example /opt/jev-trader/conf/secrets.toml
+nano /opt/jev-trader/conf/secrets.toml
+chmod 600 /opt/jev-trader/conf/secrets.toml
 ```
 
 El `cookie_secret` es una cadena aleatoria, no un secreto de nadie; se genera así:
@@ -113,6 +118,18 @@ cd app
 ```
 
 El repo es privado: hace falta un token o una clave SSH de despliegue (solo lectura).
+
+### 1.5 Permisos (el paso que más fallas causa)
+
+La app dentro del contenedor es el usuario `10001`. Hay que darle lo suyo:
+
+```bash
+sudo chown -R 10001:10001 /opt/jev-trader/datos /opt/jev-trader/conf
+sudo chmod 700 /opt/jev-trader/datos
+sudo chmod 600 /opt/jev-trader/conf/secrets.toml
+```
+
+Para leerlos tú después hará falta `sudo`, que es justo lo que se quiere.
 
 ---
 
@@ -169,6 +186,10 @@ después del bloque de `/japones`:
 
         proxy_read_timeout 3600s;   # la sesión de Streamlit es larga
         proxy_buffering off;
+
+        # La captura del gráfico pasa por aquí. Sin esto, nginx corta en 1 MB con un 413
+        # que en el PC no se ve, porque ahí no hay nginx.
+        client_max_body_size 10m;
     }
 
     location = /trade {
@@ -193,14 +214,14 @@ japonés siguen atendiendo durante el cambio.
 ### Comprobar
 
 ```bash
-curl -s -o /dev/null -w "%{http_code}
-" https://axelicisnero.com/trade/        # 200
-curl -s -o /dev/null -w "%{http_code}
-" https://axelicisnero.com/              # 200, sigue vivo
-curl -s -o /dev/null -w "%{http_code}
-" https://axelicisnero.com/rifa/         # sigue vivo
-curl -s -o /dev/null -w "%{http_code}
-" https://axelicisnero.com/japones/      # sigue vivo
+# ¿Hay puerta? Esta es la que importa: sin sesión tiene que verse el login, no la app.
+curl -s https://axelicisnero.com/trade/ | grep -q "Entrar con Google"   && echo "OK: pide login" || echo "PELIGRO: revisar antes de seguir"
+
+# ¿Sigue vivo lo demás?
+for ruta in / /rifa/ /japones/; do
+  printf "%-10s %s
+" "$ruta" "$(curl -s -o /dev/null -w '%{http_code}' https://axelicisnero.com$ruta)"
+done
 ```
 
 Y en el navegador, `https://axelicisnero.com/trade`: debe salir la pantalla de login con el botón
@@ -231,9 +252,18 @@ La bitácora y la caché no se tocan: viven en el volumen, no en la imagen.
 ```bash
 cd /opt/jev-trader/app
 git log --oneline -5
-git checkout <commit-que-funcionaba>
+git checkout <commit-que-funcionaba>     # deja el repo en "HEAD desprendido": es normal aquí
 docker compose up -d --build
 ```
+
+Para volver a la última versión cuando esté arreglada:
+
+```bash
+git checkout main && git pull
+docker compose up -d --build
+```
+
+Mientras el repo esté en HEAD desprendido, `git pull` no sirve: hay que volver a `main` primero.
 
 Y si el problema es el proxy, restaurar el respaldo de la sección 3 y recargar.
 
@@ -249,6 +279,10 @@ Y si el problema es el proxy, restaurar el respaldo de la sección 3 y recargar.
 | `redirect_uri_mismatch` de Google | La URI del Cloud Console no es idéntica a la de `secrets.toml`. |
 | "Acceso denegado" con la cuenta de Axel | `ALLOWED_EMAILS` no tiene ese correo, o el `.env` no se recargó: `docker compose up -d`. |
 | Pide login en el PC de Axel | Apareció un `.streamlit/secrets.toml` local. Ahí no debe existir. |
+| "Esta instalación exige login y no encuentro la configuración" | El contenedor no puede leer `conf/secrets.toml`: no existe, le falta la sección `[auth]` o es de otro usuario. Sección 1.5. **La app no se abre sin puerta: esto es lo correcto.** |
+| "unable to open database file" al abrir Mis operaciones | `/opt/jev-trader/datos` no es del usuario `10001`. Sección 1.5. |
+| "Acceso denegado" con un correo que sí está en la lista | Google no mandó `email_verified`. Se exige a propósito. Revisar la pantalla de consentimiento. |
+| 413 al subir la captura del gráfico | Falta `client_max_body_size` en el `location /trade/`. |
 | La bitácora aparece vacía | El volumen no está montado. Revisar `volumes:` en `docker-compose.yml`. |
 
 Ver qué está pasando dentro:
