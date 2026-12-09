@@ -133,3 +133,73 @@ def test_la_cuenta_de_axel_pasa(login_configurado, monkeypatch):
         is_logged_in=True, email="axel@gmail.com", email_verified=True))
     assert auth.sesion_valida() is True
     assert login_configurado == []
+
+
+# ---------- Los huecos que encontró la revisión del PR #10 ----------
+
+def test_un_secrets_ilegible_no_cuenta_como_sin_login(monkeypatch):
+    """Permisos mal puestos o TOML roto son un error de despliegue, no permiso para abrirse."""
+    class SecretosRotos(dict):
+        def __contains__(self, clave):
+            raise PermissionError(13, "Permission denied")
+
+    monkeypatch.setattr(auth.st, "secrets", SecretosRotos())
+    with pytest.raises(PermissionError):
+        auth.configurado()
+
+
+def test_sin_secrets_pero_obligatorio_no_se_abre(monkeypatch):
+    monkeypatch.setattr(auth.st, "secrets", SecretosFalsos(falla=True))
+    monkeypatch.setenv("REQUIRE_LOGIN", "1")
+    vistas = []
+    monkeypatch.setattr(auth, "pantalla_sin_login_configurado", lambda: vistas.append("cerrado"))
+
+    assert auth.sesion_valida() is False
+    assert vistas == ["cerrado"]
+
+
+@pytest.mark.parametrize("valor,esperado", [
+    ("1", True), ("true", True), ("TRUE", True), ("sí", True), ("si", True), ("yes", True),
+    ("0", False), ("", False), ("no", False), ("false", False),
+])
+def test_require_login_se_lee_bien(monkeypatch, valor, esperado):
+    monkeypatch.setenv("REQUIRE_LOGIN", valor)
+    assert auth.login_obligatorio() is esperado
+
+
+def test_sin_require_login_la_app_local_sigue_abierta(monkeypatch):
+    monkeypatch.delenv("REQUIRE_LOGIN", raising=False)
+    monkeypatch.setattr(auth.config, "get_setting", lambda n, default="": default)
+    monkeypatch.setattr(auth.st, "secrets", SecretosFalsos(falla=True))
+    assert auth.login_obligatorio() is False
+    assert auth.sesion_valida() is True
+
+
+def test_sin_email_verified_se_deniega():
+    """Un atributo de seguridad que falta no puede valer por "sí"."""
+    assert auth.decidir(True, "axel@gmail.com", False, PERMITIDOS) == auth.DENEGAR
+
+
+def test_un_usuario_sin_atributos_no_entra(monkeypatch):
+    """st.user puede no traer lo que se espera: eso tampoco puede abrir la puerta."""
+    monkeypatch.setattr(auth.st, "secrets", SecretosFalsos({"auth": {"google": {}}}))
+    monkeypatch.setattr(auth, "correos_permitidos", lambda: PERMITIDOS)
+    vistas = []
+    monkeypatch.setattr(auth, "pantalla_de_login", lambda: vistas.append("login"))
+    monkeypatch.setattr(auth, "pantalla_de_acceso_denegado", lambda c: vistas.append("denegado"))
+
+    monkeypatch.setattr(auth.st, "user", UsuarioFalso())          # ni is_logged_in
+    assert auth.sesion_valida() is False
+    assert vistas == ["login"]
+
+    vistas.clear()
+    monkeypatch.setattr(auth.st, "user", UsuarioFalso(is_logged_in=True))   # sin correo
+    assert auth.sesion_valida() is False
+    assert vistas == ["denegado"]
+
+    vistas.clear()
+    # correo None, que es lo que manda un proveedor que no lo entrega
+    monkeypatch.setattr(auth.st, "user",
+                        UsuarioFalso(is_logged_in=True, email=None, email_verified=True))
+    assert auth.sesion_valida() is False
+    assert vistas == ["denegado"]

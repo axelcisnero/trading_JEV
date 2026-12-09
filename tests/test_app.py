@@ -57,6 +57,13 @@ def app(monkeypatch, tmp_path):
         return ANSWERS, DEBUG
 
     monkeypatch.setattr("jev.ask", falso_ask)
+
+    # El PC de Axel no tiene secrets.toml. Se simula a propósito en vez de confiar en que la
+    # máquina donde corren los tests tampoco lo tenga: si alguien crea uno, estos tests
+    # cambiarían de significado sin avisar.
+    monkeypatch.setattr(st, "secrets", SecretosFalsos(falla=True))
+    monkeypatch.setattr("auth.login_obligatorio", lambda: False)
+
     st.cache_data.clear()
     return AppTest.from_file(APP, default_timeout=60).run(), llamadas
 
@@ -241,3 +248,25 @@ def test_sin_login_configurado_la_app_corre_igual_que_siempre(app):
     assert "Inicia sesión" not in pantalla
     assert "Acceso denegado" not in pantalla
     assert not any("Cerrar sesión" in b.label for b in at.button)
+
+
+def test_sin_login_configurado_pero_obligatorio_la_app_se_cierra(monkeypatch, tmp_path):
+    """En el contenedor (REQUIRE_LOGIN=1) la falta de login es un error, no un permiso."""
+    import streamlit as st
+
+    monkeypatch.setattr("config.JOURNAL_DB", str(tmp_path / "bitacora.db"))
+    monkeypatch.setattr("config.jev_key_available", lambda: True)
+    monkeypatch.setattr(st, "secrets", SecretosFalsos(falla=True))
+    monkeypatch.setenv("REQUIRE_LOGIN", "1")
+
+    llamadas = []
+    monkeypatch.setattr("markets.binance._get",
+                        lambda *a, **k: llamadas.append("mercado"))
+
+    st.cache_data.clear()
+    at = AppTest.from_file(APP, default_timeout=60).run()
+
+    assert not at.exception
+    assert any("exige login" in str(e.value) for e in at.error)
+    assert not at.tabs, "no debe cargarse la app"
+    assert llamadas == []
