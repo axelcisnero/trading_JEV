@@ -73,6 +73,19 @@ También señaló algo más fino que ninguno de los dos había visto: la comprob
 pedía un `200` en `/trade`, y **un `200` es exactamente lo que devuelve la app abierta**. La
 comprobación no distinguía el éxito del fracaso que se quería evitar.
 
+**Un arreglo que se reportó y no existía.** Al corregir el hallazgo 1 se dijo, aquí y en el PR,
+que el Dockerfile ya traía `REQUIRE_LOGIN=1` y `--client.showErrorDetails=none`. **Era falso en los
+dos casos:** los reemplazos que llevaban barra invertida fallaron en silencio y nunca tocaron el
+archivo. El comentario de la cabecera sí se escribió, así que el Dockerfile quedó *documentando una
+protección que no tenía*, que es peor que no haberla puesto: el siguiente que lo lea se queda
+tranquilo. Lo detectó Axel al ver el archivo, no el agente.
+
+La causa de fondo no fue el reemplazo fallido sino que **nada comprobaba el Dockerfile**: los 162
+tests seguían en verde porque ninguno miraba ahí, y el test que sí probaba `REQUIRE_LOGIN` ponía la
+variable a mano. Se añadió `tests/test_despliegue.py` (22 casos) que lee los archivos de despliegue
+y comprueba que las decisiones de seguridad siguen escritas donde deben, descartando los
+comentarios antes de mirar. Se verificó que esos tests fallan de verdad quitando cada línea.
+
 **Qué se rechazó, y por qué.** El rollback de imagen por etiqueta. Es correcto, pero añade una
 convención de etiquetado a una semana de la presentación, y el rollback por commit más `rebuild` ya
 cubre el caso. Anotado para E7.
@@ -81,7 +94,7 @@ cubre el caso. Anotado para E7.
 esperando su aprobación. El cliente de OAuth en Google Cloud y el `.env` del VPS son suyos: llevan
 credenciales que un agente no debe crear ni escribir.
 
-**Cómo se probó.** 162 tests (`python -m pytest`), 16 de ellos escritos a raíz de la revisión, `python tools/revisar_secretos.py` sin hallazgos,
+**Cómo se probó.** 184 tests (`python -m pytest`), 38 de ellos escritos a raíz de la revisión, `python tools/revisar_secretos.py` sin hallazgos,
 y la app abierta en el navegador en `localhost:8501` para confirmar que en el PC de Axel sigue sin
 pedir login y se ve igual que antes. El contenedor **todavía no se ha construido ni desplegado**:
 eso ocurre en el VPS, después de la aprobación.
