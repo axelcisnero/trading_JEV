@@ -78,7 +78,8 @@ que el Dockerfile ya traía `REQUIRE_LOGIN=1` y `--client.showErrorDetails=none`
 dos casos:** los reemplazos que llevaban barra invertida fallaron en silencio y nunca tocaron el
 archivo. El comentario de la cabecera sí se escribió, así que el Dockerfile quedó *documentando una
 protección que no tenía*, que es peor que no haberla puesto: el siguiente que lo lea se queda
-tranquilo. Lo detectó Axel al ver el archivo, no el agente.
+tranquilo. Lo detectó el propio agente, al revisar el archivo antes de seguir, después de un aviso
+automático de que había cambiado en disco; no fue Axel ni el Revisor.
 
 La causa de fondo no fue el reemplazo fallido sino que **nada comprobaba el Dockerfile**: los 162
 tests seguían en verde porque ninguno miraba ahí, y el test que sí probaba `REQUIRE_LOGIN` ponía la
