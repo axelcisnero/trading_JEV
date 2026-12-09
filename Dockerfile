@@ -29,7 +29,8 @@ RUN useradd --create-home --uid 10001 jev \
 USER jev
 
 ENV JOURNAL_DB=/data/bitacora.db \
-    JEV_CACHE_DIR=/data/jev_cache
+    JEV_CACHE_DIR=/data/jev_cache \
+    REQUIRE_LOGIN=1
 
 EXPOSE 8501
 
@@ -45,4 +46,5 @@ CMD ["streamlit", "run", "app.py", \
      "--server.baseUrlPath=trade", \
      "--server.headless=true", \
      "--server.enableXsrfProtection=true", \
+     "--client.showErrorDetails=none", \
      "--browser.gatherUsageStats=false"]
