@@ -14,6 +14,57 @@ Arquitecto, Implementador, Tester, Revisor y DevOps.
 
 ---
 
+### 2026-12-09 · E2 · Login de Google y contenedor para el VPS (#2)
+
+| | |
+|---|---|
+| **Agentes** | Implementador, Tester, DevOps |
+| **Modelo** | Claude Opus 5 (Claude Code, app de escritorio) |
+| **Rama / PR** | `feat/2-vps-y-login` |
+
+**Qué se pidió.** Axel mergeó el PR #9 y dijo "arranca con E2": publicar la app en
+`https://axelicisnero.com/trade` con HTTPS y login de Google solo para los correos autorizados.
+
+**Qué hizo cada agente.**
+- *Implementador:* `auth.py` con `st.login()`, la comparación contra `ALLOWED_EMAILS` y las
+  pantallas de login y de acceso denegado; `config.get_setting()` para la configuración que no es
+  secreta; y la llamada a `sesion_valida()` en `app.py` justo después de `set_page_config`.
+- *Tester:* 28 casos nuevos. La lógica de decisión se escribió aparte de Streamlit (`decidir()`)
+  para poder probarla de verdad, y el criterio de aceptación del PRD se probó a nivel de pantalla
+  con `AppTest`, espiando el mercado, Jev y la bitácora para comprobar que una cuenta ajena no
+  dispara **ninguna** llamada.
+- *DevOps:* `Dockerfile` (sin root, healthcheck, el puerto solo en 127.0.0.1), `docker-compose.yml`,
+  `.dockerignore`, `.streamlit/secrets.toml.example` y `deploy.md`.
+
+**Qué se aceptó.** Todo lo anterior. 146 tests en verde y la revisión de secretos sin hallazgos.
+
+**Qué se corrigió.**
+- *Dos suposiciones del PRD se comprobaron en vez de copiarse.* La URI de redirección del login
+  venía como "probablemente `/trade/oauth2callback`"; se verificó en el código de Streamlit
+  (`create_auth_routes` monta `oauth2callback` bajo el `baseUrlPath`, y `auth_util` exige que la
+  URI termine en `/oauth2callback`), así que ahora está confirmada, no supuesta.
+- *El proxy no era el que se creía.* El PRD y `deploy.md` hablaban de "Caddy o Nginx". Resolviendo
+  el dominio: `axelicisnero.com` → `45.63.106.25`, que es el VPS `axel-vps`, con **nginx 1.24**. El
+  de Caddy es otro VPS distinto. Si se hubiera seguido el documento a ciegas, el despliegue se
+  habría intentado contra el servidor equivocado.
+- *Un test propio estaba mal, no el código.* El primer `stub` de `journal.listar` devolvía `None` y
+  rompía la pestaña de operaciones. Se cambió para que registre la llamada y delegue en la función
+  real.
+- *Decisión de seguridad que no estaba pedida:* si el login está configurado y `ALLOWED_EMAILS`
+  queda vacía o mal escrita, **no entra nadie**, ni Axel. Lo contrario —abrirse ante la duda—
+  dejaría la app en internet sin puerta. También se exige `email_verified`.
+
+**Qué decidió Axel.** Pendiente: el cambio de nginx está escrito y respaldado, pero **sin aplicar**,
+esperando su aprobación. El cliente de OAuth en Google Cloud y el `.env` del VPS son suyos: llevan
+credenciales que un agente no debe crear ni escribir.
+
+**Cómo se probó.** 146 tests (`python -m pytest`), `python tools/revisar_secretos.py` sin hallazgos,
+y la app abierta en el navegador en `localhost:8501` para confirmar que en el PC de Axel sigue sin
+pedir login y se ve igual que antes. El contenedor **todavía no se ha construido ni desplegado**:
+eso ocurre en el VPS, después de la aprobación.
+
+---
+
 ### 2026-12-01 · E1b · Proceso multiagente (#1)
 
 | | |
