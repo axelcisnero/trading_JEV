@@ -1,7 +1,7 @@
 # Jev Trader en el VPS. Los pasos para desplegar están en deploy.md.
 #
-# El contenedor escucha SOLO en 127.0.0.1: a internet se sale por el proxy que ya tiene el VPS
-# (Caddy o Nginx), que es quien pone el HTTPS. Así nadie llega al puerto 8501 por su cuenta.
+# El contenedor escucha SOLO en 127.0.0.1: a internet se sale por el nginx que ya tiene el VPS,
+# que es quien pone el HTTPS. Así nadie llega al puerto 8501 por su cuenta.
 services:
   jev-trader:
     build: .

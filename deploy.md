@@ -6,16 +6,23 @@ correos autorizados.
 Cómo encaja todo:
 
 ```
-internet → HTTPS → proxy del VPS (/trade) → 127.0.0.1:8501 → contenedor jev-trader
+internet → HTTPS → nginx del VPS (/trade) → 127.0.0.1:8501 → contenedor jev-trader
                                                                    ↓
                                         /opt/jev-trader/.env          (claves)
                                         /opt/jev-trader/secrets.toml  (login de Google)
                                         /opt/jev-trader/datos         (bitácora y caché)
 ```
 
-El contenedor **no** está expuesto a internet: escucha en `127.0.0.1:8501` y solo el proxy del
-propio VPS llega a él. Quien pone el HTTPS es el proxy, que ya existe y ya tiene el certificado
-del dominio.
+El contenedor **no** está expuesto a internet: escucha en `127.0.0.1:8501` y solo nginx, desde la
+propia máquina, llega a él. El HTTPS ya está puesto: Certbot tiene el certificado de
+`axelicisnero.com` desde antes.
+
+**El servidor, comprobado el 09-12-2026:** `axelicisnero.com` resuelve a `45.63.106.25`, que es el
+VPS `axel-vps` del `.ssh/config`. Usa **nginx 1.24**, no Caddy (el de Caddy es el otro VPS, el de
+Tempo Cargo; no confundirlos). Docker 29.5.3 con Compose v5.1.4, 46 GB libres y el puerto 8501
+libre. En esa misma máquina corren en producción el agente de Instagram de Hardsoft, el
+portafolio, la rifa, el entrenador de japonés y nubecreations: **Jev Trader se cuelga del nginx
+que ya está, sin tocar nada de eso**.
 
 ---
 
@@ -128,70 +135,83 @@ Si eso responde 200, la app está bien y lo que falte es cosa del proxy.
 
 ---
 
-## 3. El proxy
+## 3. El proxy (nginx)
 
-> **Este paso necesita la aprobación de Axel.** Antes de cambiar nada: identificar si el VPS usa
-> Caddy o Nginx, respaldar la configuración, mostrarle el cambio y esperar su sí.
+> **Este paso necesita la aprobación de Axel.** El respaldo ya está hecho:
+> `/etc/nginx/sites-available/portafolio.bak.pre-trade` (09-12-2026, md5 idéntico al original).
 
-Respaldo primero, siempre:
+El dominio lo sirve `/etc/nginx/sites-available/portafolio`, activado en `sites-enabled`. Ese
+archivo ya publica tres aplicaciones en subrutas (`/`, `/rifa/`, `/japones/`), así que Jev Trader
+es una cuarta igual: **el patrón ya está probado en este servidor**.
 
-```bash
-# Caddy
-sudo cp /etc/caddy/Caddyfile /etc/caddy/Caddyfile.bak.$(date +%F-%H%M)
-# Nginx
-sudo cp /etc/nginx/sites-available/axelicisnero.com /etc/nginx/sites-available/axelicisnero.com.bak.$(date +%F-%H%M)
-```
-
-### Si es Caddy
-
-Dentro del bloque del dominio que ya existe:
-
-```caddy
-handle /trade* {
-    reverse_proxy 127.0.0.1:8501
-}
-```
-
-Caddy pasa los WebSockets solo con eso, que es justo lo que Streamlit necesita para no quedarse
-"conectando" para siempre.
+Si hiciera falta respaldar otra vez:
 
 ```bash
-sudo caddy validate --config /etc/caddy/Caddyfile
-sudo systemctl reload caddy
+sudo cp /etc/nginx/sites-available/portafolio         /etc/nginx/sites-available/portafolio.bak.$(date +%F-%H%M)
 ```
 
-### Si es Nginx
-
-Dentro del `server { ... }` del dominio (el que ya tiene el `listen 443 ssl`):
+El cambio es añadir esto **dentro** del `server { ... }` que tiene el `listen 443 ssl`, justo
+después del bloque de `/japones`:
 
 ```nginx
-location /trade/ {
-    proxy_pass http://127.0.0.1:8501/trade/;
-    proxy_http_version 1.1;
+    # Jev Trader — contenedor jev-trader en 127.0.0.1:8501
+    location /trade/ {
+        proxy_pass http://127.0.0.1:8501/trade/;
+        proxy_http_version 1.1;
+        proxy_set_header Host $host;
+        proxy_set_header X-Real-IP $remote_addr;
+        proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+        proxy_set_header X-Forwarded-Proto $scheme;
 
-    # Sin estas dos líneas Streamlit se queda "conectando": usa WebSockets.
-    proxy_set_header Upgrade    $http_upgrade;
-    proxy_set_header Connection "upgrade";
+        # Streamlit habla por WebSocket: sin estas dos se queda en "Please wait..." para siempre.
+        proxy_set_header Upgrade $http_upgrade;
+        proxy_set_header Connection "upgrade";
 
-    proxy_set_header Host              $host;
-    proxy_set_header X-Real-IP         $remote_addr;
-    proxy_set_header X-Forwarded-For   $proxy_add_x_forwarded_for;
-    proxy_set_header X-Forwarded-Proto $scheme;
+        proxy_read_timeout 3600s;   # la sesión de Streamlit es larga
+        proxy_buffering off;
+    }
 
-    proxy_read_timeout 3600s;   # la sesión de Streamlit es larga
-    proxy_buffering off;
-}
+    location = /trade {
+        return 301 /trade/;
+    }
 ```
+
+Las cabeceras son las mismas que ya usan `/rifa/` y `/japones/`; lo único propio de Streamlit es
+el `proxy_read_timeout` largo y el `proxy_buffering off`.
+
+Nada de lo que ya funciona se toca: no se cambia `location /`, ni el certificado, ni los otros
+bloques, ni el nginx de los demás dominios.
 
 ```bash
-sudo nginx -t
-sudo systemctl reload nginx
+sudo nginx -t                  # tiene que decir "syntax is ok" y "test is successful"
+sudo systemctl reload nginx    # reload, no restart: no corta las conexiones vivas
 ```
+
+`reload` recarga la configuración sin tirar el servicio, así que el portafolio, la rifa y el
+japonés siguen atendiendo durante el cambio.
 
 ### Comprobar
 
-Abrir `https://axelicisnero.com/trade` en el navegador: debe salir la pantalla de login con el
-botón **Entrar con Google**, con el candado del HTTPS y sin avisos.
+```bash
+curl -s -o /dev/null -w "%{http_code}
+" https://axelicisnero.com/trade/        # 200
+curl -s -o /dev/null -w "%{http_code}
+" https://axelicisnero.com/              # 200, sigue vivo
+curl -s -o /dev/null -w "%{http_code}
+" https://axelicisnero.com/rifa/         # sigue vivo
+curl -s -o /dev/null -w "%{http_code}
+" https://axelicisnero.com/japones/      # sigue vivo
+```
+
+Y en el navegador, `https://axelicisnero.com/trade`: debe salir la pantalla de login con el botón
+**Entrar con Google**, con candado y sin avisos.
+
+### Si algo sale mal
+
+```bash
+sudo cp /etc/nginx/sites-available/portafolio.bak.pre-trade         /etc/nginx/sites-available/portafolio
+sudo nginx -t && sudo systemctl reload nginx
+```
 
 ---
 
@@ -223,7 +243,7 @@ Y si el problema es el proxy, restaurar el respaldo de la sección 3 y recargar.
 
 | Lo que se ve | Qué suele ser |
 |---|---|
-| "Please wait..." para siempre | El proxy no pasa WebSockets. Faltan `Upgrade`/`Connection` en Nginx. |
+| "Please wait..." para siempre | nginx no pasa WebSockets. Faltan `Upgrade`/`Connection` en el `location /trade/`. |
 | 404 en `/trade` | Falta el `location`/`handle`, o la app no arrancó con `--server.baseUrlPath=trade`. |
 | 502 Bad Gateway | El contenedor está caído: `docker compose ps` y `docker compose logs`. |
 | `redirect_uri_mismatch` de Google | La URI del Cloud Console no es idéntica a la de `secrets.toml`. |
