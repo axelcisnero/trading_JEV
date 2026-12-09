@@ -4,14 +4,19 @@ En el PC de Axel no hay nada que configurar: si no existe la sección `[auth]` e
 `.streamlit/secrets.toml`, la app corre sin login, igual que siempre. El login existe para el
 VPS, donde la app está publicada en internet.
 
-Dos decisiones a propósito:
+Tres decisiones a propósito:
 
 - **Se cierra, no se abre.** Si el login está configurado y `ALLOWED_EMAILS` está vacía o mal
   escrita, no entra nadie. Es preferible quedarse fuera uno mismo a dejar entrar a cualquiera.
 - **Nada se carga antes de la sesión.** `app.py` llama a `sesion_valida()` antes de leer el
   mercado o llamar a una API, así que un correo no autorizado no dispara ni una petición.
+- **Donde el login es obligatorio, su ausencia es un error, no un permiso.** El contenedor trae
+  `REQUIRE_LOGIN=1`: si ahí no se puede leer el login, la app se niega a arrancar en vez de
+  publicarse abierta. Sin esto, un `secrets.toml` ausente o ilegible dejaba la app en internet
+  sin puerta y en silencio.
 """
 import streamlit as st
+from streamlit.errors import StreamlitSecretNotFoundError
 
 import config
 
@@ -45,12 +50,21 @@ def correos_permitidos() -> list[str]:
     return normalizar(config.get_setting("ALLOWED_EMAILS"))
 
 
+def login_obligatorio() -> bool:
+    """¿Esta instalación tiene que exigir login? En el contenedor sí (REQUIRE_LOGIN=1)."""
+    return config.get_setting("REQUIRE_LOGIN", "0").strip().lower() in ("1", "true", "si", "sí", "yes")
+
+
 def configurado() -> bool:
-    """¿Hay login de Google configurado? En el PC de Axel, no."""
+    """¿Hay login de Google configurado? En el PC de Axel, no.
+
+    Solo "no existe el archivo" cuenta como "no hay login". Un secrets.toml sin permisos de
+    lectura o con el TOML roto NO se traga: esa excepción sube y rompe la app a propósito,
+    porque es un error de despliegue, no una invitación a abrirse.
+    """
     try:
         return "auth" in st.secrets
-    except Exception:
-        # Sin secrets.toml, st.secrets lanza StreamlitSecretNotFoundError.
+    except (StreamlitSecretNotFoundError, FileNotFoundError):
         return False
 
 
@@ -69,8 +83,10 @@ def proveedor() -> str | None:
 def _datos_de_la_sesion() -> tuple[bool, str, bool]:
     iniciada = bool(getattr(st.user, "is_logged_in", False))
     correo = (getattr(st.user, "email", "") or "").strip().lower()
-    # Google manda email_verified. Si el proveedor no lo manda, no se bloquea por eso.
-    verificado = bool(getattr(st.user, "email_verified", True))
+    # Google siempre manda email_verified. Si no viene, se deniega: un atributo de seguridad
+    # que falta no puede valer por "sí". Si eso dejara fuera a todos, se ve al probar, no en
+    # producción con la puerta abierta.
+    verificado = bool(getattr(st.user, "email_verified", False))
     return iniciada, correo, verificado
 
 
@@ -88,6 +104,14 @@ def pantalla_de_login():
     st.caption("Solo pueden entrar las cuentas autorizadas por Axel.")
 
 
+def pantalla_sin_login_configurado():
+    st.title("Jev Trader")
+    st.error("Esta instalación exige login y no encuentro la configuración de Google.")
+    st.write("La app no se abre sin puerta. Revisa `secrets.toml` en el servidor: la sección "
+             "`[auth]`, el archivo montado y que el contenedor pueda leerlo. Los pasos están en "
+             "`deploy.md`.")
+
+
 def pantalla_de_acceso_denegado(correo: str):
     st.title("Acceso denegado")
     st.error(f"La cuenta **{correo or 'que usaste'}** no tiene acceso a esta aplicación.")
@@ -101,6 +125,10 @@ def pantalla_de_acceso_denegado(correo: str):
 def sesion_valida() -> bool:
     """True si se puede seguir. Si no, deja la pantalla que toca y hay que parar la app."""
     if not configurado():
+        if login_obligatorio():
+            # Falta el login donde es obligatorio: se cierra, nunca se abre.
+            pantalla_sin_login_configurado()
+            return False
         return True                      # PC de Axel: sin login
 
     qué_hacer = decidir(*_datos_de_la_sesion(), correos_permitidos())

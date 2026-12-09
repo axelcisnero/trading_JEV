@@ -1,8 +1,12 @@
 # Jev Trader en el VPS, publicado bajo /trade detrás del proxy que ya existe.
 #
 # Aquí no entra ningún secreto: las claves llegan como variables de entorno desde
-# /opt/jev-trader/.env, y el login de Google desde /opt/jev-trader/secrets.toml, los dos
+# /opt/jev-trader/.env, y el login de Google desde /opt/jev-trader/conf/secrets.toml, los dos
 # montados por docker-compose. La imagen se puede reconstruir sin exponer nada.
+#
+# REQUIRE_LOGIN=1: aquí el login no es opcional. Si no se puede leer, la app se niega a abrir.
+# showErrorDetails=none: un visitante sin sesión no puede ver un traceback, que es justo lo que
+# CLAUDE.md prohíbe enseñar.
 FROM python:3.11-slim
 
 ENV PYTHONDONTWRITEBYTECODE=1 \
@@ -29,7 +33,8 @@ ENV JOURNAL_DB=/data/bitacora.db \
 
 EXPOSE 8501
 
-# Si Streamlit deja de responder, Docker lo reinicia.
+# Marca el contenedor como unhealthy si Streamlit deja de responder. No lo reinicia solo:
+# eso lo hace `restart: unless-stopped` cuando el proceso se cae del todo.
 HEALTHCHECK --interval=30s --timeout=5s --start-period=25s --retries=3 \
     CMD python -c "import urllib.request as u; u.urlopen('http://127.0.0.1:8501/trade/_stcore/health', timeout=4)"
 
