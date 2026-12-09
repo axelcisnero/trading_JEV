@@ -1,0 +1,41 @@
+# Historial de cambios
+
+Todo cambio que se note queda aquí. Formato basado en [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/).
+Las fechas van en `AAAA-MM-DD`. El detalle de qué hizo cada agente está en
+[`docs/specs/ai-log.md`](docs/specs/ai-log.md).
+
+## [No publicado]
+
+### Agregado
+- Equipo de agentes de desarrollo en `.claude/agents/`: Planificador, Arquitecto, Implementador,
+  Tester, Revisor y DevOps, cada uno con lo que hace y lo que no hace (#1).
+- Skills de proyecto en `.claude/skills/`: flujo de trabajo, revisión de secretos y registro en el
+  AI Development Log (#1).
+- Integración continua en GitHub Actions: pytest y revisión de secretos en cada push y cada PR (#1).
+- `tools/revisar_secretos.py`: busca claves, credenciales y datos locales antes de subir, y nunca
+  imprime un valor. Revisa también lo que todavía no tiene `git add`, detecta JWT, descarta hashes
+  para no dar falsos positivos y **falla en rojo si no puede revisar**. Las claves inventadas de los
+  tests se marcan con `secreto-de-prueba`, que solo vale en `tests/`, `docs/` y `.claude/` y nunca
+  silencia el valor real de un secreto (#1).
+- Plantillas de issue y de PR en `.github/` (#1).
+- `docs/specs/outcome.md` y `docs/specs/ai-log.md` (#1).
+- Issues de las etapas E2 a E8 (#1).
+
+## [E1] - 2026-12-01
+
+### Agregado
+- Repositorio Git y primer push a `github.com/axelcisnero/trading_JEV` (privado).
+- Paquete `markets/` con la interfaz `Market` (`get_candles`, `get_rules`, `get_price`) y las seis
+  temporalidades del PRD; `markets/binance.py` como primer adaptador.
+- `indicators.py` con RSI, EMA, ATR, MACD y el resumen que viaja a Jev.
+- 85 pruebas con pytest: reglas y tamaño de posición, adaptadores con respuestas simuladas, caché de
+  Jev, secretos y la pantalla completa con `AppTest`.
+
+### Cambiado
+- `market.py` se repartió entre `markets/` e `indicators.py`. La app se comporta igual que antes.
+- Las reglas del par se muestran como `0.00000001` en vez de `1E-8`.
+
+### Seguridad
+- `SECRET_NAMES` ahora incluye `ALPACA_API_KEY` y `ALPACA_API_SECRET`, que faltaban para que
+  `redact()` las oculte.
+- `.gitignore` reescrito: secretos, credenciales, bitácora, caché y datos locales.

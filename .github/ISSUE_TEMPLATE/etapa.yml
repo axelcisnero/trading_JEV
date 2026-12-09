@@ -1,0 +1,57 @@
+name: Tarea del plan
+description: Una etapa o una tarea del plan del PRD, con criterios de aceptación verificables.
+title: "E?: "
+labels: ["etapa"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        El plan por etapas está en `docs/PRD-fase3.md`, sección 6. Una tarea se cierra con un PR.
+
+  - type: input
+    id: etapa
+    attributes:
+      label: Etapa y requisitos
+      description: A qué etapa del PRD corresponde y qué requisitos cubre.
+      placeholder: "E3 · RF3 y RF4 · 4–6 dic"
+    validations:
+      required: true
+
+  - type: textarea
+    id: objetivo
+    attributes:
+      label: Qué se quiere lograr
+      description: En dos o tres frases, en español claro. Qué podrá hacer Axel que hoy no puede.
+    validations:
+      required: true
+
+  - type: textarea
+    id: tareas
+    attributes:
+      label: Tareas
+      value: |
+        - [ ]
+        - [ ]
+    validations:
+      required: true
+
+  - type: textarea
+    id: aceptacion
+    attributes:
+      label: Criterios de aceptación
+      description: Verificables. "Carga en menos de 3 segundos para 3 criptos", no "que vaya rápido".
+      value: |
+        - [ ]
+        - [ ]
+        - [ ] Las pruebas y la CI siguen en verde
+        - [ ] No entra ningún secreto al repo
+    validations:
+      required: true
+
+  - type: textarea
+    id: riesgos
+    attributes:
+      label: Riesgos o dudas para Axel
+      description: Lo que haya que decidir antes de empezar.
+    validations:
+      required: false

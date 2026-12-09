@@ -1,0 +1,45 @@
+name: Algo falla
+description: Algo de la app no funciona como debería.
+title: "fix: "
+labels: ["app"]
+body:
+  - type: textarea
+    id: que_pasa
+    attributes:
+      label: Qué pasa
+      description: Qué viste en pantalla. Si copias un error, revisa que no traiga ninguna clave.
+    validations:
+      required: true
+
+  - type: textarea
+    id: pasos
+    attributes:
+      label: Cómo se repite
+      value: |
+        1.
+        2.
+        3.
+    validations:
+      required: true
+
+  - type: input
+    id: donde
+    attributes:
+      label: Dónde
+      placeholder: "PC de Axel / VPS (axelicisnero.com/trade) · símbolo y temporalidad"
+    validations:
+      required: true
+
+  - type: textarea
+    id: esperado
+    attributes:
+      label: Qué debería pasar
+    validations:
+      required: true
+
+  - type: checkboxes
+    id: dinero
+    attributes:
+      label: ¿Afecta al dinero?
+      options:
+        - label: Afecta montos, stop loss, take profit o el envío de órdenes (se atiende primero)
