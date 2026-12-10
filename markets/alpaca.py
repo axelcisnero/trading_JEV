@@ -36,7 +36,9 @@ AVISO_RETRASO = ("Datos del plan gratis de Alpaca (feed IEX): el precio puede ir
 
 
 #: Un símbolo de bolsa: letras, y como mucho un punto o un guion (BRK.B, RDS-A).
-SIMBOLO_VALIDO = re.compile(r"^[A-Z]{1,6}([.-][A-Z]{1,4})?$")
+#: Hasta 10 porque los hay largos, como el FAKEPACA de los ejemplos de Alpaca. Lo que importa
+#: no es la longitud, sino que no entren barras ni interrogantes y no se salga de la ruta.
+SIMBOLO_VALIDO = re.compile(r"^[A-Z]{1,10}([.-][A-Z]{1,4})?$")
 
 
 def _simbolo(symbol: str) -> str:
@@ -49,8 +51,8 @@ def _simbolo(symbol: str) -> str:
     s = (symbol or "").upper().strip()
     if not SIMBOLO_VALIDO.match(s):
         raise RuntimeError(
-            f"«{symbol}» no parece un símbolo de bolsa. Se escriben en letras, por ejemplo "
-            f"AAPL, NVDA o SPY.")
+            f"Alpaca: «{symbol}» no parece un símbolo de bolsa. Se escriben en letras, por "
+            f"ejemplo AAPL, NVDA o SPY.")
     return s
 
 

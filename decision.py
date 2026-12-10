@@ -110,9 +110,13 @@ def decidir(a: dict, ind: dict, filtros: dict, perfil: Perfil, simbolo: str,
     if qty < Decimal(filtros["min_qty"]) or notional < Decimal(filtros["min_notional"]) or qty == 0:
         res["accion"] = "NO OPERAR"
         donde = "de Binance" if tipo_activo == "cripto" else "del bróker"
-        res["notas"].append(f"Capital insuficiente para el mínimo {donde} "
-                            f"(mín. {filtros['min_notional']} {filtros['quote']}, "
-                            f"y se compra de {filtros['step_size']} en {filtros['step_size']}).")
+        nota = (f"Capital insuficiente para el mínimo {donde} "
+                f"(mín. {filtros['min_notional']} {filtros['quote']}).")
+        if tipo_activo != "cripto" and Decimal(filtros["step_size"]) >= 1:
+            # Con acciones enteras, lo que impide la compra no es el mínimo en dinero sino que
+            # no da para una acción. Decirlo evita que Axel crea que es cuestión de céntimos.
+            nota += " Esta acción no se puede comprar por fracciones: o entra una entera, o nada."
+        res["notas"].append(nota)
         return res
 
     qty_venta = _floor(float(qty) * 0.999, step)  # la comisión 0,1% se cobra en el activo comprado

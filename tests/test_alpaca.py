@@ -209,7 +209,8 @@ def test_las_claves_van_en_las_cabeceras_que_pide_alpaca(monkeypatch):
 
 # ---------------- El símbolo lo escribe Axel y va dentro de la URL ----------------
 
-@pytest.mark.parametrize("bueno", ["AAPL", "aapl", " nvda ", "SPY", "BRK.B", "RDS-A", "F"])
+@pytest.mark.parametrize("bueno", ["AAPL", "aapl", " nvda ", "SPY", "BRK.B", "RDS-A", "F",
+                                   "FAKEPACA"])
 def test_los_simbolos_normales_pasan(bueno):
     from markets.alpaca import _simbolo
     assert _simbolo(bueno) == bueno.upper().strip()
@@ -221,7 +222,7 @@ def test_los_simbolos_normales_pasan(bueno):
     "AAPL?feed=sip",             # colar un parámetro
     "AAPL bars",
     "",
-    "DEMASIADOLARGO",
+    "DEMASIADOLARGOPARASERUNSIMBOLO",
 ])
 def test_un_simbolo_raro_no_llega_a_construir_la_url(malo):
     """Va dentro de la ruta de una petición firmada con las claves: se comprueba antes."""
@@ -229,6 +230,7 @@ def test_un_simbolo_raro_no_llega_a_construir_la_url(malo):
     with pytest.raises(RuntimeError) as e:
         _simbolo(malo)
     assert "símbolo" in str(e.value)
+    assert "Alpaca" in str(e.value), "sin esto, en pantalla sale como «Algo falló:»"
 
 
 def test_el_simbolo_se_valida_antes_de_pedir_nada(mercado, monkeypatch):
