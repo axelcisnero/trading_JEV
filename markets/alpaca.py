@@ -14,6 +14,7 @@ Dos diferencias con cripto que el resto del programa tiene que conocer, y por es
 """
 from __future__ import annotations
 
+import re
 from datetime import datetime, timedelta, timezone
 
 import pandas as pd
@@ -34,9 +35,30 @@ AVISO_RETRASO = ("Datos del plan gratis de Alpaca (feed IEX): el precio puede ir
                  "15 minutos por detrás del mercado.")
 
 
+#: Un símbolo de bolsa: letras, y como mucho un punto o un guion (BRK.B, RDS-A).
+SIMBOLO_VALIDO = re.compile(r"^[A-Z]{1,6}([.-][A-Z]{1,4})?$")
+
+
+def _simbolo(symbol: str) -> str:
+    """Comprueba el símbolo antes de meterlo en la URL.
+
+    El símbolo lo escribe Axel a mano y va dentro de la **ruta** de una petición firmada con
+    las claves. Sin comprobarlo, algo como `../../v2/account` sale de la ruta prevista. Hoy no
+    hace daño porque `.upper()` lo rompe, pero eso es suerte, no una defensa.
+    """
+    s = (symbol or "").upper().strip()
+    if not SIMBOLO_VALIDO.match(s):
+        raise RuntimeError(
+            f"«{symbol}» no parece un símbolo de bolsa. Se escriben en letras, por ejemplo "
+            f"AAPL, NVDA o SPY.")
+    return s
+
+
 def _claves() -> dict:
-    k = config.get_secret("ALPACA_API_KEY")
-    s = config.get_secret("ALPACA_API_SECRET")
+    # required=False a propósito: si se dejara en True, `get_secret` lanzaría su propio error
+    # y el aviso de abajo, que dice qué hacer, no se vería nunca.
+    k = config.get_secret("ALPACA_API_KEY", required=False)
+    s = config.get_secret("ALPACA_API_SECRET", required=False)
     if not k or not s:
         raise RuntimeError(
             "Faltan las claves de Alpaca. Crea ALPACA_API_KEY y ALPACA_API_SECRET "
@@ -85,7 +107,7 @@ class AlpacaMarket(Market):
                            "1d": "1Day", "1w": "1Week", "1M": "1Month"}
 
     def get_candles(self, symbol: str, timeframe: str = "4h", limit: int = 300) -> pd.DataFrame:
-        datos = _get(DATOS, f"/v2/stocks/{symbol.upper()}/bars",
+        datos = _get(DATOS, f"/v2/stocks/{_simbolo(symbol)}/bars",
                      {"timeframe": self.tf_api(timeframe), "limit": limit,
                       "start": _desde(timeframe, limit),
                       "feed": FEED, "adjustment": "split", "sort": "desc"})
@@ -102,7 +124,7 @@ class AlpacaMarket(Market):
         return df[["time", "open", "high", "low", "close", "volume"]].set_index("time").sort_index()
 
     def get_price(self, symbol: str) -> float:
-        datos = _get(DATOS, f"/v2/stocks/{symbol.upper()}/trades/latest", {"feed": FEED})
+        datos = _get(DATOS, f"/v2/stocks/{_simbolo(symbol)}/trades/latest", {"feed": FEED})
         return float(datos["trade"]["p"])
 
     def get_rules(self, symbol: str) -> dict:
@@ -112,7 +134,7 @@ class AlpacaMarket(Market):
         entera**, y con poco capital puede que no entre ninguna. Mejor que `decision.py` lo
         sepa y diga que no, a que calcule 0,4 acciones que nadie puede comprar.
         """
-        a = _get(TRADING, f"/v2/assets/{symbol.upper()}")
+        a = _get(TRADING, f"/v2/assets/{_simbolo(symbol)}")
         if not a.get("tradable", False):
             raise RuntimeError(f"Alpaca no deja operar «{symbol.upper()}» ahora mismo.")
         fraccionable = bool(a.get("fractionable"))

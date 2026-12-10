@@ -191,7 +191,8 @@ def test_cripto_no_tiene_horario():
 # ---------------- Las claves ----------------
 
 def test_sin_claves_se_explica_que_hacer_y_no_se_filtra_nada(monkeypatch):
-    monkeypatch.setattr("config.get_secret", lambda n: "")
+    """Se simula lo que de verdad pasa: la variable no existe en la máquina."""
+    monkeypatch.setattr("config._leer_variable", lambda n: None)
     from markets.alpaca import _claves
     with pytest.raises(RuntimeError) as e:
         _claves()
@@ -200,7 +201,40 @@ def test_sin_claves_se_explica_que_hacer_y_no_se_filtra_nada(monkeypatch):
 
 
 def test_las_claves_van_en_las_cabeceras_que_pide_alpaca(monkeypatch):
-    monkeypatch.setattr("config.get_secret",
+    monkeypatch.setattr("config._leer_variable",
                         lambda n: "k-falsa" if n.endswith("KEY") else "s-falsa")
     from markets.alpaca import _claves
     assert _claves() == {"APCA-API-KEY-ID": "k-falsa", "APCA-API-SECRET-KEY": "s-falsa"}
+
+
+# ---------------- El símbolo lo escribe Axel y va dentro de la URL ----------------
+
+@pytest.mark.parametrize("bueno", ["AAPL", "aapl", " nvda ", "SPY", "BRK.B", "RDS-A", "F"])
+def test_los_simbolos_normales_pasan(bueno):
+    from markets.alpaca import _simbolo
+    assert _simbolo(bueno) == bueno.upper().strip()
+
+
+@pytest.mark.parametrize("malo", [
+    "../../v2/account",          # salirse de la ruta prevista
+    "AAPL/../../v2/account",
+    "AAPL?feed=sip",             # colar un parámetro
+    "AAPL bars",
+    "",
+    "DEMASIADOLARGO",
+])
+def test_un_simbolo_raro_no_llega_a_construir_la_url(malo):
+    """Va dentro de la ruta de una petición firmada con las claves: se comprueba antes."""
+    from markets.alpaca import _simbolo
+    with pytest.raises(RuntimeError) as e:
+        _simbolo(malo)
+    assert "símbolo" in str(e.value)
+
+
+def test_el_simbolo_se_valida_antes_de_pedir_nada(mercado, monkeypatch):
+    def no_deberia_llamarse(*a, **k):
+        raise AssertionError("se llamó a Alpaca con un símbolo que no se había comprobado")
+
+    monkeypatch.setattr("markets.alpaca._get", no_deberia_llamarse)
+    with pytest.raises(RuntimeError):
+        mercado.get_candles("../../v2/account", "1d")
