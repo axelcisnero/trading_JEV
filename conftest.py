@@ -3,6 +3,7 @@
 Estar en la raíz hace que pytest pueda importar los módulos del proyecto
 (`decision`, `indicators`, `markets`) sin instalar nada.
 """
+import socket
 import urllib.request
 
 import numpy as np
@@ -44,6 +45,17 @@ def sin_red(monkeypatch):
                              (requests.Session, "request"),
                              (urllib.request, "urlopen")):
         monkeypatch.setattr(objetivo, nombre, bloquear)
+
+    # Y por debajo, en el socket: asi queda cubierta cualquier librería, no solo `requests`.
+    # El cliente de OpenRouter que llega en E4 usa httpx, que no pasa por nada de lo de arriba.
+    real_getaddrinfo = socket.getaddrinfo
+
+    def resolver(host, *args, **kwargs):
+        if host in ("localhost", "127.0.0.1", "::1", None):
+            return real_getaddrinfo(host, *args, **kwargs)
+        raise RedProhibida(f"Un test intentó resolver un host de internet: {host}")
+
+    monkeypatch.setattr(socket, "getaddrinfo", resolver)
 
 
 @pytest.fixture
