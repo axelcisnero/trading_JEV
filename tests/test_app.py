@@ -439,3 +439,79 @@ def test_con_la_bolsa_abierta_la_compra_sigue_en_pie(app):
 
     assert not at.exception
     assert "Señal de compra" in texto(at)
+
+
+def test_la_traza_se_pone_al_dia_al_cambiar_el_dinero(app):
+    """El panel y las métricas tienen que decir lo mismo.
+
+    Los pasos 1 a 3 son de cuando se pulsó Analizar y no cambian, pero el del Gestor de riesgo
+    se recalcula en cada rerun. Si el panel siguiera enseñando la cantidad vieja, estaría
+    contradiciendo a las métricas que tiene justo encima, que es lo contrario de lo que el
+    panel existe para hacer.
+    """
+    at, llamadas = app
+    at.button[0].click().run()
+    antes = at.session_state["res"]["traza"]
+
+    at.sidebar.number_input[0].set_value(9000.0).run()
+
+    assert len(llamadas) == 1, "cambiar el dinero no vuelve a preguntarle a Jev"
+    cantidad = next(m.value for m in at.metric if m.label == "Cantidad")
+    paso = next(p for p in at.session_state["res"]["traza"] if p["agente"] == "Gestor de riesgo")
+    assert paso is not None
+
+    # La traza guardada sigue siendo la del análisis; la que se dibuja va al día.
+    import app as modulo
+    d_ahora = {"accion": "COMPRAR", "cantidad": float(cantidad), "entrada": 1.0, "stop": 0.5,
+               "take_profit": 2.0}
+    al_dia = modulo.traza_al_dia(antes, d_ahora)
+    gestor = next(p for p in al_dia if p["agente"] == "Gestor de riesgo")
+    assert gestor["devolvio"]["cantidad"] == float(cantidad)
+
+
+def test_con_veto_la_traza_dice_veto_y_el_ejecutor_tambien(app, monkeypatch):
+    at, _ = app
+    monkeypatch.setitem(RELOJ_FALSO, "is_open", False)
+    at.segmented_control[0].set_value("Acciones de EE. UU.").run()
+    at.button[0].click().run()
+
+    import app as modulo
+    traza = modulo.traza_al_dia(at.session_state["res"]["traza"],
+                                {"accion": "DETENIDO POR RIESGO",
+                                 "vetos": [{"regla": "La bolsa está cerrada", "motivo": "x"}]})
+    gestor = next(p for p in traza if p["agente"] == "Gestor de riesgo")
+    ejecutor = next(p for p in traza if p["agente"] == "Ejecutor")
+    assert gestor["estado"] == "veto"
+    assert "Gestor de riesgo" in ejecutor["nota"]
+
+
+def test_con_un_veto_la_pantalla_no_invita_a_operar(app, monkeypatch):
+    """Una pantalla que dice «no pongas la orden» no debe enseñar los botones de hacerlo."""
+    at, _ = app
+    monkeypatch.setitem(RELOJ_FALSO, "is_open", False)
+    at.segmented_control[0].set_value("Acciones de EE. UU.").run()
+    at.button[0].click().run()
+
+    pantalla = texto(at)
+    assert "Detenido por riesgo" in pantalla
+    assert "Cómo poner la orden" not in pantalla, "los pasos para operar no salen con un veto"
+    assert "Compra a" not in {m.label for m in at.metric}
+
+
+def test_sin_decision_el_grafico_no_pinta_niveles():
+    """Lo que recibe el gráfico cuando hay veto: `None`, o sea ninguna línea de operación."""
+    import chart
+
+    etiquetas = {"Entrada", "Stop", "Objetivo"}
+    con = chart.figura(velas_sinteticas(300, recientes=True),
+                       decision={"accion": "COMPRAR", "entrada": 120.0, "stop": 118.0,
+                                 "take_profit": 126.0})
+    sin = chart.figura(velas_sinteticas(300, recientes=True), decision=None)
+
+    # Las etiquetas llevan el precio pegado ("Entrada 120.00"), así que se busca el prefijo.
+    def niveles(fig):
+        return {e for e in etiquetas
+                for a in fig.layout.annotations if str(a.text).startswith(e)}
+
+    assert niveles(con) == etiquetas
+    assert niveles(sin) == set()

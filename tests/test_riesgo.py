@@ -48,6 +48,17 @@ def test_con_la_bolsa_cerrada_se_veta():
     assert "cerrada" in vetos[0].regla.lower()
 
 
+def test_si_no_se_sabe_si_esta_abierta_no_se_veta():
+    """`None` es "no pude comprobarlo", no "está cerrada".
+
+    Convertir un fallo de red en un veto le daría a Axel un motivo falso en la pantalla. La
+    app ya avisa de que no se pudo comprobar, que es lo honesto.
+    """
+    assert riesgo.revisar(COMPRA, df=RECIENTES, timeframe="4h",
+                          estado_mercado=(None, "No pude comprobar si la bolsa está abierta."),
+                          capital=1000.0) == []
+
+
 def test_con_la_bolsa_abierta_no_se_veta():
     assert riesgo.revisar(COMPRA, df=RECIENTES, timeframe="4h",
                           estado_mercado=(True, "abierta"), capital=1000.0) == []
@@ -81,6 +92,44 @@ def test_sin_velas_no_se_inventa_un_veto():
     """Si no hay con qué comprobar, no se detiene por esto: otra regla ya avisará."""
     assert riesgo.revisar(COMPRA, df=None, timeframe="4h", capital=1000.0) == []
     assert riesgo.revisar(COMPRA, df=pd.DataFrame(), timeframe="4h", capital=1000.0) == []
+
+
+# ---------------- Los huecos del calendario de bolsa ----------------
+#
+# Estos casos son los que antes daban un veto con la bolsa abierta y los datos correctos.
+
+MERCADO_ABIERTO = (True, "abierta")
+
+
+@pytest.mark.parametrize("cuando,tf,edad", [
+    ("el lunes, con la última vela diaria del viernes", "1d", timedelta(days=3, hours=9)),
+    ("tras un puente, con la del jueves", "1d", timedelta(days=4, hours=9)),
+    ("al abrir, con la última de 4 h de ayer", "4h", timedelta(hours=21)),
+    ("al abrir, con la última de 15 m de ayer", "15m", timedelta(hours=18)),
+    ("el lunes, con la última de 1 h del viernes", "1h", timedelta(days=3, hours=1)),
+])
+def test_los_huecos_normales_de_la_bolsa_no_son_datos_viejos(cuando, tf, edad):
+    assert riesgo.revisar(COMPRA, df=velas_hasta(edad), timeframe=tf,
+                          estado_mercado=MERCADO_ABIERTO, capital=1000.0) == [], (
+        f"vetaría {cuando}, que es normal")
+
+
+def test_en_bolsa_una_semana_entera_sin_velas_si_es_un_feed_roto():
+    vetos = riesgo.revisar(COMPRA, df=velas_hasta(timedelta(days=9)), timeframe="1d",
+                           estado_mercado=MERCADO_ABIERTO, capital=1000.0)
+    assert [v.regla for v in vetos] == ["Los datos están viejos"]
+
+
+def test_en_cripto_el_margen_sigue_siendo_estrecho():
+    """Cripto no cierra, así que ahí el reloj de pared sí mide algo."""
+    assert riesgo.revisar(COMPRA, df=velas_hasta(timedelta(hours=21)), timeframe="4h",
+                          estado_mercado=None, capital=1000.0) != []
+
+
+def test_el_aviso_de_datos_viejos_dice_dias_cuando_son_dias():
+    vetos = riesgo.revisar(COMPRA, df=velas_hasta(timedelta(days=9)), timeframe="1d",
+                           estado_mercado=MERCADO_ABIERTO, capital=1000.0)
+    assert "días" in vetos[0].motivo
 
 
 # ---------------- Exposición ----------------
@@ -117,6 +166,26 @@ def test_perdiendo_menos_del_limite_se_sigue():
                           perdido_hoy=4.0, riesgo_maximo_diario=10.0) == []
 
 
+# ---------------- El límite del día ----------------
+
+def test_el_limite_del_dia_son_tres_stops_no_uno():
+    """Perder justo lo que arriesgaste es el plan, no una señal de parar."""
+    import decision as dec
+
+    p = dec.Perfil(capital=1000.0, riesgo_pct=1.0)
+    una_operacion = 1000.0 * 1.0 / 100
+    assert riesgo.limite_diario(p) == una_operacion * riesgo.STOPS_POR_DIA
+    assert riesgo.limite_diario(p) > una_operacion
+
+
+def test_con_un_solo_stop_perdido_se_sigue_operando():
+    import decision as dec
+
+    p = dec.Perfil(capital=1000.0, riesgo_pct=1.0)
+    assert riesgo.revisar(COMPRA, df=RECIENTES, capital=1000.0,
+                          perdido_hoy=10.0, riesgo_maximo_diario=riesgo.limite_diario(p)) == []
+
+
 # ---------------- Cómo queda la decisión ----------------
 
 def test_aplicar_sin_vetos_no_toca_nada():
@@ -139,6 +208,6 @@ def test_aplicar_no_modifica_la_decision_original():
 
 def test_se_acumulan_varios_vetos():
     vetos = riesgo.revisar({**COMPRA, "notional": 1500.0},
-                           df=velas_hasta(timedelta(days=3)), timeframe="4h",
+                           df=velas_hasta(timedelta(days=10)), timeframe="4h",
                            estado_mercado=(False, "cerrada"), capital=1000.0)
     assert len(vetos) == 3

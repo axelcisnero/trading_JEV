@@ -55,7 +55,10 @@ class Peticion:
     formato_imagen: str = "png"
     usar_llm: bool = False
     usar_cache: bool = True
-    perdido_hoy: float = 0.0
+    #: Lo perdido hoy, en positivo. Si se deja en None lo pregunta a la bitácora: antes este
+    #: campo valía 0.0 por defecto y nadie lo rellenaba nunca, así que el veto de pérdidas
+    #: del día no lo podía disparar nadie.
+    perdido_hoy: float | None = None
 
 
 @dataclass
@@ -152,11 +155,13 @@ def analizar(p: Peticion, *,
     # ---- 4. Gestor de riesgo ----
     with traza.medir("Gestor de riesgo", "monto, stop, objetivo y topes; puede vetar", "código",
                      {"capital": p.perfil.capital, "riesgo_pct": p.perfil.riesgo_pct,
-                      "veredicto_de_jev": r.answers["direccion"]["choice"]}) as paso:
+                      "veredicto_de_jev": r.answers.get("direccion", {}).get("choice")}) as paso:
         d = dec.decidir(r.answers, r.indicadores, r.filtros, p.perfil, p.simbolo, r.tipo_activo)
         vetos = riesgo.revisar(d, df=df, timeframe=p.timeframe, estado_mercado=estado,
-                               capital=p.perfil.capital, perdido_hoy=p.perdido_hoy,
-                               riesgo_maximo_diario=p.perfil.capital * p.perfil.riesgo_pct / 100)
+                               capital=p.perfil.capital,
+                               perdido_hoy=(journal.perdido_hoy() if p.perdido_hoy is None
+                                            else p.perdido_hoy),
+                               riesgo_maximo_diario=riesgo.limite_diario(p.perfil))
         r.decision = riesgo.aplicar(d, vetos)
         paso.devolvio = {"accion": r.decision["accion"], "entrada": r.decision.get("entrada"),
                          "stop": r.decision.get("stop"),
@@ -203,7 +208,11 @@ def _armar_state(p: Peticion, r: Resultado, estado) -> dict:
         "indicadores": r.indicadores,
     }
     if estado is not None:
-        state["bolsa_abierta"], state["aviso_del_mercado"] = estado[0], estado[1]
+        # `bolsa_abierta` solo se manda si se sabe. Mandar null es peor que no mandarlo: Jev
+        # decide sobre el state, y un campo vacío invita a interpretarlo.
+        if estado[0] is not None:
+            state["bolsa_abierta"] = estado[0]
+        state["aviso_del_mercado"] = estado[1]
     if r.contexto:
         state["contexto"] = {k: v for k, v in r.contexto.items()
                              if k != "preguntas_para_el_usuario"}

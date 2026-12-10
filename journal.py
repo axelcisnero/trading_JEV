@@ -49,6 +49,22 @@ def actualizar_resultado(id_: int, resultado: str, pnl: float, notas: str = ""):
                   (resultado, pnl, notas, id_))
 
 
+def perdido_hoy() -> float:
+    """Cuánto se lleva perdido hoy, en positivo. 0.0 si no hay nada cerrado en pérdida.
+
+    Solo cuenta lo que Axel ya cerró y anotó en «Mis operaciones»: una operación abierta que
+    va perdiendo no se sabe cómo acabará. Eso hace que la cuenta sea baja de más, y es la
+    dirección segura para equivocarse, porque este número solo sirve para detener compras.
+    """
+    df = listar()
+    if df.empty:
+        return 0.0
+    hoy = datetime.now().date().isoformat()
+    de_hoy = df[df.fecha.astype(str).str.startswith(hoy) & df.pnl.notna()]
+    perdidas = de_hoy.pnl[de_hoy.pnl < 0].sum()
+    return round(abs(float(perdidas)), 2)
+
+
 def estadisticas() -> dict:
     df = listar()
     cerradas = df[df.resultado.isin(["ganada", "perdida", "breakeven"])]

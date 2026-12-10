@@ -93,14 +93,31 @@ def test_la_traza_no_guarda_la_captura(peticion, entorno):
     assert "xxxx" not in texto
 
 
-def test_el_paso_del_llm_no_devuelve_ningun_monto(peticion, entorno):
-    """Si el LLM no devuelve montos, no puede moverlos aunque quiera."""
+def test_lo_que_devuelve_el_llm_se_ve_pero_no_llega_a_la_formula(peticion, entorno):
+    """Dónde acaba lo que devuelve el LLM, aunque devuelva campos que parezcan montos.
+
+    La primera versión de este test comprobaba que el paso del LLM no traía montos, pero el
+    LLM era un simulador escrito por mí que no los devolvía: pasaba por construcción. Lo que
+    hay que probar es lo otro, que es lo que sostiene la promesa del CLAUDE.md: `llm.py` no
+    valida esquema, así que el modelo PUEDE devolver un campo llamado "cantidad", y aun así
+    ese campo no toca la fórmula. Solo entra al state, bajo "contexto", como texto que Jev lee.
+    """
     peticion.usar_llm = True
     peticion.noticias = "La Fed baja tipos."
-    r = analizar(peticion, entorno)
-    devuelto = r.traza.agente("Analista de contexto").devolvio
-    for prohibido in ("entrada", "stop", "cantidad", "take_profit", "notional"):
-        assert prohibido not in devuelto
+
+    r = analizar(peticion, entorno, resumir_contexto=lambda *a, **k: {
+        "resumen_noticias": "la Fed bajó tipos", "sentimiento": 1,
+        "cantidad": 999, "entrada": 1, "stop": 0, "notional": 1_000_000})
+
+    # Se ve en la traza, para que Axel pueda mirarlo.
+    assert r.traza.agente("Analista de contexto").devolvio["cantidad"] == 999
+    # Y se queda encerrado en "contexto": no hay ninguna clave suelta en el state.
+    assert r.state["contexto"]["cantidad"] == 999
+    for prohibido in ("cantidad", "entrada", "stop", "notional"):
+        assert prohibido not in r.state
+    # La decisión sale de la fórmula, no de ahí.
+    assert r.decision["cantidad"] != 999
+    assert r.decision["entrada"] != 1
 
 
 # ---------------- El veto ----------------
@@ -270,3 +287,47 @@ def test_la_cantidad_nunca_pasa_del_capital(peticion, entorno, monkeypatch):
     r = analizar(peticion, entorno)
     if r.decision["accion"] == "COMPRAR":
         assert r.decision["notional"] <= 50.0
+
+
+# ---------------- El veto de pérdidas del día, ya cableado ----------------
+
+def test_lo_perdido_hoy_se_pregunta_a_la_bitacora(peticion, entorno, monkeypatch):
+    """Antes este campo valía 0.0 y nadie lo rellenaba: el veto no lo podía disparar nadie."""
+    preguntado = []
+    monkeypatch.setattr("journal.perdido_hoy",
+                        lambda: preguntado.append(True) or 0.0)
+    analizar(peticion, entorno)
+    assert preguntado, "no se le preguntó a la bitácora"
+
+
+def test_despues_de_tres_stops_en_el_dia_se_para(peticion, entorno, monkeypatch):
+    import agents.riesgo as riesgo_mod
+
+    limite = riesgo_mod.limite_diario(peticion.perfil)
+    monkeypatch.setattr("journal.perdido_hoy", lambda: limite)
+
+    r = analizar(peticion, entorno)
+    assert r.decision["accion"] == "DETENIDO POR RIESGO"
+    assert "perdiste bastante hoy" in r.decision["vetos"][0]["regla"].lower()
+
+
+def test_con_un_stop_perdido_se_sigue(peticion, entorno, monkeypatch):
+    una_operacion = peticion.perfil.capital * peticion.perfil.riesgo_pct / 100
+    monkeypatch.setattr("journal.perdido_hoy", lambda: una_operacion)
+    assert analizar(peticion, entorno).decision["accion"] == "COMPRAR"
+
+
+def test_se_puede_decir_lo_perdido_a_mano(peticion, entorno, monkeypatch):
+    """Lo que se pasa manda sobre la bitácora: así los tests no dependen de ella."""
+    monkeypatch.setattr("journal.perdido_hoy", lambda: 1e9)
+    peticion.perdido_hoy = 0.0
+    assert analizar(peticion, entorno).decision["accion"] == "COMPRAR"
+
+
+def test_si_no_se_sabe_el_horario_no_se_le_miente_a_jev(peticion, entorno):
+    """Sin dato, el campo no va: un `null` en el state invita a interpretarlo."""
+    r = analizar(peticion, entorno,
+                 estado_mercado=lambda f: (None, "No pude comprobar si la bolsa está abierta."))
+    assert "bolsa_abierta" not in r.state
+    assert "No pude comprobar" in r.state["aviso_del_mercado"]
+    assert r.decision["accion"] == "COMPRAR", "no saber no es motivo para detener"

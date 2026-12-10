@@ -11,9 +11,8 @@ Las fechas van en `AAAA-MM-DD`. El detalle de qué hizo cada agente está en
   devolvió cada uno y cuánto tardó. El paso que usa IA de texto no devuelve ningún monto, que
   es justo lo que demuestra que no puede tocarlos (#4).
 - **Gestor de riesgo con veto**: detiene una compra aunque Jev diga que sí, si la bolsa está
-  cerrada, si las velas llevan demasiado tiempo sin actualizarse para esa temporalidad, si ya
-  perdiste lo que te marcaste para hoy, o si la orden no cabe en tu dinero. Dice cuál saltó y
-  por qué (#4).
+  cerrada, si las velas llevan demasiado tiempo sin actualizarse, si ya perdiste tres stops hoy
+  en operaciones cerradas, o si la orden no cabe en tu dinero. Dice cuál saltó y por qué (#4).
 - **Servidor MCP de solo lectura** (`mcp_trading.py`) con velas, indicadores, reglas del activo
   y estado del mercado. No tiene ninguna herramienta que envíe órdenes, y hay un test que se
   cae si alguien añade una (#4).
@@ -33,6 +32,9 @@ Las fechas van en `AAAA-MM-DD`. El detalle de qué hizo cada agente está en
   mandan a Binance (#3).
 
 ### Arreglado
+- Si Alpaca no respondía, la app decía "la bolsa está cerrada" en vez de "no pude comprobarlo",
+  y con el Gestor de riesgo eso se habría convertido en un motivo falso para detener una
+  compra correcta (#4).
 - Cambiar de cripto a acciones reiniciaba el dinero a 100 y recalculaba en silencio los números
   de un análisis ya guardado (#3).
 - Con una acción que no admite fracciones, el aviso decía "mínimo de Binance" (#3).

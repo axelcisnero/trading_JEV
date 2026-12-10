@@ -21,7 +21,8 @@ import config
 
 #: Claves que nunca se copian a la traza, vengan de donde vengan.
 PROHIBIDAS = ("imagen", "image", "assets", "data_base64", "api_key", "key", "token",
-              "authorization", "secret")
+              "authorization", "secret", "clave", "contrasena", "contraseña", "secreto",
+              "captura", "credencial", "password")
 
 #: Un texto más largo que esto se corta: la traza se lee en pantalla, no es un log.
 LARGO_MAXIMO = 600

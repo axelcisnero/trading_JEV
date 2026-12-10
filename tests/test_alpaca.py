@@ -188,14 +188,19 @@ def test_el_dia_de_apertura_se_dice_en_hora_de_nueva_york(mercado, monkeypatch):
     assert "hoy" not in _fecha_y_hora(otro_dia)
 
 
-def test_si_no_se_puede_preguntar_el_horario_no_se_promete_que_este_abierta(mercado, monkeypatch):
-    """Ante la duda, cerrada: es el lado que no empuja a operar."""
+def test_si_no_se_puede_preguntar_el_horario_se_dice_que_no_se_sabe(mercado, monkeypatch):
+    """Ni abierta ni cerrada: None.
+
+    Antes esto devolvía False, que parecía la opción prudente. No lo es: "cerrada" es una
+    afirmación, y con ella el Gestor de riesgo detiene la compra diciéndole a Axel un motivo
+    que no es verdad. Un fallo de red se dice como lo que es.
+    """
     def _falla(*a, **k):
         raise RuntimeError("Alpaca respondió 500")
 
     monkeypatch.setattr("markets.alpaca._get", _falla)
     abierto, aviso = mercado.estado_mercado()
-    assert abierto is False
+    assert abierto is None
     assert "no pude comprobar" in aviso.lower()
 
 

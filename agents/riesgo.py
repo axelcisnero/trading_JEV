@@ -22,9 +22,38 @@ from markets.base import minutos
 #: un feed parado de verdad.
 VELAS_DE_RETRASO = 3
 
+#: Margen extra en bolsa: el plan gratis de Alpaca (feed IEX) puede ir 15 minutos por detrás.
+RETRASO_DEL_FEED = timedelta(minutes=20)
+
+#: En bolsa el reloj de pared no sirve para medir si un feed está parado, porque el calendario
+#: tiene huecos más grandes que cualquier temporalidad: entre el cierre y la apertura siguiente
+#: hay 17 horas, y un puente deja cinco días. El martes a las 9:35 la última vela de 4 h es la
+#: de ayer al mediodía, y eso es correcto. Sin el calendario de sesiones lo único que se puede
+#: afirmar sin equivocarse es que una semana entera sin una sola vela está roto.
+#:
+#: Es una comprobación floja, y a propósito: un veto que salta cada mañana con datos buenos se
+#: acaba ignorando, y este existe para detener una compra de verdad. La versión fina necesita
+#: saber cuándo abrió la última sesión, que es trabajo de E5 (el PRD ya pide que decision.py
+#: conozca el horario).
+HUECO_DE_CALENDARIO = timedelta(days=6)
+
+#: Cuántos stops seguidos caben en un día antes de parar. Uno no: perder la operación que
+#: arriesgaste es el plan, no una señal de que hoy no es tu día.
+STOPS_POR_DIA = 3
+
 #: Margen de centavos al comparar la compra con el capital, para que los redondeos del par
 #: no disparen un veto.
 HOLGURA = 0.01
+
+
+def limite_diario(perfil) -> float:
+    """Cuánto se puede perder en un día antes de parar.
+
+    No es el riesgo de una operación: perder justo lo que arriesgaste es el plan, no una señal
+    de que hoy no es tu día, y poner ahí el límite cerraría el día con el primer stop. Son
+    tres stops seguidos, que ya es un patrón y no mala suerte.
+    """
+    return perfil.capital * perfil.riesgo_pct / 100 * STOPS_POR_DIA
 
 
 @dataclass(frozen=True)
@@ -37,7 +66,16 @@ class Veto:
         return {"regla": self.regla, "motivo": self.motivo}
 
 
-def _ultima_vela_es_vieja(df: pd.DataFrame, timeframe: str) -> timedelta | None:
+def _margen(timeframe: str, es_bolsa: bool) -> timedelta:
+    """Cuánto puede tardar en aparecer una vela nueva sin que sea señal de nada."""
+    limite = timedelta(minutes=minutos(timeframe) * VELAS_DE_RETRASO)
+    if not es_bolsa:
+        return limite                      # cripto no para: tres velas es de sobra
+    return max(limite + RETRASO_DEL_FEED, HUECO_DE_CALENDARIO)
+
+
+def _ultima_vela_es_vieja(df: pd.DataFrame, timeframe: str,
+                          es_bolsa: bool = False) -> timedelta | None:
     """Devuelve cuánto hace de la última vela si pasó de la cuenta, o None si va al día."""
     if df is None or df.empty or not isinstance(df.index, pd.DatetimeIndex):
         return None
@@ -45,7 +83,7 @@ def _ultima_vela_es_vieja(df: pd.DataFrame, timeframe: str) -> timedelta | None:
     if ultima.tzinfo is None:
         ultima = ultima.tz_localize("UTC")
     antiguedad = datetime.now(timezone.utc) - ultima.to_pydatetime()
-    limite = timedelta(minutes=minutos(timeframe) * VELAS_DE_RETRASO)
+    limite = _margen(timeframe, es_bolsa)
     return antiguedad if antiguedad > limite else None
 
 
@@ -63,17 +101,25 @@ def revisar(decision: dict, *, df: pd.DataFrame | None = None, timeframe: str = 
 
     vetos: list[Veto] = []
 
-    if estado_mercado is not None and not estado_mercado[0]:
+    es_bolsa = estado_mercado is not None
+    abierto = estado_mercado[0] if es_bolsa else None
+
+    # Solo se detiene si SE SABE que está cerrada. Con `None` (el reloj no respondió) la
+    # pantalla ya avisa de que no se pudo comprobar; convertir un fallo de red en un veto le
+    # daría a Axel un motivo falso.
+    if abierto is False:
         vetos.append(Veto(
             "La bolsa está cerrada",
             "Una orden puesta fuera de horario se llena a la apertura, al precio que haya "
             "entonces, que puede no tener nada que ver con el de ahora. El stop se calculó "
             "con este precio."))
 
-    vieja = _ultima_vela_es_vieja(df, timeframe)
+    vieja = _ultima_vela_es_vieja(df, timeframe, es_bolsa)
     if vieja is not None:
         horas = vieja.total_seconds() / 3600
-        cuanto = f"{horas:.0f} horas" if horas >= 1 else f"{vieja.total_seconds() / 60:.0f} minutos"
+        cuanto = (f"{horas / 24:.0f} días" if horas >= 48 else
+                  f"{horas:.0f} horas" if horas >= 1 else
+                  f"{vieja.total_seconds() / 60:.0f} minutos")
         vetos.append(Veto(
             "Los datos están viejos",
             f"La última vela es de hace {cuanto}, demasiado para una temporalidad de "
@@ -93,8 +139,9 @@ def revisar(decision: dict, *, df: pd.DataFrame | None = None, timeframe: str = 
     if riesgo_maximo_diario > 0 and perdido_hoy >= riesgo_maximo_diario:
         vetos.append(Veto(
             "Ya perdiste bastante hoy",
-            f"Llevas {perdido_hoy:.2f} perdidos hoy, y el límite que te pusiste es "
-            f"{riesgo_maximo_diario:.2f}. Mañana sigue habiendo mercado."))
+            f"Llevas {perdido_hoy:.2f} perdidos hoy en operaciones cerradas, y el límite son "
+            f"{riesgo_maximo_diario:.2f}, que es {STOPS_POR_DIA} stops. Mañana sigue habiendo "
+            f"mercado."))
 
     return vetos
 

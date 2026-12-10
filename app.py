@@ -33,14 +33,6 @@ def moneda_de(mercado: str) -> str:
     return "USD" if mercado == "Acciones de EE. UU." else "USDT"
 
 
-#: Cómo se le describe el mercado a Jev dentro del state. No es decoración: Jev decide sobre
-#: esto, y decirle "Binance spot" cuando se está mirando una acción es meterle un dato falso.
-DESCRIPCION_MERCADO = {
-    "binance": "Binance spot (solo compras, sin apalancamiento)",
-    "alpaca": "Acciones de EE. UU. al contado, en horario de bolsa "
-              "(solo compras, sin apalancamiento)",
-}
-
 #: Qué se puede mirar, por mercado. La clave de dentro es lo que ve Axel; el valor, el símbolo
 #: tal cual lo pide la API. Quien quiera otro lo escribe: el selector acepta lo que no esté.
 ACTIVOS = {
@@ -151,12 +143,14 @@ def estado_del_mercado(nombre_fuente: str):
     return fuente(nombre_fuente).estado_mercado()
 
 
-def vetos_de(d: dict, r: dict, capital: float, perfil) -> list:
+def vetos_de(d: dict, r: dict, capital: float, perfil) -> list:  # noqa: D401
     """Los límites duros que aplican a esta decisión, ahora mismo.
 
     Hace falta volver a mirar las velas para saber si los datos envejecieron, pero vienen de
     la caché: no es una llamada más al mercado.
     """
+    if d.get("accion") != "COMPRAR":
+        return []           # No hay compra que detener: ni se mira el mercado ni el reloj.
     try:
         df = cargar_mercado(r["simbolo"], r["tf"], r.get("fuente", "binance"))[0]
     except Exception:
@@ -164,8 +158,36 @@ def vetos_de(d: dict, r: dict, capital: float, perfil) -> list:
     return riesgo.revisar(
         d, df=df, timeframe=r["tf"],
         estado_mercado=estado_del_mercado(r.get("fuente", "binance")),
-        capital=capital,
-        riesgo_maximo_diario=capital * perfil.riesgo_pct / 100)
+        capital=capital, perdido_hoy=journal.perdido_hoy(),
+        riesgo_maximo_diario=riesgo.limite_diario(perfil))
+
+
+def traza_al_dia(traza: list[dict], d: dict) -> list[dict]:
+    """La traza guardada, con el paso del Gestor de riesgo puesto al día.
+
+    Los pasos 1 a 3 son de cuando se pulsó Analizar y no cambian. El 4 sí: el veredicto y los
+    vetos se recalculan en cada rerun, así que si Axel sube el dinero o la bolsa cierra
+    mientras mira la pantalla, la traza guardada diría una cosa y el título otra. Un panel que
+    se contradice con lo que tiene encima no demuestra nada, que es justo para lo que está.
+    """
+    al_dia = []
+    for paso in traza:
+        if paso["agente"] == "Gestor de riesgo":
+            paso = dict(paso, devolvio={
+                "accion": d["accion"], "entrada": d.get("entrada"), "stop": d.get("stop"),
+                "objetivo": d.get("take_profit"), "cantidad": d.get("cantidad")})
+            if d.get("vetos"):
+                paso["devolvio"]["vetos"] = d["vetos"]
+                paso["estado"] = "veto"
+                paso["nota"] = " · ".join(v["regla"] for v in d["vetos"])
+            else:
+                paso["estado"] = "ok"
+                paso["nota"] = ""
+        elif paso["agente"] == "Ejecutor":
+            paso = dict(paso, nota=("Detenido por el Gestor de riesgo." if d.get("vetos")
+                                    else "La app todavía no coloca órdenes: las pones tú."))
+        al_dia.append(paso)
+    return al_dia
 
 
 def panel_de_la_traza(traza: list[dict]):
@@ -363,8 +385,8 @@ with tab_analizar:
         for v in d.get("vetos", []):
             st.error(f"**{v['regla']}.** {v['motivo']}")
         if d.get("vetos"):
-            st.caption("Los números de abajo son los que se habrían usado, para que veas qué "
-                       "se detuvo. No pongas la orden.")
+            st.caption("Abajo tienes lo que se habría hecho y por qué se detuvo, en «Cómo se "
+                       "decidió». No pongas la orden.")
 
         if d["accion"] == "COMPRAR":
             m = st.columns(4)
@@ -435,7 +457,7 @@ with tab_analizar:
                 st.caption("Los seis pasos del análisis, en orden, con lo que recibió y "
                            "devolvió cada uno. Fíjate en que el paso que usa IA de texto no "
                            "devuelve ningún monto: los montos los calcula el código.")
-                panel_de_la_traza(r["traza"])
+                panel_de_la_traza(traza_al_dia(r["traza"], d))
 
     # ---- El gráfico, ya sabiendo si hay líneas que pintar ----
     #
@@ -444,7 +466,10 @@ with tab_analizar:
     # los niveles de otra cosa.
     mismo = ("res" in ss and ss.res["simbolo"] == simbolo and ss.res["tf"] == tf
              and ss.res.get("fuente", "binance") == nombre_fuente)
-    dibujar_grafico(contenedor_grafico, simbolo, tf, d if mismo else None, nombre_fuente)
+    # Con un veto no se pintan las líneas: la pantalla dice que no pongas la orden, y un
+    # gráfico con la entrada y el objetivo dibujados invita justo a lo contrario.
+    pintar = mismo and not d.get("vetos")
+    dibujar_grafico(contenedor_grafico, simbolo, tf, d if pintar else None, nombre_fuente)
 
 
 # ================= MIS OPERACIONES =================

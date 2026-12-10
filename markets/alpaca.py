@@ -148,13 +148,18 @@ class AlpacaMarket(Market):
                "min_notional": "1"}   # Alpaca pide al menos 1 USD por orden
         return validar_reglas(out)
 
-    def estado_mercado(self) -> tuple[bool, str]:
-        """(abierto, aviso). El horario lo dice Alpaca: los festivos no se adivinan."""
+    def estado_mercado(self) -> tuple[bool | None, str]:
+        """(abierto, aviso). El horario lo dice Alpaca: los festivos no se adivinan.
+
+        `abierto` es None si el reloj no respondió. Antes aquí se devolvía `False`, que es
+        mentira: decir "está cerrada" cuando lo que pasa es que no hay respuesta le da a Axel
+        un motivo falso, y al Gestor de riesgo una razón para detener una compra correcta.
+        """
         try:
             reloj = _get(TRADING, "/v2/clock")
         except RuntimeError:
             # Sin horario se sigue pudiendo mirar el gráfico; solo no se puede prometer que abra.
-            return False, "No pude comprobar si la bolsa está abierta. " + AVISO_RETRASO
+            return None, "No pude comprobar si la bolsa está abierta. " + AVISO_RETRASO
 
         abierto = bool(reloj.get("is_open"))
         if abierto:

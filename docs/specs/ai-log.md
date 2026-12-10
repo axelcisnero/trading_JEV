@@ -61,7 +61,29 @@ luego: un test fija la lista de tools y otro se cae si alguien añade una cuyo n
   Jev devuelva números inventados y campos de más que parecen montos, la cantidad sigue saliendo
   de `capital × riesgo% / (entrada − stop)`, con los redondeos del par.
 
-**Cómo se probó.** `python -m pytest` → 335 pasaron (eran 266). La pantalla, en el navegador: el
+**Qué encontró el Revisor.** Tres cosas importantes, las tres reproducidas antes de tocar nada:
+
+- **Un fallo de red se convertía en un veto con un motivo falso.** `estado_mercado()` devolvía
+  `(False, "No pude comprobar…")` cuando el reloj de Alpaca no respondía. Parecía lo prudente, y
+  no lo es: "cerrada" es una afirmación, y el Gestor de riesgo la usaba para detener la compra
+  diciéndole a Axel algo que no era verdad. Ahora hay tres estados y `None` no veta.
+- **El veto de pérdidas del día no lo podía disparar nadie.** `perdido_hoy` tenía 0.0 por
+  defecto y ningún llamador lo rellenaba, mientras el CHANGELOG ya le anunciaba la protección a
+  Axel. Y el límite era el riesgo de **una** operación, así que el primer stop habría cerrado el
+  día. Ahora sale de `journal.perdido_hoy()` y el límite son tres stops.
+- **Otro test que no probaba nada.** El que el ai-log citaba como prueba de que el LLM no toca
+  los montos comprobaba el return de mi propio simulador. Se cambió por el que sí lo prueba:
+  `llm.py` no valida esquema, así que el modelo **puede** devolver un campo "cantidad"; lo que
+  importa es que ese campo acaba encerrado en `state["contexto"]` y no llega a la fórmula.
+
+Y una cuarta que encontré yo al leer su informe: **el veto de velas viejas tenía falsos
+positivos en bolsa**. Indexando por hora de apertura, el martes a las 9:35 la última vela de 4 h
+es la de ayer al mediodía, y eso es correcto; con el margen de tres velas se vetaba cada mañana.
+El reloj de pared no sirve en un mercado con calendario, así que en bolsa el umbral pasó a ser
+una semana entera sin velas. Es una comprobación floja a propósito: un veto que salta con datos
+buenos se acaba ignorando, y este existe para detener una compra de verdad.
+
+**Cómo se probó.** `python -m pytest` → 396 pasaron (eran 266). La pantalla, en el navegador: el
 panel con los seis pasos después de un análisis real contra la API de Jev, y la pantalla del veto
 forzando uno a mano en local, que se revirtió antes de commitear. El mercado estaba abierto, así que
 el veto de bolsa cerrada no se pudo ver con datos reales; lo cubre un test con `AppTest`.
