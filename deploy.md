@@ -214,15 +214,25 @@ japonés siguen atendiendo durante el cambio.
 ### Comprobar
 
 ```bash
-# ¿Hay puerta? Esta es la que importa: sin sesión tiene que verse el login, no la app.
-curl -s https://axelicisnero.com/trade/ | grep -q "Entrar con Google"   && echo "OK: pide login" || echo "PELIGRO: revisar antes de seguir"
-
-# ¿Sigue vivo lo demás?
-for ruta in / /rifa/ /japones/; do
-  printf "%-10s %s
-" "$ruta" "$(curl -s -o /dev/null -w '%{http_code}' https://axelicisnero.com$ruta)"
+# ¿Sigue vivo lo demás? Ninguno debe cambiar por culpa de /trade.
+for ruta in / /rifa/ /japones/ /trade/; do
+  echo "$ruta -> $(curl -s -o /dev/null -w '%{http_code}' https://axelicisnero.com$ruta)"
 done
+
+# ¿El contenedor tiene lo que necesita para exigir login? No imprime ningún valor.
+cd /opt/trader/app
+docker compose exec -T trader test -r /app/.streamlit/secrets.toml && echo "login: se lee"
+docker compose exec -T trader sh -c 'env | grep "^REQUIRE_LOGIN="'
 ```
+
+> **Nada de lo anterior demuestra que haya puerta, y conviene saberlo.** Streamlit manda un HTML
+> casi vacío y pinta la pantalla después, por WebSocket. Un `curl` no va a ver nunca el texto del
+> login, funcione o no funcione: buscarlo con `grep` daba una alarma falsa cada vez.
+>
+> **La comprobación de verdad es abrir `https://axelicisnero.com/trade` en el navegador**, en una
+> ventana de incógnito, y ver que sale "Entrar con Google" y no la aplicación. Si además pulsas el
+> botón, Google debe mostrar su pantalla de acceso; si responde `redirect_uri_mismatch` o
+> `invalid_client`, lo que está mal es el `secrets.toml` o el cliente de Google Cloud, no el proxy.
 
 Y en el navegador, `https://axelicisnero.com/trade`: debe salir la pantalla de login con el botón
 **Entrar con Google**, con candado y sin avisos.
