@@ -124,3 +124,24 @@ def test_las_lineas_salen_de_decision_py_sin_tocarlas(velas, answers_compra, ind
     assert d["entrada"] in dibujadas
     assert d["stop"] in dibujadas
     assert d["take_profit"] in dibujadas
+
+
+# ---------------- Huecos de fin de semana (acciones) ----------------
+
+def test_en_cripto_no_se_esconde_ningun_hueco(velas):
+    """Bitcoin cotiza sábados y domingos: esconderlos borraría velas de verdad."""
+    fig = chart.figura(velas)
+    assert not fig.layout.xaxis.rangebreaks
+
+
+def test_en_acciones_se_esconden_los_fines_de_semana(velas):
+    fig = chart.figura(velas, sin_fines_de_semana=True)
+    cortes = fig.layout.xaxis.rangebreaks
+    assert len(cortes) == 1
+    assert tuple(cortes[0].bounds) == ("sat", "mon")
+
+
+def test_no_se_esconden_las_noches(velas):
+    """Dónde empieza la sesión cambia con el horario de verano: esconderla borraría velas."""
+    fig = chart.figura(velas, sin_fines_de_semana=True)
+    assert all(c.pattern != "hour" for c in fig.layout.xaxis.rangebreaks)

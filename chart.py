@@ -54,11 +54,17 @@ def emas_dibujables(velas_disponibles: int):
 
 
 def figura(df: pd.DataFrame, decision: dict | None = None,
-           velas: int = VELAS_VISIBLES, titulo: str = "") -> go.Figure:
+           velas: int = VELAS_VISIBLES, titulo: str = "",
+           sin_fines_de_semana: bool = False) -> go.Figure:
     """El gráfico completo.
 
     `decision` es el resultado de `decision.decidir()`. Si trae niveles, se dibujan; si no,
     el gráfico se muestra igual. Nunca se inventa un nivel que la decisión no dio.
+
+    `sin_fines_de_semana` es para acciones: la bolsa cierra el sábado y el domingo, y dejar
+    esos huecos en blanco ocupa un tercio del ancho sin enseñar nada. No se esconden las
+    noches, porque dónde empieza la sesión depende del horario de verano y esconder una vela
+    real sería peor que un hueco.
     """
     completo = _con_indicadores(df)
     d = completo.tail(velas)
@@ -125,4 +131,6 @@ def figura(df: pd.DataFrame, decision: dict | None = None,
     fig.update_yaxes(title_font_size=11, row=2, col=1)
     fig.update_yaxes(title_font_size=11, row=3, col=1)
     fig.update_xaxes(showspikes=True, spikemode="across", spikethickness=1)
+    if sin_fines_de_semana:
+        fig.update_xaxes(rangebreaks=[dict(bounds=["sat", "mon"])])
     return fig

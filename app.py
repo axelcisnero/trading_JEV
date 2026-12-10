@@ -26,6 +26,11 @@ if not auth.sesion_valida():
 
 ss = st.session_state
 
+def moneda_de(mercado: str) -> str:
+    """En qué se cuenta el dinero en ese mercado. Con acciones no son USDT, son dólares."""
+    return "USD" if mercado == "Acciones de EE. UU." else "USDT"
+
+
 #: Cómo se le describe el mercado a Jev dentro del state. No es decoración: Jev decide sobre
 #: esto, y decirle "Binance spot" cuando se está mirando una acción es meterle un dato falso.
 DESCRIPCION_MERCADO = {
@@ -112,6 +117,13 @@ def mensaje_error(e: Exception, simbolo: str = "") -> str:
     if "No se pudo consultar Binance" in t:
         return (f"No pude leer el mercado. Puede que el par **{simbolo}** no exista en Binance spot "
                 "(se escribe junto y en mayúsculas, por ejemplo BTCUSDT) o que no haya internet.")
+    if "ALPACA_API" in t:
+        return ("Faltan las claves de Alpaca en este PC, así que no puedo leer acciones. "
+                "Mira la pestaña **Ayuda**. Cripto sigue funcionando sin claves.")
+    if "Alpaca" in t:
+        return (f"No pude leer **{simbolo}** en Alpaca. Comprueba que el símbolo existe y que "
+                f"cotiza en una bolsa de EE. UU. (se escribe en mayúsculas, por ejemplo AAPL). "
+                f"Detalle: {t}")
     if "JEV_API_KEY" in t:
         return "Falta la clave de Jev en este PC. Mira la pestaña **Ayuda**."
     return "Algo falló: " + t
@@ -119,7 +131,10 @@ def mensaje_error(e: Exception, simbolo: str = "") -> str:
 
 @st.cache_data(ttl=120, show_spinner=False)
 def cargar_mercado(simbolo: str, tf: str, nombre_fuente: str = "binance"):
-    """Velas, resumen de indicadores y reglas del activo. En E3 llegan más fuentes."""
+    """Velas, resumen de indicadores y reglas del activo, vengan de donde vengan.
+
+    Lo de arriba no sabe si es Binance o Alpaca: eso lo resuelve `markets/`.
+    """
     m = fuente(nombre_fuente)
     df = m.get_candles(simbolo, tf)
     return df, indicators.summarize(df), m.get_rules(simbolo)
@@ -161,7 +176,8 @@ def dibujar_grafico(contenedor, simbolo: str, tf: str, decision: dict | None = N
         except Exception as e:
             st.info(f"Todavía no puedo dibujar **{simbolo}**: {mensaje_error(e, simbolo)}")
             return
-        st.plotly_chart(chart.figura(df, decision), width="stretch",
+        es_accion = fuente(nombre_fuente).tipo_activo == "accion"
+        st.plotly_chart(chart.figura(df, decision, sin_fines_de_semana=es_accion), width="stretch",
                         config={"displayModeBar": False, "scrollZoom": False})
 
 
@@ -169,7 +185,8 @@ def dibujar_grafico(contenedor, simbolo: str, tf: str, decision: dict | None = N
 
 with st.sidebar:
     st.header("Tu dinero")
-    capital = st.number_input("¿Cuánto puedes poner en esta operación? (USDT)",
+    divisa = moneda_de(ss.get("mercado", "Cripto"))
+    capital = st.number_input(f"¿Cuánto puedes poner en esta operación? ({divisa})",
                               min_value=10.0, value=100.0, step=50.0)
     estilo = st.radio("Tu estilo", list(PERFILES), index=1, captions=PERFIL_AYUDA)
     cfg = dict(PERFILES[estilo])
@@ -198,7 +215,8 @@ with st.sidebar:
             help="Si vuelves a pedir exactamente lo mismo, se reutiliza la respuesta guardada.")
 
     perfil = dec.Perfil(capital=capital, **cfg)
-    st.info(f"Si salta el stop pierdes como mucho **{capital * cfg['riesgo_pct'] / 100:.2f} USDT**.")
+    st.info(f"Si salta el stop pierdes como mucho "
+            f"**{capital * cfg['riesgo_pct'] / 100:.2f} {divisa}**.")
 
     st.divider()
     jev_ok = config.jev_key_available()
@@ -215,8 +233,8 @@ tab_analizar, tab_ops, tab_ayuda = st.tabs(["Analizar", "Mis operaciones", "Ayud
 
 with tab_analizar:
     st.title("Jev Trader")
-    st.caption("Elige la moneda, pega lo que esté pasando y pulsa Analizar. Te digo si hay compra, "
-               "a qué precio, cuánto comprar y dónde poner el stop. Las órdenes las pones tú en Binance.")
+    st.caption("Elige el activo, pega lo que esté pasando y pulsa Analizar. Te digo si hay compra, "
+               "a qué precio, cuánto comprar y dónde poner el stop. Las órdenes las pones tú.")
 
     mercado = st.segmented_control("¿Qué quieres mirar?", list(ACTIVOS), default="Cripto",
                                    key="mercado") or "Cripto"
@@ -319,14 +337,17 @@ with tab_analizar:
         if d["accion"] == "COMPRAR":
             m = st.columns(4)
             m[0].metric("Compra a", f"{d['entrada']:g}")
-            m[1].metric("Stop loss", f"{d['stop']:g}", delta=f"-{d['perdida_max']:.2f} USDT",
+            quote = r["filtros"]["quote"]
+            m[1].metric("Stop loss", f"{d['stop']:g}", delta=f"-{d['perdida_max']:.2f} {quote}",
                         delta_color="inverse")
-            m[2].metric("Objetivo", f"{d['take_profit']:g}", delta=f"+{d['ganancia_obj']:.2f} USDT")
+            m[2].metric("Objetivo", f"{d['take_profit']:g}",
+                        delta=f"+{d['ganancia_obj']:.2f} {quote}")
             m[3].metric("Cantidad", f"{d['cantidad']:g}", help="Cuánto comprar del activo")
-            st.caption(f"Son unos {d['notional']:.2f} USDT de los {capital:.2f} que tienes.")
+            st.caption(f"Son unos {d['notional']:.2f} {quote} de los {capital:.2f} que tienes.")
 
             with st.container(border=True):
-                st.markdown("#### Cómo poner la orden en Binance")
+                donde = "en Binance" if r.get("tipo_activo", "cripto") == "cripto" else "en tu bróker"
+                st.markdown(f"#### Cómo poner la orden {donde}")
                 for i, p in enumerate(d["pasos"], 1):
                     st.markdown(f"{i}. {p}")
 
@@ -442,7 +463,8 @@ with tab_ayuda:
    El monto nunca lo inventa un modelo: sale de `cantidad = dinero × riesgo% ÷ (entrada − stop)`.
 4. Guarda la decisión en **Mis operaciones** para que luego midas si te funciona.
 
-**La app no pone órdenes.** Te da los números y tú los escribes en Binance.
+**La app no pone órdenes.** Te da los números y tú los escribes en Binance (cripto) o en tu
+bróker (acciones).
 
 ### Cómo se usa
 1. En la barra de la izquierda pon cuánto dinero vas a usar y elige tu estilo.
@@ -460,6 +482,10 @@ with tab_ayuda:
 ### Cosas que conviene tener claras
 - La **claridad** de Jev mide qué tan nítidos están los datos, **no** la probabilidad de ganar.
 - Con poco dinero y un stop ajustado a veces no se llega al mínimo de Binance (5 USDT). La app avisa.
+- En **acciones**, si la acción no admite fracciones hay que comprar al menos una entera: con
+  poco dinero puede que no entre ninguna, y entonces la app dice que no.
+- Los datos de acciones son del plan gratis de Alpaca y pueden ir **hasta 15 minutos por detrás**.
+  La app lo avisa encima del gráfico, y también te dice si la bolsa está cerrada.
 - Nunca muevas el stop hacia abajo después de entrar.
 
 ### Si falta la clave de Jev
@@ -470,6 +496,19 @@ $k = Read-Host "Clave de Jev"; [Environment]::SetEnvironmentVariable("JEV_API_KE
 ```
 
 Luego cierra la app y vuelve a abrirla.
+
+### Si quieres mirar acciones
+Hace falta una cuenta gratuita de Alpaca (vale la de *paper trading*) y sus dos claves:
+
+```powershell
+$k = Read-Host "Alpaca API key"; [Environment]::SetEnvironmentVariable("ALPACA_API_KEY", $k, "User"); Remove-Variable k
+```
+
+```powershell
+$s = Read-Host "Alpaca secret"; [Environment]::SetEnvironmentVariable("ALPACA_API_SECRET", $s, "User"); Remove-Variable s
+```
+
+Para **cripto no hace falta ninguna clave**: Binance deja leer las velas sin cuenta.
 
 ### Resumen con IA (opcional)
 Sirve para que tus noticias lleguen ordenadas a Jev. Necesita una clave de OpenRouter y elegir modelo.

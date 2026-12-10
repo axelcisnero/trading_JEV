@@ -305,3 +305,13 @@ def test_sin_login_configurado_pero_obligatorio_la_app_se_cierra(monkeypatch, tm
     assert any("exige login" in str(e.value) for e in at.error)
     assert not at.tabs, "no debe cargarse la app"
     assert llamadas == []
+
+
+def test_con_acciones_el_dinero_deja_de_contarse_en_usdt(app):
+    """Pedirle "¿cuánto puedes poner? (USDT)" para comprar Apple no tiene sentido."""
+    at, _ = app
+    assert "(USDT)" in at.sidebar.number_input[0].label
+
+    at.segmented_control[0].set_value("Acciones de EE. UU.").run()
+    assert "(USD)" in at.sidebar.number_input[0].label
+    assert "USDT" not in at.sidebar.number_input[0].label
