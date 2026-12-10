@@ -3,11 +3,47 @@
 Estar en la raíz hace que pytest pueda importar los módulos del proyecto
 (`decision`, `indicators`, `markets`) sin instalar nada.
 """
+import urllib.request
+
 import numpy as np
 import pandas as pd
 import pytest
+import requests
 from streamlit.errors import StreamlitSecretNotFoundError
 from streamlit.runtime.secrets import AttrDict
+
+
+class RedProhibida(BaseException):
+    """Hereda de BaseException a propósito.
+
+    La app envuelve las llamadas al mercado en `except Exception` para enseñar un mensaje
+    amable, así que un aviso normal se lo tragaba y el test pasaba igual: el guardia existía
+    y no guardaba nada. De BaseException no lo salva nadie.
+    """
+
+
+@pytest.fixture(autouse=True)
+def sin_red(monkeypatch):
+    """Ningún test sale a internet. Se corta aquí, para toda la suite.
+
+    Antes esto era solo una promesa escrita en la cabecera de los archivos, y se incumplía sin
+    que nadie se enterara: en el PC de Axel las llamadas reales funcionaban, y en la CI pasaban
+    por el camino del error, verdes por el motivo equivocado. Una prueba suelta tampoco bastaba,
+    porque solo vigila el camino que ella misma recorre.
+
+    Si un test necesita una API, se simula su `_get`. Las llamadas de verdad van en una
+    comprobación aparte, no en la suite.
+    """
+    def bloquear(*args, **kwargs):
+        destino = args[0] if args else kwargs.get("url", "")
+        raise RedProhibida(
+            f"Un test intentó salir a internet: {destino}\n"
+            f"Simula el `_get` de esa fuente (mira la fixture `app` en tests/test_app.py).")
+
+    for objetivo, nombre in ((requests, "get"), (requests, "post"),
+                             (requests.Session, "request"),
+                             (urllib.request, "urlopen")):
+        monkeypatch.setattr(objetivo, nombre, bloquear)
 
 
 @pytest.fixture

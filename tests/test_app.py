@@ -66,6 +66,18 @@ def _alpaca_falsa(base_url, path, params=None):
     raise AssertionError(f"ruta de Alpaca no simulada: {path}")
 
 
+def simular_mercados(monkeypatch):
+    """Binance y Alpaca simulados.
+
+    Va en una función y no dentro de la fixture `app` porque hay tests que montan su propio
+    `AppTest`: sin esto, esos salen a internet. Desde que el gráfico se dibuja en cada rerun,
+    cualquier pantalla pide velas, no solo la que pulsa Analizar.
+    """
+    monkeypatch.setattr("markets.binance._get",
+                        lambda path, params: _klines_falsas() if path.endswith("klines") else REGLAS)
+    monkeypatch.setattr("markets.alpaca._get", _alpaca_falsa)
+
+
 @pytest.fixture
 def app(monkeypatch, tmp_path):
     """La app con el mercado, Jev y la bitácora simulados. Devuelve (AppTest, llamadas a Jev)."""
@@ -73,12 +85,7 @@ def app(monkeypatch, tmp_path):
 
     monkeypatch.setattr("config.JOURNAL_DB", str(tmp_path / "bitacora.db"))
     monkeypatch.setattr("config.jev_key_available", lambda: True)
-    monkeypatch.setattr("markets.binance._get",
-                        lambda path, params: _klines_falsas() if path.endswith("klines") else REGLAS)
-    # Alpaca también, o los tests de acciones llamarían a la API de verdad con las claves de
-    # la máquina: en el PC de Axel pasarían de verdad, y en la CI (sin claves) pasarían por el
-    # camino del error, verdes por el motivo equivocado. Lo dice la primera línea de este archivo.
-    monkeypatch.setattr("markets.alpaca._get", _alpaca_falsa)
+    simular_mercados(monkeypatch)
 
     llamadas = []
 
@@ -224,6 +231,7 @@ def test_sin_clave_de_jev_avisa_y_no_deja_analizar(monkeypatch, tmp_path):
     import streamlit as st
     monkeypatch.setattr("config.JOURNAL_DB", str(tmp_path / "bitacora.db"))
     monkeypatch.setattr("config.jev_key_available", lambda: False)
+    simular_mercados(monkeypatch)
     st.cache_data.clear()
 
     at = AppTest.from_file(APP, default_timeout=60).run()
@@ -347,24 +355,14 @@ def test_con_acciones_el_dinero_deja_de_contarse_en_usdt(app):
     assert "USDT" not in at.sidebar.number_input[0].label
 
 
-def test_ningun_test_de_la_app_sale_a_la_red(app, monkeypatch):
-    """La primera línea de este archivo promete que los tests no tocan internet.
+def test_la_pantalla_de_acciones_se_dibuja_con_datos_simulados(app):
+    """Que el cambio de mercado funcione entero sin tocar internet.
 
-    Sin esta prueba la promesa era solo un comentario: los tests de acciones llamaban a Alpaca
-    de verdad, y nadie se enteraba porque en el PC de Axel hay claves y respondían bien.
+    Quien impide de verdad las llamadas es la fixture `sin_red` de `conftest.py`, que corta
+    la suite entera: si esto saliera a la red, reventaría ahí.
     """
-    import requests
-
-    llamadas = []
-
-    def bloquear(url, *a, **k):
-        llamadas.append(str(url))
-        raise AssertionError("un test salió a la red")
-
-    monkeypatch.setattr(requests, "get", bloquear)
-    monkeypatch.setattr(requests.Session, "request", bloquear)
-
     at, _ = app
     at.segmented_control[0].set_value("Acciones de EE. UU.").run()
-    at.segmented_control[0].set_value("Cripto").run()
-    assert not llamadas, "salió a la red: " + " | ".join(llamadas)
+    assert not at.exception
+    textos = [str(c.value) for c in at.caption] + [str(w.value) for w in at.warning]
+    assert any("Alpaca" in t for t in textos), textos
