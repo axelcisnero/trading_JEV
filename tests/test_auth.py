@@ -3,10 +3,12 @@
 Lo que importa: que se cierre, no que se abra. Con el login configurado, cualquier duda
 (lista vacía, correo sin verificar, cuenta ajena) termina en acceso denegado.
 """
+from collections.abc import Mapping
+
 import pytest
 
 import auth
-from conftest import SecretosFalsos, UsuarioFalso
+from conftest import SecretosFalsos, UsuarioFalso, secretos_con_login
 
 
 # ---------------- La lista de correos ----------------
@@ -86,15 +88,21 @@ def test_sin_secrets_no_hay_login(monkeypatch):
 
 
 def test_con_secrets_hay_login(monkeypatch):
-    monkeypatch.setattr(auth.st, "secrets", SecretosFalsos({"auth": {"google": {}}}))
+    monkeypatch.setattr(auth.st, "secrets", secretos_con_login())
     assert auth.configurado() is True
 
 
 def test_se_detecta_el_nombre_del_proveedor(monkeypatch):
-    monkeypatch.setattr(auth.st, "secrets", SecretosFalsos(
-        {"auth": {"redirect_uri": "https://axelicisnero.com/trade/oauth2callback",
-                  "cookie_secret": "no-es-real",  # secreto-de-prueba
-                  "google": {"client_id": "x"}}}))
+    """El fallo que solo apareció en el servidor.
+
+    st.secrets devuelve `AttrDict`, que es un `Mapping` pero no un `dict`. El código preguntaba
+    por `dict`, no encontraba nunca el proveedor, llamaba al proveedor por defecto y el login
+    reventaba. Los tests pasaban porque usaban diccionarios normales.
+    """
+    monkeypatch.setattr(auth.st, "secrets", secretos_con_login())
+    seccion = auth.st.secrets["auth"]
+    assert not isinstance(seccion["google"], dict), "el fake tiene que imitar a st.secrets"
+    assert isinstance(seccion["google"], Mapping)
     assert auth.proveedor() == "google"
 
 
@@ -103,11 +111,40 @@ def test_sin_proveedor_no_se_inventa(monkeypatch):
     assert auth.proveedor() is None
 
 
+def test_un_proveedor_a_medias_no_vale(monkeypatch):
+    """Con client_id pero sin client_secret, st.login() revienta: mejor decir que no hay login."""
+    monkeypatch.setattr(auth.st, "secrets", SecretosFalsos(
+        {"auth": {"redirect_uri": "x", "google": {"client_id": "y"}}}))
+    assert auth.proveedor() is None
+    assert auth.configurado() is False
+
+
+def test_el_proveedor_unico_tambien_vale(monkeypatch):
+    """Streamlit permite las claves directamente en [auth], sin subsección."""
+    monkeypatch.setattr(auth.st, "secrets", SecretosFalsos(
+        {"auth": {"redirect_uri": "x", "cookie_secret": "y",  # secreto-de-prueba
+                  "client_id": "a", "client_secret": "b",     # secreto-de-prueba
+                  "server_metadata_url": "https://accounts.google.com/.well-known/openid-configuration"}}))
+    assert auth.proveedor() is None
+    assert auth.configurado() is True
+
+
+def test_un_auth_incompleto_con_login_obligatorio_cierra(monkeypatch):
+    """Lo que pasó en el VPS: antes se veía un error sin explicación; ahora se cierra y lo dice."""
+    monkeypatch.setattr(auth.st, "secrets", SecretosFalsos({"auth": {"redirect_uri": "x"}}))
+    monkeypatch.setenv("REQUIRE_LOGIN", "1")
+    vistas = []
+    monkeypatch.setattr(auth, "pantalla_sin_login_configurado", lambda: vistas.append("cerrado"))
+
+    assert auth.sesion_valida() is False
+    assert vistas == ["cerrado"]
+
+
 # ---------------- sesion_valida() de punta a punta ----------------
 
 @pytest.fixture
 def login_configurado(monkeypatch):
-    monkeypatch.setattr(auth.st, "secrets", SecretosFalsos({"auth": {"google": {}}}))
+    monkeypatch.setattr(auth.st, "secrets", secretos_con_login())
     monkeypatch.setattr(auth, "correos_permitidos", lambda: PERMITIDOS)
     pantallas = []
     monkeypatch.setattr(auth, "pantalla_de_login", lambda: pantallas.append("login"))
@@ -182,7 +219,7 @@ def test_sin_email_verified_se_deniega():
 
 def test_un_usuario_sin_atributos_no_entra(monkeypatch):
     """st.user puede no traer lo que se espera: eso tampoco puede abrir la puerta."""
-    monkeypatch.setattr(auth.st, "secrets", SecretosFalsos({"auth": {"google": {}}}))
+    monkeypatch.setattr(auth.st, "secrets", secretos_con_login())
     monkeypatch.setattr(auth, "correos_permitidos", lambda: PERMITIDOS)
     vistas = []
     monkeypatch.setattr(auth, "pantalla_de_login", lambda: vistas.append("login"))

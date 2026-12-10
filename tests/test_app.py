@@ -8,7 +8,7 @@ from pathlib import Path
 import pytest
 from streamlit.testing.v1 import AppTest
 
-from conftest import SecretosFalsos, UsuarioFalso, velas_sinteticas
+from conftest import SecretosFalsos, UsuarioFalso, secretos_con_login, velas_sinteticas
 
 APP = str(Path(__file__).resolve().parent.parent / "app.py")
 
@@ -176,7 +176,7 @@ def app_con_login(monkeypatch, tmp_path):
 
     monkeypatch.setattr("config.JOURNAL_DB", str(tmp_path / "bitacora.db"))
     monkeypatch.setattr("config.jev_key_available", lambda: True)
-    monkeypatch.setattr(st, "secrets", SecretosFalsos({"auth": {"google": {}}}))
+    monkeypatch.setattr(st, "secrets", secretos_con_login())
     monkeypatch.setattr("auth.correos_permitidos", lambda: ["axel@gmail.com"])
 
     llamadas = []
