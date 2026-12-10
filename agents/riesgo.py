@@ -22,8 +22,9 @@ from markets.base import minutos
 #: un feed parado de verdad.
 VELAS_DE_RETRASO = 3
 
-#: Cuánto del capital puede ocupar una sola operación, pase lo que pase.
-TOPE_DE_EXPOSICION = 0.95
+#: Margen de centavos al comparar la compra con el capital, para que los redondeos del par
+#: no disparen un veto.
+HOLGURA = 0.01
 
 
 @dataclass(frozen=True)
@@ -78,12 +79,16 @@ def revisar(decision: dict, *, df: pd.DataFrame | None = None, timeframe: str = 
             f"La última vela es de hace {cuanto}, demasiado para una temporalidad de "
             f"{timeframe}. Decidir sobre un precio que ya no existe es decidir a ciegas."))
 
+    # Esto no es una política, es una red: `decision.py` ya topa la cantidad al capital, así
+    # que gastarse casi todo es normal y correcto en spot (el stop es lo que limita la pérdida,
+    # no el tamaño). Lo que nunca puede pasar es comprar con dinero que no está, y si algún día
+    # pasa por un error de cálculo, mejor que salte aquí que en el bróker.
     notional = float(decision.get("notional") or 0)
-    if capital > 0 and notional > capital * TOPE_DE_EXPOSICION:
+    if capital > 0 and notional > capital + HOLGURA:
         vetos.append(Veto(
-            "Se lleva casi todo tu dinero",
-            f"La compra son {notional:.2f} de los {capital:.2f} que tienes "
-            f"({notional / capital:.0%}). El tope es {TOPE_DE_EXPOSICION:.0%}."))
+            "La compra no cabe en tu dinero",
+            f"La orden son {notional:.2f} y solo tienes {capital:.2f}. Esto no debería poder "
+            f"pasar: es spot, sin apalancamiento. No pongas la orden y avisa."))
 
     if riesgo_maximo_diario > 0 and perdido_hoy >= riesgo_maximo_diario:
         vetos.append(Veto(

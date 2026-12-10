@@ -85,14 +85,19 @@ def test_sin_velas_no_se_inventa_un_veto():
 
 # ---------------- Exposición ----------------
 
-def test_no_se_deja_meter_casi_todo_el_dinero():
-    vetos = riesgo.revisar({**COMPRA, "notional": 990.0}, df=RECIENTES, capital=1000.0)
-    assert [v.regla for v in vetos] == ["Se lleva casi todo tu dinero"]
+def test_gastarse_casi_todo_el_dinero_es_normal_en_spot():
+    """`decision.py` topa la cantidad al capital a proposito: no es un riesgo, es el tope."""
+    assert riesgo.revisar({**COMPRA, "notional": 999.99}, df=RECIENTES, capital=1000.0) == []
 
 
-def test_justo_en_el_tope_todavia_pasa():
-    tope = 1000.0 * riesgo.TOPE_DE_EXPOSICION
-    assert riesgo.revisar({**COMPRA, "notional": tope}, df=RECIENTES, capital=1000.0) == []
+def test_una_orden_mas_grande_que_el_capital_se_detiene():
+    """No deberia poder pasar. Si pasa, es un error de calculo y salta aqui."""
+    vetos = riesgo.revisar({**COMPRA, "notional": 1500.0}, df=RECIENTES, capital=1000.0)
+    assert [v.regla for v in vetos] == ["La compra no cabe en tu dinero"]
+
+
+def test_los_redondeos_del_par_no_disparan_el_veto():
+    assert riesgo.revisar({**COMPRA, "notional": 1000.005}, df=RECIENTES, capital=1000.0) == []
 
 
 def test_sin_capital_declarado_no_se_mira_la_exposicion():
@@ -133,7 +138,7 @@ def test_aplicar_no_modifica_la_decision_original():
 
 
 def test_se_acumulan_varios_vetos():
-    vetos = riesgo.revisar({**COMPRA, "notional": 990.0},
+    vetos = riesgo.revisar({**COMPRA, "notional": 1500.0},
                            df=velas_hasta(timedelta(days=3)), timeframe="4h",
                            estado_mercado=(False, "cerrada"), capital=1000.0)
     assert len(vetos) == 3

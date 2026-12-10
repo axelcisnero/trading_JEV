@@ -32,7 +32,7 @@ REGLAS = {"symbols": [{"baseAsset": "BTC", "quoteAsset": "USDT", "filters": [
 
 
 def _klines_falsas():
-    df = velas_sinteticas(n=300, inicio=50_000.0, paso=20.0)
+    df = velas_sinteticas(n=300, inicio=50_000.0, paso=20.0, recientes=True)
     filas = []
     for ts, v in zip(df.index, df.itertuples()):
         ms = int(ts.value // 10 ** 6)
@@ -49,7 +49,8 @@ ACTIVO_FALSO = {"symbol": "AAPL", "tradable": True, "fractionable": True,
 
 
 def _barras_falsas(n: int = 300) -> dict:
-    inicio = pd.Timestamp("2026-11-03 14:30", tz="UTC")
+    # Termina ahora, como las de Alpaca: el Gestor de riesgo veta los datos viejos.
+    inicio = pd.Timestamp.utcnow().floor("h") - pd.Timedelta(hours=4 * (n - 1))
     return {"bars": [{"t": (inicio + pd.Timedelta(hours=4 * i)).strftime("%Y-%m-%dT%H:%M:%SZ"),
                       "o": 100 + i * 0.1, "h": 101 + i * 0.1, "l": 99 + i * 0.1,
                       "c": 100.5 + i * 0.1, "v": 1000 + i}
@@ -366,3 +367,75 @@ def test_la_pantalla_de_acciones_se_dibuja_con_datos_simulados(app):
     assert not at.exception
     textos = [str(c.value) for c in at.caption] + [str(w.value) for w in at.warning]
     assert any("Alpaca" in t for t in textos), textos
+
+
+# ---------------- El panel «Cómo se decidió» (RF10) ----------------
+
+def test_despues_de_analizar_se_puede_ver_quien_hizo_que(app):
+    at, _ = app
+    at.button[0].click().run()
+
+    titulos = [e.label for e in at.expander]
+    assert any("Cómo se decidió" in t for t in [e.value for e in at.markdown])
+    for agente in ("Analista de mercado", "Analista de contexto", "Decisor",
+                   "Gestor de riesgo", "Ejecutor", "Auditor"):
+        assert any(agente in t for t in titulos), f"falta el paso de {agente}"
+
+
+def test_el_panel_dice_cuanto_tardo_cada_paso(app):
+    at, _ = app
+    at.button[0].click().run()
+    assert any(" s" in str(c.value) and "Trabaja con:" in str(c.value) for c in at.caption)
+
+
+def test_sin_analizar_todavia_no_hay_panel(app):
+    at, _ = app
+    assert not any("Cómo se decidió" in str(m.value) for m in at.markdown)
+
+
+def test_la_traza_guardada_es_dato_plano_y_sin_la_captura(app):
+    """Lo que el panel dibuja es lo que Axel podría compartir en una captura de pantalla.
+
+    Tiene que ser JSON de verdad —nada de objetos sueltos— y no puede traer los bytes de la
+    imagen que subió. La limpieza está probada en test_orchestrator; aquí se comprueba que lo
+    que llega a la pantalla pasó por ella.
+    """
+    import json
+
+    at, _ = app
+    at.button[0].click().run()
+
+    traza = at.session_state["res"]["traza"]
+    assert len(traza) == 6
+    volcado = json.dumps(traza, ensure_ascii=False)   # revienta si no es dato plano
+    assert "base64" not in volcado
+    assert "bytes" not in volcado.lower() or "no se guardan" in volcado
+
+
+# ---------------- El veto, en pantalla ----------------
+
+def test_con_la_bolsa_cerrada_la_compra_se_detiene(app, monkeypatch):
+    """Criterio del PRD, visto desde la pantalla: Jev dice long y aun así no se compra."""
+    at, llamadas = app
+    monkeypatch.setitem(RELOJ_FALSO, "is_open", False)
+
+    at.segmented_control[0].set_value("Acciones de EE. UU.").run()
+    at.button[0].click().run()
+
+    assert not at.exception
+    assert llamadas, "a Jev se le pregunta igual: el veto es posterior"
+    assert llamadas[-1]["bolsa_abierta"] is False
+
+    pantalla = texto(at)
+    assert "Detenido por riesgo" in pantalla
+    assert "La bolsa está cerrada" in pantalla
+    assert "No pongas la orden" in pantalla
+
+
+def test_con_la_bolsa_abierta_la_compra_sigue_en_pie(app):
+    at, _ = app
+    at.segmented_control[0].set_value("Acciones de EE. UU.").run()
+    at.button[0].click().run()
+
+    assert not at.exception
+    assert "Señal de compra" in texto(at)
