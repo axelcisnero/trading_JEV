@@ -10,6 +10,7 @@ import streamlit as st
 
 import auth
 import chart
+import chat as asistente
 import config
 import decision as dec
 import indicators
@@ -141,6 +142,18 @@ def cargar_mercado(simbolo: str, tf: str, nombre_fuente: str = "binance"):
 def estado_del_mercado(nombre_fuente: str):
     """(abierto, aviso) o None si ese mercado no cierra nunca. Cacheado: es una llamada más."""
     return fuente(nombre_fuente).estado_mercado()
+
+
+def coste(uso) -> str:
+    """Lo que lleva gastado, dicho de forma que signifique algo.
+
+    Las cifras son de céntimos de céntimo, así que el número solo no dice nada: se acompaña
+    de los tokens, que es lo que la gente entiende como "cuánto texto".
+    """
+    tokens = uso.tokens_entrada + uso.tokens_salida
+    if uso.dolares < 0.01:
+        return f"menos de un céntimo ({tokens:,} tokens)".replace(",", ".")
+    return f"unos {uso.dolares:.3f} dólares ({tokens:,} tokens)".replace(",", ".")
 
 
 def vetos_de(d: dict, r: dict, capital: float, perfil) -> list:  # noqa: D401
@@ -324,15 +337,49 @@ with tab_analizar:
     # hay una decisión cuyas líneas pintar encima.
     contenedor_grafico = st.container()
 
-    with st.expander("¿Está pasando algo? Noticias, redes y captura (opcional, pero mejora la decisión)"):
-        n1, n2 = st.columns(2)
-        noticias = n1.text_area("Noticias que has leído", height=150,
-                                placeholder="Pega titulares o resúmenes, en español o inglés.")
-        redes = n2.text_area("Qué se dice en redes", height=150,
-                             placeholder="X, Reddit, Telegram, grupos...")
+    conv = ss.setdefault("conv", asistente.Conversacion())
+    hay_asistente = llm.available()
+
+    with st.expander("¿Está pasando algo? Cuéntaselo al asistente (opcional, pero mejora la "
+                     "decisión)", expanded=bool(conv.mensajes)):
+        if hay_asistente:
+            st.caption("Pega noticias, posts, rumores, lo que sea. Te digo qué entendí y te "
+                       "pregunto lo que falte. Yo no decido ni calculo montos: eso son reglas.")
+            for m in conv.mensajes:
+                with st.chat_message("user" if m["rol"] == "usuario" else "assistant"):
+                    st.markdown(m["texto"])
+            if conv.uso.dolares or conv.uso.tokens_entrada:
+                st.caption(f"Esta conversación lleva {coste(conv.uso)}.")
+            if conv.mensajes and st.button("Empezar de nuevo", key="limpiar_chat"):
+                ss.conv = asistente.Conversacion()
+                st.rerun()
+        else:
+            st.info("El asistente de texto está apagado: falta `OPENROUTER_API_KEY` o "
+                    "`LLM_MODEL`. Puedes pegar el texto igual y va tal cual a Jev. "
+                    "Te lo explico en la pestaña **Ayuda**.")
+            noticias_sueltas = st.text_area(
+                "Noticias y comentarios", height=150,
+                placeholder="Pega titulares, resúmenes o lo que se dice en redes.")
+
         captura = st.file_uploader("Captura de tu gráfico", type=["png", "jpg", "jpeg"],
-                                   help="Opcional. Si la subes, Jev también mira el dibujo de las velas.")
-        usar_llm = llm.available() and st.checkbox("Ordenar el texto con IA antes de enviarlo", value=True)
+                                   help="Opcional. Si la subes, Jev también mira el dibujo "
+                                        "de las velas.")
+
+    if hay_asistente:
+        if pegado := st.chat_input("Pega aquí lo que has leído, o responde a lo que te pregunté"):
+            conv.decir("usuario", pegado)
+            with st.spinner("Leyendo lo que me pasaste..."):
+                try:
+                    ind_previos = ss.res["ind"] if "res" in ss else {}
+                    asistente.responder(conv, simbolo, tf, ind_previos)
+                except Exception as e:
+                    conv.decir("asistente", "No pude procesarlo. " + mensaje_error(e, simbolo))
+            st.rerun()
+        noticias, redes = conv.texto_pegado, ""
+        usar_llm = conv.contexto is not None
+    else:
+        noticias, redes = noticias_sueltas, ""
+        usar_llm = False
 
     if not jev_ok:
         st.error("No encuentro la clave de Jev en este PC, así que no puedo analizar. "
@@ -344,7 +391,8 @@ with tab_analizar:
             nombre_fuente=nombre_fuente, noticias=noticias, redes=redes,
             imagen=captura.getvalue() if captura else None,
             formato_imagen=captura.name.rsplit(".", 1)[-1] if captura else "png",
-            usar_llm=bool(usar_llm), usar_cache=usar_cache)
+            usar_llm=bool(usar_llm), usar_cache=usar_cache,
+            contexto_ya_hecho=conv.contexto if hay_asistente else None)
 
         with st.spinner(f"Leyendo {fuente(nombre_fuente).nombre}, preguntando a Jev y "
                         f"calculando el riesgo..."):
@@ -364,7 +412,16 @@ with tab_analizar:
                       "filtros": res.filtros, "fuente": nombre_fuente,
                       "tipo_activo": res.tipo_activo, "answers": res.answers,
                       "debug": res.debug, "ctx": res.contexto,
-                      "journal_id": res.journal_id, "traza": res.traza.como_lista()}
+                      "journal_id": res.journal_id, "traza": res.traza.como_lista(),
+                      "explicacion": ""}
+
+            # El asistente cuenta el resultado. Recibe los números ya calculados: no los pide,
+            # no los propone y no los puede cambiar.
+            if hay_asistente and res.decision:
+                with st.spinner("Preparando la explicación..."):
+                    texto, uso = asistente.explicar(res.decision, res.answers, res.contexto)
+                ss.res["explicacion"] = texto
+                conv.uso = conv.uso + uso
 
     # ---- Resultado (se recalcula si cambias el dinero o el estilo) ----
     if "res" in ss:
@@ -387,6 +444,12 @@ with tab_analizar:
         if d.get("vetos"):
             st.caption("Abajo tienes lo que se habría hecho y por qué se detuvo, en «Cómo se "
                        "decidió». No pongas la orden.")
+
+        if r.get("explicacion"):
+            with st.chat_message("assistant"):
+                st.markdown(r["explicacion"])
+                st.caption("Te lo cuenta el asistente a partir del resultado ya calculado. "
+                           "Los números salen de las reglas, no de él.")
 
         if d["accion"] == "COMPRAR":
             m = st.columns(4)
@@ -427,12 +490,6 @@ with tab_analizar:
                         v = a[k]["noul"]
                         st.progress(v, text=f"{et}: {v:.0%} ({nivel(v)})")
                 st.caption("La claridad dice qué tan nítidos son los datos, no si vas a ganar.")
-
-        if r.get("ctx"):
-            with st.expander("Resumen de tus noticias (hecho con IA)"):
-                st.write(r["ctx"].get("resumen_noticias", ""))
-                if r["ctx"].get("riesgos"):
-                    st.warning("Riesgos: " + " · ".join(r["ctx"]["riesgos"]))
 
         with st.expander("El mercado ahora", expanded=d["accion"] == "COMPRAR"):
             ind = r["ind"]

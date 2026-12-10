@@ -54,6 +54,9 @@ class Peticion:
     imagen: bytes | None = None
     formato_imagen: str = "png"
     usar_llm: bool = False
+    #: El contexto que el chat ya extrajo. Si viene, no se vuelve a llamar al modelo: ya se
+    #: pagó una vez por leer ese mismo texto.
+    contexto_ya_hecho: dict | None = None
     usar_cache: bool = True
     #: Lo perdido hoy, en positivo. Si se deja en None lo pregunta a la bitácora: antes este
     #: campo valía 0.0 por defecto y nadie lo rellenaba nunca, así que el veto de pérdidas
@@ -121,7 +124,11 @@ def analizar(p: Peticion, *,
     hay_texto = bool(p.noticias or p.redes)
     with traza.medir("Analista de contexto", "resume noticias y redes", "LLM vía OpenRouter",
                      {"noticias": p.noticias, "redes": p.redes}) as paso:
-        if not (p.usar_llm and hay_texto):
+        if p.contexto_ya_hecho is not None:
+            r.contexto = p.contexto_ya_hecho
+            paso.devolvio = dict(r.contexto)
+            paso.nota = "Ya lo había resumido en el chat; no se volvió a preguntar."
+        elif not (p.usar_llm and hay_texto):
             paso.estado = "omitido"
             paso.nota = ("Sin texto que resumir." if not hay_texto
                          else "Sin IA de texto: lo pegado va tal cual a Jev.")

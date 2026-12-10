@@ -515,3 +515,121 @@ def test_sin_decision_el_grafico_no_pinta_niveles():
 
     assert niveles(con) == etiquetas
     assert niveles(sin) == set()
+
+
+# ---------------- El chat con el asistente (RF5) ----------------
+
+def analizar(at):
+    """Pulsa Analizar por su etiqueta.
+
+    Con el asistente encendido aparece antes el botón de limpiar el chat, así que `button[0]`
+    deja de ser el de analizar.
+    """
+    return next(b for b in at.button if "Analizar" in b.label).click().run()
+
+
+CONTEXTO_FALSO = {"resumen_noticias": "La Fed no movió los tipos.",
+                  "eventos_clave": ["decisión de tipos"], "riesgos": ["que esperaran recorte"],
+                  "resumen_redes": "tranquilo", "sentimiento": 0,
+                  "preguntas_para_el_usuario": ["¿Ya tienes posición?"],
+                  "mensaje": "Entendí que la Fed no movió los tipos."}
+
+
+@pytest.fixture
+def app_con_asistente(app, monkeypatch):
+    """La misma app, pero con el asistente de texto encendido y simulado."""
+    import chat as asistente
+    import llm
+
+    monkeypatch.setattr(llm, "available", lambda: True)
+
+    def responder_falso(conv, simbolo, tf, ind, **kw):
+        conv.contexto = {k: v for k, v in CONTEXTO_FALSO.items() if k != "mensaje"}
+        conv.uso = conv.uso + llm.Uso(modelo="falso", tokens_entrada=100, tokens_salida=50,
+                                      dolares=0.0004)
+        conv.decir("asistente", asistente._en_palabras(CONTEXTO_FALSO))
+        return conv
+
+    monkeypatch.setattr(asistente, "responder", responder_falso)
+    monkeypatch.setattr(asistente, "explicar",
+                        lambda *a, **k: ("Te lo explico: no hay señal clara.", llm.Uso()))
+    at, llamadas = app
+    return at.run(), llamadas
+
+
+def test_con_asistente_hay_chat_en_vez_de_cuadros_de_texto(app_con_asistente):
+    at, _ = app_con_asistente
+    assert at.chat_input, "falta el chat"
+    assert not [t for t in at.text_area if "Noticias" in t.label]
+
+
+def test_sin_asistente_queda_el_cuadro_de_texto(app):
+    """Sin clave, la app sigue sirviendo: se pega el texto y va tal cual a Jev."""
+    at, _ = app
+    assert not at.chat_input
+    assert [t for t in at.text_area if "Noticias" in t.label]
+    assert any("asistente de texto está apagado" in str(i.value) for i in at.info)
+
+
+def test_lo_que_pega_axel_se_responde_y_se_ve(app_con_asistente):
+    at, _ = app_con_asistente
+    at.chat_input[0].set_value("La Fed dejó los tipos igual.").run()
+
+    pantalla = texto(at)
+    assert "Entendí que la Fed no movió los tipos." in pantalla
+    assert "¿Ya tienes posición?" in pantalla
+
+
+def test_se_ve_lo_que_lleva_costado(app_con_asistente):
+    """Criterio del RF5: se muestra el costo aproximado por conversación."""
+    at, _ = app_con_asistente
+    at.chat_input[0].set_value("algo").run()
+    assert any("Esta conversación lleva" in str(c.value) for c in at.caption)
+
+
+def test_el_chat_no_vuelve_a_pagar_por_el_mismo_texto(app_con_asistente):
+    """Lo que ya resumió el chat no se vuelve a resumir al analizar."""
+    at, _ = app_con_asistente
+    at.chat_input[0].set_value("La Fed dejó los tipos igual.").run()
+    analizar(at)
+
+    paso = next(p for p in at.session_state["res"]["traza"]
+                if p["agente"] == "Analista de contexto")
+    assert "no se volvió a preguntar" in paso["nota"]
+    assert paso["devolvio"]["resumen_noticias"] == "La Fed no movió los tipos."
+
+
+def test_lo_que_entendio_el_chat_llega_a_jev(app_con_asistente):
+    at, llamadas = app_con_asistente
+    at.chat_input[0].set_value("La Fed dejó los tipos igual.").run()
+    analizar(at)
+
+    state = llamadas[-1]
+    assert state["contexto"]["resumen_noticias"] == "La Fed no movió los tipos."
+    assert "preguntas_para_el_usuario" not in state["contexto"], "las preguntas no son contexto"
+    for suelto in ("cantidad", "entrada", "stop", "mensaje"):
+        assert suelto not in state
+
+
+def test_despues_de_decidir_el_asistente_lo_explica(app_con_asistente):
+    at, _ = app_con_asistente
+    at.chat_input[0].set_value("algo").run()
+    analizar(at)
+    assert "Te lo explico: no hay señal clara." in texto(at)
+
+
+def test_la_explicacion_dice_de_donde_salen_los_numeros(app_con_asistente):
+    at, _ = app_con_asistente
+    at.chat_input[0].set_value("algo").run()
+    analizar(at)
+    assert any("no de él" in str(c.value) for c in at.caption)
+
+
+def test_se_puede_empezar_la_conversacion_de_nuevo(app_con_asistente):
+    at, _ = app_con_asistente
+    at.chat_input[0].set_value("algo").run()
+    assert at.session_state["conv"].mensajes
+
+    boton = next(b for b in at.button if "Empezar de nuevo" in b.label)
+    boton.click().run()
+    assert not at.session_state["conv"].mensajes
