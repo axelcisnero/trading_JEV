@@ -144,16 +144,25 @@ def estado_del_mercado(nombre_fuente: str):
     return fuente(nombre_fuente).estado_mercado()
 
 
+def _huella(d: dict) -> tuple:
+    """Lo que tiene que seguir igual para que una explicación siga siendo cierta."""
+    return (d.get("accion"), d.get("entrada"), d.get("stop"), d.get("take_profit"),
+            d.get("cantidad"), tuple(v["regla"] for v in d.get("vetos", [])))
+
+
 def coste(uso) -> str:
     """Lo que lleva gastado, dicho de forma que signifique algo.
 
     Las cifras son de céntimos de céntimo, así que el número solo no dice nada: se acompaña
     de los tokens, que es lo que la gente entiende como "cuánto texto".
     """
-    tokens = uso.tokens_entrada + uso.tokens_salida
+    tokens = f"{uso.tokens_entrada + uso.tokens_salida:,}".replace(",", ".")
+    if not uso.dolares:
+        # Cero no es "gratis": puede ser que no se haya podido leer el precio del modelo.
+        return f"{tokens} tokens (no pude consultar el precio)"
     if uso.dolares < 0.01:
-        return f"menos de un céntimo ({tokens:,} tokens)".replace(",", ".")
-    return f"unos {uso.dolares:.3f} dólares ({tokens:,} tokens)".replace(",", ".")
+        return f"menos de un céntimo ({tokens} tokens)"
+    return f"unos {uso.dolares:.3f} dólares ({tokens} tokens)"
 
 
 def vetos_de(d: dict, r: dict, capital: float, perfil) -> list:  # noqa: D401
@@ -339,6 +348,7 @@ with tab_analizar:
 
     conv = ss.setdefault("conv", asistente.Conversacion())
     hay_asistente = llm.available()
+    noticias_sueltas = ""
 
     with st.expander("¿Está pasando algo? Cuéntaselo al asistente (opcional, pero mejora la "
                      "decisión)", expanded=bool(conv.mensajes)):
@@ -384,8 +394,11 @@ with tab_analizar:
         noticias, redes = conv.texto_pegado, ""
         usar_llm = conv.contexto is not None
     else:
-        noticias, redes = noticias_sueltas, ""
-        usar_llm = False
+        # Si el asistente se apaga a mitad (se cae la clave, se quita LLM_MODEL), lo que Axel
+        # ya había pegado en el chat no se tira: va tal cual a Jev, que es lo que promete el
+        # RF5. Antes se perdía teniéndolo al lado.
+        noticias = noticias_sueltas or conv.texto_pegado
+        redes, usar_llm = "", False
 
     if not jev_ok:
         st.error("No encuentro la clave de Jev en este PC, así que no puedo analizar. "
@@ -427,6 +440,10 @@ with tab_analizar:
                 with st.spinner("Preparando la explicación..."):
                     texto, uso = asistente.explicar(res.decision, res.answers, res.contexto)
                 ss.res["explicacion"] = texto
+                # Se guarda de qué números hablaba. La decisión se recalcula en cada rerun
+                # (cambiar el dinero, un veto nuevo), y un párrafo explicando una compra
+                # encima de un banner rojo de veto es peor que no tener explicación.
+                ss.res["explicacion_de"] = _huella(res.decision)
                 conv.uso = conv.uso + uso
 
     # ---- Resultado (se recalcula si cambias el dinero o el estilo) ----
@@ -451,7 +468,7 @@ with tab_analizar:
             st.caption("Abajo tienes lo que se habría hecho y por qué se detuvo, en «Cómo se "
                        "decidió». No pongas la orden.")
 
-        if r.get("explicacion"):
+        if r.get("explicacion") and r.get("explicacion_de") == _huella(d):
             with st.chat_message("assistant"):
                 st.markdown(r["explicacion"])
                 st.caption("Te lo cuenta el asistente a partir del resultado ya calculado. "

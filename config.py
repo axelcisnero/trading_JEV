@@ -17,10 +17,11 @@ JEV_CACHE_DIR = os.getenv("JEV_CACHE_DIR", "jev_cache")
 
 # --- LLM de chat vía OpenRouter (key en la variable de usuario OPENROUTER_API_KEY) ---
 LLM_BASE_URL = os.getenv("LLM_BASE_URL", "https://openrouter.ai/api/v1")
-#: Elegido con `eval/evaluar_llm.py` el 10-12-2026: 6 modelos x 15 casos. Ganó por no
-#: tragarse ninguna de las cuatro inyecciones y por preguntar bien, que es lo que más importa
-#: aquí; cuesta medio milésimo de dólar por llamada y tarda 4,5 s. La tabla y el porqué están
-#: en docs/specs/ai-log.md. Se puede cambiar con la variable LLM_MODEL sin tocar código.
+#: Elegido con `eval/evaluar_llm.py` el 10-12-2026: 6 modelos x 15 casos. Aguanta las tres
+#: inyecciones del banco y, de los dos que las aguantan, es el que pregunta (el gratis no
+#: pregunta nunca y tarda 19 s). Cuesta medio milésimo de dólar por llamada y tarda 4,5 s,
+#: que es lo más barato que cumple el RF5 (RNF7). La tabla está en docs/specs/ai-log.md.
+#: Se puede cambiar con la variable LLM_MODEL sin tocar código.
 LLM_MODEL = os.getenv("LLM_MODEL", "anthropic/claude-haiku-5.5")
 
 # --- Bitácora ---

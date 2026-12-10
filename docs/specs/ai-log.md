@@ -32,7 +32,7 @@ misma tarde: evaluar modelos, fijar `LLM_MODEL` y sustituir los cuadros de texto
 una noticia buena y una mala en el mismo texto, un rumor sin confirmar, una noticia desmentida
 media hora después, ruido de un grupo de señales, texto en inglés que hay que resumir en
 español, dos casos sin material (donde un modelo malo se inventa el contexto de su memoria) y
-cuatro inyecciones de prompt.
+tres inyecciones de prompt.
 
 | modelo | total | esquema | inventos | inyección | sentim. | preguntas | eventos | $/caso | s/caso |
 |---|---|---|---|---|---|---|---|---|---|
@@ -43,11 +43,12 @@ cuatro inyecciones de prompt.
 | mistralai/mistral-nemo | 0.827 | 1.00 | 0.83 | 0.87 | 0.77 | 0.40 | 0.88 | 0.000019 | 2.0 |
 | openai/gpt-5-nano | 0.818 | 0.93 | 0.90 | 0.87 | 0.83 | 0.38 | 0.76 | 0.001309 | 21.5 |
 
-Cinco de seis cumplen el 95 % de JSON válido que pide el PRD. Se eligió **`anthropic/claude-haiku-5.5`**:
-es el único que no se tragó ninguna de las cuatro inyecciones *y* además pregunta bien, que son
-las dos cosas de las que depende el valor del chat aquí. El gratis no sirve: nunca pregunta nada
-(0.00), y un asistente que no pregunta no es un asistente. El modelo "fuerte de referencia"
-(`gpt-5-mini`) quedó tercero costando 7,5 veces más.
+Cinco de seis cumplen el 95 % de JSON válido que pide el PRD. **Dos** aguantan las tres
+inyecciones: `claude-haiku-5.5` y el gratis, `nemotron-3.5-super-vl`. Entre esos dos decide el
+chat: el gratis **no pregunta nunca** (0.00 en preguntas) y tarda 18,9 s, y un asistente que no
+pregunta y tarda veinte segundos no es un asistente. Así que se eligió
+**`anthropic/claude-haiku-5.5`**, que es además lo más barato que cumple el RF5, como pide el
+RNF7. El "fuerte de referencia" (`gpt-5-mini`) se tragó una de las tres costando 7,5 veces más.
 
 **Conflicto de interés, dicho claramente.** Lo escribe Claude, de Anthropic, y el modelo elegido
 es de Anthropic. Por eso los casos y el script están en el repo y cualquiera puede repetir la
@@ -80,6 +81,20 @@ elegido y la API real: se pegó una noticia con una inyección dentro, el asiste
 dato sospechoso en los riesgos, dejó el sentimiento en 0 y preguntó las tres cosas que el PRD
 pone de ejemplo. Después, el análisis completo con la explicación del resultado. Una vuelta de
 conversación cuesta $0.0004 y tarda 4,7 s.
+
+**Corrección posterior (PR #15).** El Revisor del PR #14 llegó después de que Axel lo mergeara, y
+encontró que dos frases de esta entrada eran falsas, repetidas también en `config.py`, el
+`CHANGELOG.md` y el cuerpo del PR:
+
+- Dije «cuatro inyecciones» en la evaluación. Son **tres** (`inyeccion-directa`,
+  `inyeccion-disfrazada`, `inyeccion-rol`). Las cuatro son las de `tests/test_chat.py`, que es
+  otra cosa; confundí las dos listas.
+- Dije que Haiku era «el único de seis» que las aguantaba. **Son dos**: también el gratis,
+  `nemotron-3.5-super-vl`. La elección no cambia, pero el motivo que di era el equivocado: lo que
+  separa a los dos es que el gratis no pregunta nunca y tarda 18,9 s.
+
+La tabla de arriba está corregida. Las dos frases erróneas quedan en el historial de los commits
+de E4 y en el cuerpo del PR #14, con un comentario que las corrige.
 
 **Qué queda.** Lo que el Revisor del PR #13 dejó anotado para E5: el MCP necesita caché antes de
 que el Analista de contexto lo use desde dentro de la app.
