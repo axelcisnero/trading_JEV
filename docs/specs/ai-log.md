@@ -14,6 +14,58 @@ Arquitecto, Implementador, Tester, Revisor y DevOps.
 
 ---
 
+### 2026-12-10 · E3 · Gráfico de velas, seis temporalidades y acciones (#3, PR #12)
+
+| | |
+|---|---|
+| **Agentes** | Implementador, Tester |
+| **Modelo** | Claude Opus 5 (Claude Code, app de escritorio) |
+| **Rama / PR** | `feat/3-grafico-y-temporalidades` · PR #12 |
+
+**Qué se pidió.** Axel mergeó el PR #11 y pidió seguir con E3: las seis temporalidades, el gráfico
+Plotly con indicadores y niveles, el buscador de símbolo y el adaptador de Alpaca.
+
+**Qué se hizo.** El gráfico salió a su propio módulo, `chart.py`, que no importa Streamlit: así se
+puede probar sin levantar la app. Tres paneles (velas con EMAs, volumen y RSI) y, encima del precio,
+las líneas de entrada, stop y objetivo. `markets/alpaca.py` cumple la misma interfaz `Market` que
+el Arquitecto definió en E1, usando el hueco `estado_mercado()` que quedó preparado entonces.
+
+**Lo que se decidió no dibujar.** `indicators.ema()` usa `ewm` sin `min_periods`, así que devuelve
+un número desde la primera vela: una "EMA 200" calculada con 60 velas saldría pintada y sería
+mentira. El indicador no se tocó —alimenta la decisión y el state de Jev, y cambiarlo habría movido
+resultados ya probados—, así que es el gráfico el que calla cuando no hay velas para calcular.
+Se ve en vivo: BTCUSDT mensual solo tiene 113 velas en Binance y la EMA 200 desaparece sola.
+
+**Qué se corrigió.** Cinco cosas, dos de ellas solo visibles en el navegador:
+1. Los `subplot_titles` de Plotly se montaban sobre el panel de arriba, y las etiquetas del RSI
+   puestas a la derecha salían del área y se leían como una sola letra, "m". Ningún test lo veía:
+   se encontró mirando la pantalla.
+2. Alpaca, sin un parámetro `start`, devuelve **solo el día de hoy**: una vela en diario y ninguna
+   EMA. Se le pide un rango con holgura, porque la bolsa abre 6,5 horas al día y juntar 300 velas
+   de 15 minutos lleva más días de los que durarían seguidas.
+3. Los pasos para poner la orden decían "Binance → Trade → Spot" también con una acción. Ahora
+   `decidir()` recibe el tipo de activo. Los números no cambian: cambia cómo se pone la orden.
+4. El state que se le manda a Jev decía `"mercado": "Binance spot"` fuera cual fuera el activo. Eso
+   no es cosmética: Jev decide sobre ese texto, y con una acción era un dato falso.
+5. El dinero se pedía en USDT y el subtítulo decía que las órdenes se ponen en Binance, con Apple
+   en pantalla.
+
+**Decisión de producto.** Con acciones, si Alpaca no puede decir si la bolsa está abierta, se
+responde **cerrada**. Es el lado que no empuja a operar.
+
+**Qué decidió Axel.** Mergear el PR #11 y seguir con E3.
+
+**Cómo se probó.** `python -m pytest` → 244 pasaron (85 al cerrar E1). Contra las APIs reales: las
+6 temporalidades de BTCUSDT en Binance y las 6 de AAPL, NVDA y SPY en Alpaca, 36 combinaciones,
+todas por debajo de 0,7 s (el criterio del issue pedía menos de 3 s). En el navegador: el gráfico
+de cripto y el de acciones, el aviso de la bolsa y el cambio de moneda de la barra lateral.
+
+**De paso.** El diagrama de `deploy.md` y la plantilla del `secrets.toml` mandaban a
+`/opt/trader/secrets.toml`, cuando las instrucciones que se ejecutan usan `/opt/trader/conf/`.
+Quien siguiera el diagrama habría dejado el archivo donde el contenedor no lo monta.
+
+---
+
 ### 2026-12-10 · E2 · Despliegue en el VPS, y el fallo que solo apareció ahí (#2, PR #11)
 
 | | |
