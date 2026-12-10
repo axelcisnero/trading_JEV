@@ -1,6 +1,8 @@
-streamlit>=1.35
-pandas>=2.0
-numpy>=1.26
-requests>=2.31
-python-dotenv>=1.0
-openai>=1.30
+# Versiones acotadas a propósito: la presentación es el 16-12-2026 y un `docker compose build`
+# el día antes no puede traer una versión nueva que rompa la app.
+streamlit[auth]==1.67.0   # [auth] trae Authlib. st.login() necesita >=1.42 y width="stretch" >=1.49
+pandas>=2.0,<4
+numpy>=1.26,<3
+requests>=2.31,<3
+python-dotenv>=1.0,<2
+openai>=1.30,<3

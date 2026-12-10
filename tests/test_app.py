@@ -8,7 +8,7 @@ from pathlib import Path
 import pytest
 from streamlit.testing.v1 import AppTest
 
-from conftest import velas_sinteticas
+from conftest import SecretosFalsos, UsuarioFalso, velas_sinteticas
 
 APP = str(Path(__file__).resolve().parent.parent / "app.py")
 
@@ -57,6 +57,13 @@ def app(monkeypatch, tmp_path):
         return ANSWERS, DEBUG
 
     monkeypatch.setattr("jev.ask", falso_ask)
+
+    # El PC de Axel no tiene secrets.toml. Se simula a propósito en vez de confiar en que la
+    # máquina donde corren los tests tampoco lo tenga: si alguien crea uno, estos tests
+    # cambiarían de significado sin avisar.
+    monkeypatch.setattr(st, "secrets", SecretosFalsos(falla=True))
+    monkeypatch.setattr("auth.login_obligatorio", lambda: False)
+
     st.cache_data.clear()
     return AppTest.from_file(APP, default_timeout=60).run(), llamadas
 
@@ -158,3 +165,108 @@ def test_sin_clave_de_jev_avisa_y_no_deja_analizar(monkeypatch, tmp_path):
     assert not at.exception
     assert any("clave de Jev" in str(e.value) for e in at.error)
     assert at.button[0].disabled
+
+
+# ================= Login (RF1) =================
+
+@pytest.fixture
+def app_con_login(monkeypatch, tmp_path):
+    """La app con login configurado y todo lo caro vigilado: devuelve (lanzar, llamadas)."""
+    import streamlit as st
+
+    monkeypatch.setattr("config.JOURNAL_DB", str(tmp_path / "bitacora.db"))
+    monkeypatch.setattr("config.jev_key_available", lambda: True)
+    monkeypatch.setattr(st, "secrets", SecretosFalsos({"auth": {"google": {}}}))
+    monkeypatch.setattr("auth.correos_permitidos", lambda: ["axel@gmail.com"])
+
+    llamadas = []
+
+    def prohibido(nombre):
+        def espia(*a, **k):
+            llamadas.append(nombre)
+            raise AssertionError(f"no debería llamarse a {nombre} en esta pantalla")
+        return espia
+
+    monkeypatch.setattr("markets.binance._get", prohibido("mercado"))
+    monkeypatch.setattr("jev.ask", prohibido("jev"))
+
+    # La bitácora sí se lee cuando se entra: se anota la llamada y se deja pasar.
+    import journal
+    listar_real = journal.listar
+
+    def listar_espiada():
+        llamadas.append("bitacora")
+        return listar_real()
+
+    monkeypatch.setattr("journal.listar", listar_espiada)
+
+    def lanzar(usuario):
+        monkeypatch.setattr(st, "user", usuario)
+        st.cache_data.clear()
+        return AppTest.from_file(APP, default_timeout=60).run()
+
+    return lanzar, llamadas
+
+
+def test_sin_sesion_solo_se_ve_la_pantalla_de_login(app_con_login):
+    lanzar, llamadas = app_con_login
+    at = lanzar(UsuarioFalso(is_logged_in=False))
+
+    assert not at.exception
+    pantalla = texto(at)
+    assert "Inicia sesión con tu cuenta de Google" in pantalla
+    assert "Analizar" not in pantalla, "no debe verse la app detrás del login"
+    assert llamadas == [], "sin sesión no se llama a nada"
+
+
+def test_una_cuenta_ajena_ve_acceso_denegado_y_no_carga_nada(app_con_login):
+    """Criterio de aceptación del PRD: ni datos ni llamadas a APIs."""
+    lanzar, llamadas = app_con_login
+    at = lanzar(UsuarioFalso(is_logged_in=True, email="otro@gmail.com", email_verified=True))
+
+    assert not at.exception
+    assert any("Acceso denegado" in str(t.value) for t in at.title)
+    assert any("no tiene acceso" in str(e.value) for e in at.error)
+    assert llamadas == [], "una cuenta no autorizada no puede disparar ni una petición"
+    assert not at.tabs, "no debe cargarse ninguna pestaña de la app"
+
+
+def test_la_cuenta_autorizada_entra_y_puede_cerrar_sesion(app_con_login):
+    lanzar, _ = app_con_login
+    at = lanzar(UsuarioFalso(is_logged_in=True, email="Axel@Gmail.com", email_verified=True))
+
+    assert not at.exception
+    assert any("Jev Trader" in str(t.value) for t in at.title)
+    assert any("Analizar" in b.label for b in at.button)
+    assert any("Cerrar sesión" in b.label for b in at.sidebar.button)
+
+
+def test_sin_login_configurado_la_app_corre_igual_que_siempre(app):
+    """En el PC de Axel no hay secrets.toml y no debe aparecer nada de sesión."""
+    at, _ = app
+    pantalla = texto(at)
+    assert "Inicia sesión" not in pantalla
+    assert "Acceso denegado" not in pantalla
+    assert not any("Cerrar sesión" in b.label for b in at.button)
+
+
+def test_sin_login_configurado_pero_obligatorio_la_app_se_cierra(monkeypatch, tmp_path):
+    """En el contenedor (REQUIRE_LOGIN=1) la falta de login es un error, no un permiso."""
+    import streamlit as st
+
+    monkeypatch.setattr("config.JOURNAL_DB", str(tmp_path / "bitacora.db"))
+    monkeypatch.setattr("config.jev_key_available", lambda: True)
+    monkeypatch.setattr(st, "secrets", SecretosFalsos(falla=True))
+    monkeypatch.setenv("REQUIRE_LOGIN", "1")
+
+    llamadas = []
+    monkeypatch.setattr("markets.binance._get",
+                        lambda *a, **k: llamadas.append("mercado"))
+
+    st.cache_data.clear()
+    at = AppTest.from_file(APP, default_timeout=60).run()
+
+    assert not at.exception
+    assert any("exige login" in str(e.value) for e in at.error)
+    assert not at.tabs, "no debe cargarse la app"
+    assert llamadas == []

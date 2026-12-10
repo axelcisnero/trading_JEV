@@ -31,12 +31,13 @@ SECRET_NAMES = ("JEV_API_KEY", "OPENROUTER_API_KEY",
                 "BINANCE_API_KEY", "BINANCE_API_SECRET")
 
 
-def get_secret(name: str, required: bool = True) -> str | None:
-    """Lee un secreto sin mostrarlo nunca.
+def _leer_variable(name: str) -> str | None:
+    """Variable de entorno de usuario.
 
     1) os.environ[name]
-    2) Si la consola se abrió antes de crear la variable, la lee del registro del
-       usuario (HKCU\\Environment), que es donde Windows guarda las variables de usuario.
+    2) En Windows, si la consola se abrió antes de crear la variable, la lee del registro
+       del usuario (HKCU\\Environment), que es donde Windows guarda las variables de usuario.
+       En el VPS no hace falta: Docker las carga desde /opt/trader/.env.
     """
     val = os.environ.get(name)
     if not val and os.name == "nt":
@@ -46,12 +47,27 @@ def get_secret(name: str, required: bool = True) -> str | None:
                 val, _ = winreg.QueryValueEx(k, name)
         except OSError:
             val = None
+    return val.strip() if val else None
+
+
+def get_secret(name: str, required: bool = True) -> str | None:
+    """Lee un secreto sin mostrarlo nunca."""
+    val = _leer_variable(name)
     if not val:
         if required:
-            raise RuntimeError(f"No se encontró la variable de entorno de usuario {name}. "
-                               "Este programa debe ejecutarse en tu PC con Windows.")
+            raise RuntimeError(
+                f"No se encontró la variable de entorno {name}. En el PC de Axel es una "
+                "variable de usuario de Windows; en el VPS, una línea del .env que carga Docker.")
         return None
-    return val.strip()
+    return val
+
+
+def get_setting(name: str, default: str = "") -> str:
+    """Valor de configuración que NO es secreto (por ejemplo ALLOWED_EMAILS).
+
+    Se lee igual que un secreto, pero puede mostrarse y tiene un valor por defecto.
+    """
+    return _leer_variable(name) or default
 
 
 def get_jev_key() -> str:

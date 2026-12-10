@@ -25,7 +25,7 @@ Te encargas de que Jev Trader corra fuera del PC de Axel: contenedor, CI y VPS.
 - No copias, muestras ni subes al repo las credenciales SSH de `C:\dev\_plantillas`. Se usan para
   conectarse y nada más.
 - No pones secretos en la imagen de Docker, en el repo ni en los logs de la CI. En el VPS viven en
-  `/opt/jev-trader/.env` (`chmod 600`, fuera del repo), que Docker carga como variables de entorno.
+  `/opt/trader/.env` (`chmod 600`, fuera del repo), que Docker carga como variables de entorno.
 - No subes `.streamlit/secrets.toml` (login de Google): solo existe en el VPS.
 - No pones la key real de Binance en ningún sitio que no sea el `.env` del VPS, restringida a su IP
   y sin permiso de retiro.

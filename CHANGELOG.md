@@ -7,6 +7,14 @@ Las fechas van en `AAAA-MM-DD`. El detalle de qué hizo cada agente está en
 ## [No publicado]
 
 ### Agregado
+- Login de Google con `st.login()`: solo entran los correos de `ALLOWED_EMAILS`. Si la lista está
+  vacía o mal escrita no entra nadie, y una cuenta no autorizada ve "Acceso denegado" sin que se
+  cargue ningún dato ni se llame a ninguna API (#2).
+- `Dockerfile` y `docker-compose.yml` para publicar la app en `/trade` detrás del nginx del VPS,
+  sin root, con healthcheck y con la bitácora y la caché en un volumen (#2).
+- `deploy.md`: pasos de despliegue, cambio de nginx con su respaldo, rollback y tabla de fallas (#2).
+- `.streamlit/secrets.toml.example` como plantilla del login (el archivo real vive solo en el VPS) (#2).
+- `config.get_setting()` para la configuración que no es secreta (#2).
 - Equipo de agentes de desarrollo en `.claude/agents/`: Planificador, Arquitecto, Implementador,
   Tester, Revisor y DevOps, cada uno con lo que hace y lo que no hace (#1).
 - Skills de proyecto en `.claude/skills/`: flujo de trabajo, revisión de secretos y registro en el

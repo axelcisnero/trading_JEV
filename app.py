@@ -7,6 +7,7 @@ y decision.py (las reglas y el tamaño de la posición).
 """
 import streamlit as st
 
+import auth
 import config
 import decision as dec
 import indicators
@@ -16,6 +17,12 @@ import llm
 from markets import etiquetas, fuente
 
 st.set_page_config(page_title="Jev Trader", page_icon="📈", layout="wide")
+
+# El login va antes que todo lo demás: si la cuenta no está autorizada no se carga nada,
+# ni el mercado, ni Jev, ni la bitácora (RF1). En el PC de Axel no hay login y esto no estorba.
+if not auth.sesion_valida():
+    st.stop()
+
 ss = st.session_state
 
 MONEDAS = {
@@ -138,6 +145,8 @@ with st.sidebar:
     st.caption(("✅ Jev conectado" if jev_ok else "❌ Falta la clave de Jev — mira la pestaña Ayuda")
                + " · " + ("✅ Resumen con IA activo" if llm.available()
                           else "Resumen con IA: no configurado (opcional)"))
+
+    auth.barra_de_sesion()
 
 tab_analizar, tab_ops, tab_ayuda = st.tabs(["Analizar", "Mis operaciones", "Ayuda"])
 

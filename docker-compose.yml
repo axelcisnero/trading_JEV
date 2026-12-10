@@ -1,0 +1,36 @@
+# Jev Trader en el VPS. Los pasos para desplegar están en deploy.md.
+#
+# El contenedor escucha SOLO en 127.0.0.1: a internet se sale por el nginx que ya tiene el VPS,
+# que es quien pone el HTTPS. Así nadie llega al puerto 8501 por su cuenta.
+services:
+  trader:
+    build: .
+    image: trader:latest
+    container_name: trader
+    restart: unless-stopped
+
+    # Las claves del VPS. Este archivo vive fuera del repo, con chmod 600.
+    env_file:
+      - /opt/trader/.env
+
+    environment:
+      # La bitácora y la caché van al volumen, no dentro de la imagen.
+      JOURNAL_DB: /data/bitacora.db
+      JEV_CACHE_DIR: /data/cache
+
+    volumes:
+      # Bitácora, caché de Jev y evaluaciones: sobreviven a cada despliegue.
+      - /opt/trader/datos:/data
+      # Login de Google: se monta la CARPETA, no el archivo. Si se montara el archivo y no
+      # existiera, Docker crearía un directorio con ese nombre y la app arrancaría sin login.
+      # Con REQUIRE_LOGIN=1 eso ya no abriría nada, pero mejor no llegar ahí.
+      - /opt/trader/conf:/app/.streamlit:ro
+
+    ports:
+      - "127.0.0.1:8501:8501"
+
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"

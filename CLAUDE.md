@@ -34,7 +34,7 @@ El **monto nunca lo decide un modelo**: `cantidad = capital × riesgo% / (entrad
 - Nombres de los secretos: `JEV_API_KEY`, `OPENROUTER_API_KEY`, `ALPACA_API_KEY`, `ALPACA_API_SECRET`, `BINANCE_TESTNET_API_KEY`, `BINANCE_TESTNET_API_SECRET`, `BINANCE_API_KEY`, `BINANCE_API_SECRET`. Si se agrega uno nuevo, se añade también a `SECRET_NAMES` en `config.py` para que `redact()` lo oculte.
 - **Dónde viven:**
   - **PC de Axel:** variables de entorno de usuario de Windows.
-  - **VPS:** un `.env` fuera del repo (por ejemplo `/opt/jev-trader/.env`, `chmod 600`) que Docker carga como variables de entorno. Las claves del VPS son distintas a las del PC. La key real de Binance existe solo en el VPS, restringida a su IP y sin permiso de retiro.
+  - **VPS:** un `.env` fuera del repo (por ejemplo `/opt/trader/.env`, `chmod 600`) que Docker carga como variables de entorno. Las claves del VPS son distintas a las del PC. La key real de Binance existe solo en el VPS, restringida a su IP y sin permiso de retiro.
 - **Nunca** escribir secretos en código, en la imagen de Docker, en Git, logs, caché, bitácora ni capturas. **Nunca** imprimirlos. Todo error que se muestre pasa por `config.redact()`.
 - `.streamlit/secrets.toml` (config del login de Google) solo existe en el VPS y nunca va a Git.
 - Las credenciales SSH del VPS están en `C:\dev\_plantillas`: se usan para conectarse, no se copian, no se muestran y nunca entran al repo.

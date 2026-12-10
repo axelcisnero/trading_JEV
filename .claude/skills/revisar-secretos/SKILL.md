@@ -6,7 +6,7 @@ description: Comprueba que ningún secreto, credencial ni dato local entre al re
 # Revisar que no se filtre nada
 
 Las claves de Jev, OpenRouter, Alpaca y Binance viven en variables de entorno de usuario (en el PC
-de Axel) o en `/opt/jev-trader/.env` (en el VPS). **Nunca** en el repo, la imagen de Docker, los
+de Axel) o en `/opt/trader/.env` (en el VPS). **Nunca** en el repo, la imagen de Docker, los
 logs, la caché, la bitácora ni una captura.
 
 ## Antes de subir

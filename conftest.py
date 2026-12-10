@@ -6,6 +6,7 @@ Estar en la raíz hace que pytest pueda importar los módulos del proyecto
 import numpy as np
 import pandas as pd
 import pytest
+from streamlit.errors import StreamlitSecretNotFoundError
 
 
 @pytest.fixture
@@ -50,3 +51,33 @@ def velas_sinteticas(n: int = 300, inicio: float = 100.0, paso: float = 0.5,
 @pytest.fixture
 def velas() -> pd.DataFrame:
     return velas_sinteticas()
+
+
+class SecretosFalsos(dict):
+    """st.secrets de mentira.
+
+    Con falla=True imita el PC de Axel: lanza la MISMA excepción que Streamlit cuando no hay
+    secrets.toml. Importa que sea esa y no otra: `auth.configurado()` solo se traga "no existe
+    el archivo"; cualquier otro error (permisos, TOML roto) tiene que subir y romper la app.
+    """
+
+    def __init__(self, datos=None, falla=False):
+        super().__init__(datos or {})
+        self.falla = falla
+
+    def __contains__(self, clave):
+        if self.falla:
+            raise StreamlitSecretNotFoundError("No secrets found")
+        return super().__contains__(clave)
+
+    def __getitem__(self, clave):
+        if self.falla:
+            raise StreamlitSecretNotFoundError("No secrets found")
+        return super().__getitem__(clave)
+
+
+class UsuarioFalso:
+    """st.user de mentira: is_logged_in, email, email_verified."""
+
+    def __init__(self, **campos):
+        self.__dict__.update(campos)
