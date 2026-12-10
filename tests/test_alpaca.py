@@ -171,6 +171,23 @@ def test_con_la_bolsa_cerrada_se_dice_y_se_dice_cuando_abre(mercado, monkeypatch
     assert "09:30" in aviso
 
 
+def test_el_dia_de_apertura_se_dice_en_hora_de_nueva_york(mercado, monkeypatch):
+    """A las 20:00 de Nueva York ya es el día siguiente en UTC.
+
+    Comparando contra UTC, un aviso de apertura "mañana" se anunciaba como "hoy" cada tarde.
+    """
+    from markets.alpaca import _fecha_y_hora
+
+    # Una apertura el mismo día de Nueva York en que estamos, vista desde una hora en que en
+    # UTC ya cambió la fecha.
+    ahora_ny = datetime.now(timezone(timedelta(hours=-5)))
+    misma_fecha = ahora_ny.strftime("%Y-%m-%dT09:30:00-05:00")
+    assert "hoy" in _fecha_y_hora(misma_fecha)
+
+    otro_dia = (ahora_ny + timedelta(days=2)).strftime("%Y-%m-%dT09:30:00-05:00")
+    assert "hoy" not in _fecha_y_hora(otro_dia)
+
+
 def test_si_no_se_puede_preguntar_el_horario_no_se_promete_que_este_abierta(mercado, monkeypatch):
     """Ante la duda, cerrada: es el lado que no empuja a operar."""
     def _falla(*a, **k):

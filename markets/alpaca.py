@@ -182,6 +182,8 @@ def _fecha_y_hora(iso: str | None) -> str:
     if not t:
         return "próximo día hábil"
     dias = ("lunes", "martes", "miércoles", "jueves", "viernes", "sábado", "domingo")
-    hoy = datetime.now(timezone.utc).date()
+    # El "hoy" es el de Nueva York, no el de UTC: a las 20:00 de allí ya es mañana en UTC, y
+    # el aviso diría el día equivocado. El huso lo da la propia respuesta de Alpaca.
+    hoy = datetime.now(t.tzinfo).date() if t.tzinfo else datetime.now(timezone.utc).date()
     cuando = "hoy" if t.date() == hoy else dias[t.weekday()]
     return f"{cuando} a las {t.strftime('%H:%M')} hora de Nueva York"
