@@ -10,10 +10,11 @@ from functools import lru_cache
 
 from markets.base import (COLUMNAS_OHLCV, REGLAS_CLAVES, TEMPORALIDADES, Market, Temporalidad,
                           etiquetas, minutos, validar_reglas)
+from markets.alpaca import AlpacaMarket
 from markets.binance import BinanceMarket
 
-#: nombre corto -> clase del adaptador. En E3 se añade "alpaca".
-FUENTES: dict[str, type[Market]] = {"binance": BinanceMarket}
+#: nombre corto -> clase del adaptador.
+FUENTES: dict[str, type[Market]] = {"binance": BinanceMarket, "alpaca": AlpacaMarket}
 
 
 @lru_cache(maxsize=None)
@@ -31,4 +32,4 @@ def fuente(nombre: str = "binance") -> Market:
 
 
 __all__ = ["COLUMNAS_OHLCV", "REGLAS_CLAVES", "TEMPORALIDADES", "FUENTES", "Market",
-           "Temporalidad", "BinanceMarket", "fuente", "etiquetas", "minutos", "validar_reglas"]
+           "Temporalidad", "BinanceMarket", "AlpacaMarket", "fuente", "etiquetas", "minutos", "validar_reglas"]

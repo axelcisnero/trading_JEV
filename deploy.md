@@ -9,7 +9,7 @@ Cómo encaja todo:
 internet → HTTPS → nginx del VPS (/trade) → 127.0.0.1:8501 → contenedor trader
                                                                    ↓
                                         /opt/trader/.env          (claves)
-                                        /opt/trader/secrets.toml  (login de Google)
+                                        /opt/trader/conf/secrets.toml (login de Google)
                                         /opt/trader/datos         (bitácora y caché)
 ```
 
@@ -29,7 +29,7 @@ que ya está, sin tocar nada de eso**.
 ## Reglas que no se rompen
 
 - **Ningún secreto entra al repo ni a la imagen.** Las claves viven en `/opt/trader/.env`
-  (fuera del repo, `chmod 600`) y el login en `/opt/trader/secrets.toml`. Docker los monta.
+  (fuera del repo, `chmod 600`) y el login en `/opt/trader/conf/secrets.toml`. Docker los monta.
 - **Las claves del VPS son distintas a las del PC de Axel.** Si una se filtra, se revoca una sola.
 - **La clave real de Binance existe solo en el VPS**, restringida a su IP y sin permiso de retiro.
 - **Antes de tocar el proxy:** respaldar la configuración y que Axel apruebe el cambio.

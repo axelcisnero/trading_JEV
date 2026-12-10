@@ -6,3 +6,7 @@ numpy>=1.26,<3
 requests>=2.31,<3
 python-dotenv>=1.0,<2
 openai>=1.30,<3
+plotly>=6.0,<8        # grafico de velas (RF4)
+# pandas solo lo instala en Windows, y el contenedor es Linux: sin esto, pasar el eje del
+# grafico a hora de Nueva York funciona en el PC de Axel y revienta en el VPS.
+tzdata>=2024.1,<2027

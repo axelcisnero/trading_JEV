@@ -14,6 +14,110 @@ Arquitecto, Implementador, Tester, Revisor y DevOps.
 
 ---
 
+### 2026-12-10 · E3 · Gráfico de velas, seis temporalidades y acciones (#3, PR #12)
+
+| | |
+|---|---|
+| **Agentes** | Implementador, Tester |
+| **Modelo** | Claude Opus 5 (Claude Code, app de escritorio) |
+| **Rama / PR** | `feat/3-grafico-y-temporalidades` · PR #12 |
+
+**Qué se pidió.** Axel mergeó el PR #11 y pidió seguir con E3: las seis temporalidades, el gráfico
+Plotly con indicadores y niveles, el buscador de símbolo y el adaptador de Alpaca.
+
+**Qué se hizo.** El gráfico salió a su propio módulo, `chart.py`, que no importa Streamlit: así se
+puede probar sin levantar la app. Tres paneles (velas con EMAs, volumen y RSI) y, encima del precio,
+las líneas de entrada, stop y objetivo. `markets/alpaca.py` cumple la misma interfaz `Market` que
+el Arquitecto definió en E1, usando el hueco `estado_mercado()` que quedó preparado entonces.
+
+**Lo que se decidió no dibujar.** `indicators.ema()` usa `ewm` sin `min_periods`, así que devuelve
+un número desde la primera vela: una "EMA 200" calculada con 60 velas saldría pintada y sería
+mentira. El indicador no se tocó —alimenta la decisión y el state de Jev, y cambiarlo habría movido
+resultados ya probados—, así que es el gráfico el que calla cuando no hay velas para calcular.
+Se ve en vivo: BTCUSDT mensual solo tiene 113 velas en Binance y la EMA 200 desaparece sola.
+
+**Qué se corrigió.** Cinco cosas, dos de ellas solo visibles en el navegador:
+1. Los `subplot_titles` de Plotly se montaban sobre el panel de arriba, y las etiquetas del RSI
+   puestas a la derecha salían del área y se leían como una sola letra, "m". Ningún test lo veía:
+   se encontró mirando la pantalla.
+2. Alpaca, sin un parámetro `start`, devuelve **solo el día de hoy**: una vela en diario y ninguna
+   EMA. Se le pide un rango con holgura, porque la bolsa abre 6,5 horas al día y juntar 300 velas
+   de 15 minutos lleva más días de los que durarían seguidas.
+3. Los pasos para poner la orden decían "Binance → Trade → Spot" también con una acción. Ahora
+   `decidir()` recibe el tipo de activo. Los números no cambian: cambia cómo se pone la orden.
+4. El state que se le manda a Jev decía `"mercado": "Binance spot"` fuera cual fuera el activo. Eso
+   no es cosmética: Jev decide sobre ese texto, y con una acción era un dato falso.
+5. El dinero se pedía en USDT y el subtítulo decía que las órdenes se ponen en Binance, con Apple
+   en pantalla.
+
+**Decisión de producto.** Con acciones, si Alpaca no puede decir si la bolsa está abierta, se
+responde **cerrada**. Es el lado que no empuja a operar.
+
+**Tres rondas de revisión.** La tercera no encontró nada a medias, pero sí dos cosas más que se
+arreglaron aquí: el guardia de red no cubría `httpx` (por donde saldrá el cliente de OpenRouter en
+E4), así que ahora corta también en `socket.getaddrinfo` y vale para cualquier librería; y
+`_fecha_y_hora` decidía el "hoy" comparando la fecha de Nueva York con la de UTC, así que cada
+tarde anunciaba como "hoy" una apertura que era al día siguiente.
+
+**Lo que se deja anotado y no se toca aquí.** `journal.py` y `jev.py` guardan la hora sin huso, y
+la bitácora mezcla la del PC y la del VPS en la misma tabla (es de E6). `pandas>=2.0,<4` sin clavar
+siendo la librería de la que depende todo esto: antes del 16 conviene un `requirements.lock` con
+`pip freeze`. Y para E5, que `decision.py` conozca el horario de bolsa y que el aviso se repita
+junto a los números de COMPRAR, en vez de quedarse arriba de la página con el gráfico en medio.
+
+**Qué decidió Axel.** Mergear el PR #11 y seguir con E3.
+
+**Cómo se probó.** `python -m pytest` → 265 pasaron (85 al cerrar E1), con la red cortada en toda la suite. Contra las APIs reales: las
+6 temporalidades de BTCUSDT en Binance y las 6 de AAPL, NVDA y SPY en Alpaca, 36 combinaciones,
+todas por debajo de 0,7 s (el criterio del issue pedía menos de 3 s). En el navegador: el gráfico
+de cripto y el de acciones, el aviso de la bolsa y el cambio de moneda de la barra lateral.
+
+**Qué encontró el Revisor.** Cuatro cosas, ninguna bloqueante, y la primera es la que importa:
+los **tests de acciones salían a internet de verdad**. La fixture solo simulaba Binance, así que
+llamaban a Alpaca con las claves del PC de Axel; en la CI, sin claves, pasaban por el camino del
+error y daban verde por el motivo equivocado. Se reprodujo espiando `requests.get` antes de
+arreglarlo, y ahora hay una prueba que falla si algún test de la app vuelve a tocar la red.
+Las otras tres: el símbolo escrito a mano entraba sin validar en la **ruta** de una petición
+firmada; cambiar de mercado reiniciaba el capital a 100 y recalculaba en silencio un análisis ya
+guardado; y el aviso de capital insuficiente seguía nombrando a Binance con una acción.
+
+**La segunda ronda, y por qué importa.** El Revisor volvió a mirar y dijo que el arreglo de los
+tests estaba **a medias**: tapaba el caso, no el agujero. Una prueba suelta solo vigila el camino
+que ella misma recorre, aunque se llame "ningún test sale a la red". Quedaba vivo otro test que
+monta su propio `AppTest` sin simular nada y que, desde que el gráfico se dibuja en cada rerun,
+pedía velas de verdad a Binance.
+
+El corte pasó a una fixture `autouse` en `conftest.py`, para toda la suite. Y hereda de
+`BaseException` a propósito: la primera versión lanzaba un error normal, la app lo tragaba con su
+`except Exception` para enseñar un mensaje amable, y el test pasaba igual. **El guardia existía y
+no guardaba nada.** Se comprobó quitando el mock de Alpaca: ahora salta y dice la URL exacta.
+
+**Una afirmación que escribí sin comprobar, y era falsa.** Al añadir `tzdata` a `requirements.txt`
+escribí, en el commit y aquí, que sin esa línea *"en el contenedor Linux habría reventado"*. El
+Revisor marcó que eso no estaba verificado. Lo comprobé en el contenedor que está corriendo en el
+VPS, que todavía no tiene esa línea: la conversión **funciona** (`13:34 EST`), porque la imagen
+`python:3.11-slim` va sobre Debian y trae `/usr/share/zoneinfo`.
+
+Declarar `tzdata` sigue siendo lo correcto —es dejar de depender de que la imagen base traiga algo
+que nadie prometió, y pandas solo lo instala en Windows—, pero no arregla ningún fallo, y decir que
+sí lo arreglaba era inventarse un mérito. El commit `cd709f2` se quedó con esa frase: esta entrada
+la corrige.
+
+El Revisor añadió algo que sí es cierto y no se me había ocurrido: **la CI tampoco protege esa
+línea**, porque el Ubuntu de GitHub también trae las zonas del sistema. Si alguien la borra, la CI
+sigue verde. Por eso ahora hay un test en `tests/test_despliegue.py` que exige que esté declarada,
+y que explica que no vigila un fallo sino una dependencia implícita.
+
+**Lo que el Revisor no pidió y se cambió igual.** El corte de fin de semana del gráfico escondía
+también el after-hours del viernes, que en UTC cae en sábado. El commit que lo añadió decía que
+tapar una vela real es peor que dejar un hueco, así que ahora el código lo comprueba antes.
+
+**De paso.** El diagrama de `deploy.md` y la plantilla del `secrets.toml` mandaban a
+`/opt/trader/secrets.toml`, cuando las instrucciones que se ejecutan usan `/opt/trader/conf/`.
+Quien siguiera el diagrama habría dejado el archivo donde el contenedor no lo monta.
+
+---
+
 ### 2026-12-10 · E2 · Despliegue en el VPS, y el fallo que solo apareció ahí (#2, PR #11)
 
 | | |

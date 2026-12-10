@@ -5,6 +5,7 @@ un cambio rompió la pantalla sin tener que abrirla a mano ni esperar una señal
 """
 from pathlib import Path
 
+import pandas as pd
 import pytest
 from streamlit.testing.v1 import AppTest
 
@@ -40,6 +41,43 @@ def _klines_falsas():
     return filas
 
 
+#: Lo que devuelve Alpaca, recortado a lo que usa la app.
+RELOJ_FALSO = {"is_open": True, "next_close": "2026-12-10T16:00:00-05:00",
+               "next_open": "2026-12-11T09:30:00-05:00"}
+ACTIVO_FALSO = {"symbol": "AAPL", "tradable": True, "fractionable": True,
+                "min_order_size": "0.001", "price_increment": "0.01"}
+
+
+def _barras_falsas(n: int = 300) -> dict:
+    inicio = pd.Timestamp("2026-11-03 14:30", tz="UTC")
+    return {"bars": [{"t": (inicio + pd.Timedelta(hours=4 * i)).strftime("%Y-%m-%dT%H:%M:%SZ"),
+                      "o": 100 + i * 0.1, "h": 101 + i * 0.1, "l": 99 + i * 0.1,
+                      "c": 100.5 + i * 0.1, "v": 1000 + i}
+                     for i in range(n)]}
+
+
+def _alpaca_falsa(base_url, path, params=None):
+    if path.endswith("/clock"):
+        return RELOJ_FALSO
+    if "/assets/" in path:
+        return ACTIVO_FALSO
+    if path.endswith("/bars"):
+        return _barras_falsas()
+    raise AssertionError(f"ruta de Alpaca no simulada: {path}")
+
+
+def simular_mercados(monkeypatch):
+    """Binance y Alpaca simulados.
+
+    Va en una función y no dentro de la fixture `app` porque hay tests que montan su propio
+    `AppTest`: sin esto, esos salen a internet. Desde que el gráfico se dibuja en cada rerun,
+    cualquier pantalla pide velas, no solo la que pulsa Analizar.
+    """
+    monkeypatch.setattr("markets.binance._get",
+                        lambda path, params: _klines_falsas() if path.endswith("klines") else REGLAS)
+    monkeypatch.setattr("markets.alpaca._get", _alpaca_falsa)
+
+
 @pytest.fixture
 def app(monkeypatch, tmp_path):
     """La app con el mercado, Jev y la bitácora simulados. Devuelve (AppTest, llamadas a Jev)."""
@@ -47,8 +85,7 @@ def app(monkeypatch, tmp_path):
 
     monkeypatch.setattr("config.JOURNAL_DB", str(tmp_path / "bitacora.db"))
     monkeypatch.setattr("config.jev_key_available", lambda: True)
-    monkeypatch.setattr("markets.binance._get",
-                        lambda path, params: _klines_falsas() if path.endswith("klines") else REGLAS)
+    simular_mercados(monkeypatch)
 
     llamadas = []
 
@@ -91,13 +128,48 @@ def test_la_barra_lateral_pide_solo_dinero_y_estilo(app):
     assert at.sidebar.radio[0].value == "Normal"
 
 
-def test_se_ofrecen_las_cuatro_temporalidades_de_siempre(app):
+def test_se_ofrecen_las_seis_temporalidades_del_prd(app):
+    """RF3: las seis, en orden de más rápida a más lenta."""
     at, _ = app
     opciones = [o for s in at.selectbox for o in s.options if "Velas de" in o]
     assert opciones == ["Velas de 15 minutos — muy rápido",
                         "Velas de 1 hora — rápido",
                         "Velas de 4 horas — recomendado",
-                        "Velas de 1 día — tranquilo"]
+                        "Velas de 1 día — tranquilo",
+                        "Velas de 1 semana — muy tranquilo",
+                        "Velas de 1 mes — panorama general"]
+
+
+def test_la_temporalidad_por_defecto_sigue_siendo_4h(app):
+    """Abrir más opciones no cambia con qué arranca la pantalla."""
+    at, _ = app
+    tf = [s for s in at.selectbox if s.label == "Temporalidad"][0]
+    assert tf.value == "Velas de 4 horas — recomendado"
+
+
+def test_el_simbolo_se_puede_escribir_sin_estar_en_la_lista(app):
+    """Antes hacía falta elegir "Otra" y aparecía un segundo control; ahora es uno solo."""
+    at, _ = app
+    moneda = [s for s in at.selectbox if s.label == "Qué activo"][0]
+    assert moneda.accept_new_options is True
+    assert "Otra (la escribo yo)" not in moneda.options
+    assert moneda.options[0] == "Bitcoin (BTC)"
+
+
+def test_se_puede_elegir_entre_cripto_y_acciones(app):
+    """RF3: las acciones se eligen en la misma pantalla, no en otra."""
+    at, _ = app
+    mercado = at.segmented_control[0]
+    assert mercado.options == ["Cripto", "Acciones de EE. UU."]
+    assert mercado.value == "Cripto"
+
+
+def test_al_pasar_a_acciones_cambian_las_sugerencias(app):
+    at, _ = app
+    at.segmented_control[0].set_value("Acciones de EE. UU.").run()
+    activo = [s for s in at.selectbox if s.label == "Qué activo"][0]
+    assert activo.options[0] == "Apple (AAPL)"
+    assert "Bitcoin (BTC)" not in activo.options
 
 
 def test_el_boton_de_analizar_es_uno_solo(app):
@@ -159,6 +231,7 @@ def test_sin_clave_de_jev_avisa_y_no_deja_analizar(monkeypatch, tmp_path):
     import streamlit as st
     monkeypatch.setattr("config.JOURNAL_DB", str(tmp_path / "bitacora.db"))
     monkeypatch.setattr("config.jev_key_available", lambda: False)
+    simular_mercados(monkeypatch)
     st.cache_data.clear()
 
     at = AppTest.from_file(APP, default_timeout=60).run()
@@ -270,3 +343,26 @@ def test_sin_login_configurado_pero_obligatorio_la_app_se_cierra(monkeypatch, tm
     assert any("exige login" in str(e.value) for e in at.error)
     assert not at.tabs, "no debe cargarse la app"
     assert llamadas == []
+
+
+def test_con_acciones_el_dinero_deja_de_contarse_en_usdt(app):
+    """Pedirle "¿cuánto puedes poner? (USDT)" para comprar Apple no tiene sentido."""
+    at, _ = app
+    assert "(USDT)" in at.sidebar.number_input[0].label
+
+    at.segmented_control[0].set_value("Acciones de EE. UU.").run()
+    assert "(USD)" in at.sidebar.number_input[0].label
+    assert "USDT" not in at.sidebar.number_input[0].label
+
+
+def test_la_pantalla_de_acciones_se_dibuja_con_datos_simulados(app):
+    """Que el cambio de mercado funcione entero sin tocar internet.
+
+    Quien impide de verdad las llamadas es la fixture `sin_red` de `conftest.py`, que corta
+    la suite entera: si esto saliera a la red, reventaría ahí.
+    """
+    at, _ = app
+    at.segmented_control[0].set_value("Acciones de EE. UU.").run()
+    assert not at.exception
+    textos = [str(c.value) for c in at.caption] + [str(w.value) for w in at.warning]
+    assert any("Alpaca" in t for t in textos), textos
