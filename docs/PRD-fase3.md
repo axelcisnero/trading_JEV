@@ -180,7 +180,7 @@ Cada requisito tiene criterios de aceptación. Se marca hecho solo cuando todos 
 
 | # | Requisito |
 |---|---|
-| RNF1 | **Secretos.** En el PC: variables de usuario de Windows, leídas con `config.get_secret()`. En el VPS: un archivo `.env` fuera del repo (por ejemplo `/opt/jev-trader/.env`, `chmod 600`) que Docker carga como variables de entorno. Las claves del VPS son distintas a las del PC. Nunca en código, imagen de Docker, Git, logs, caché, bitácora ni capturas. Todo error visible pasa por `config.redact()`. |
+| RNF1 | **Secretos.** En el PC: variables de usuario de Windows, leídas con `config.get_secret()`. En el VPS: un archivo `.env` fuera del repo (por ejemplo `/opt/trader/.env`, `chmod 600`) que Docker carga como variables de entorno. Las claves del VPS son distintas a las del PC. Nunca en código, imagen de Docker, Git, logs, caché, bitácora ni capturas. Todo error visible pasa por `config.redact()`. |
 | RNF2 | **Binance real:** key restringida a la IP del VPS, sin permiso de retiro. **OpenRouter:** key exclusiva para Jev Trader con límite de crédito. |
 | RNF3 | **Idioma:** toda la interfaz en español claro, sin tecnicismos innecesarios. |
 | RNF4 | **Tests:** pytest para `decision.py` (riesgo y topes), adaptadores de mercado (con respuestas simuladas), mapeo de temporalidades y ejecución (con mocks). Deben pasar antes de cada despliegue. |
@@ -221,9 +221,9 @@ tests/
 
 ### Despliegue
 ```
-Internet -> Caddy/Nginx (HTTPS, axelicisnero.com) -> /trade -> contenedor jev-trader:8501
+Internet -> Caddy/Nginx (HTTPS, axelicisnero.com) -> /trade -> contenedor trader:8501
                                                                volumen: /data (bitácora, caché, evaluaciones)
-                                                               env_file: /opt/jev-trader/.env
+                                                               env_file: /opt/trader/.env
 ```
 - Streamlit: `server.baseUrlPath="trade"`, `server.headless=true`.
 - Login de Google: crear un cliente OAuth en Google Cloud Console (tipo "Aplicación web"). La URI de redirección debe ser la que pide `st.login` bajo la subruta, probablemente `https://axelicisnero.com/trade/oauth2callback`; verificarla en la documentación de Streamlit al configurarlo. La configuración va en `.streamlit/secrets.toml` dentro del VPS, nunca en Git.

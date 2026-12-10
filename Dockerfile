@@ -1,7 +1,7 @@
 # Jev Trader en el VPS, publicado bajo /trade detrás del proxy que ya existe.
 #
 # Aquí no entra ningún secreto: las claves llegan como variables de entorno desde
-# /opt/jev-trader/.env, y el login de Google desde /opt/jev-trader/conf/secrets.toml, los dos
+# /opt/trader/.env, y el login de Google desde /opt/trader/conf/secrets.toml, los dos
 # montados por docker-compose. La imagen se puede reconstruir sin exponer nada.
 #
 # REQUIRE_LOGIN=1: aquí el login no es opcional. Si no se puede leer, la app se niega a abrir.
@@ -29,7 +29,7 @@ RUN useradd --create-home --uid 10001 jev \
 USER jev
 
 ENV JOURNAL_DB=/data/bitacora.db \
-    JEV_CACHE_DIR=/data/jev_cache \
+    JEV_CACHE_DIR=/data/cache \
     REQUIRE_LOGIN=1
 
 EXPOSE 8501

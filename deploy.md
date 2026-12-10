@@ -6,11 +6,11 @@ correos autorizados.
 Cómo encaja todo:
 
 ```
-internet → HTTPS → nginx del VPS (/trade) → 127.0.0.1:8501 → contenedor jev-trader
+internet → HTTPS → nginx del VPS (/trade) → 127.0.0.1:8501 → contenedor trader
                                                                    ↓
-                                        /opt/jev-trader/.env          (claves)
-                                        /opt/jev-trader/secrets.toml  (login de Google)
-                                        /opt/jev-trader/datos         (bitácora y caché)
+                                        /opt/trader/.env          (claves)
+                                        /opt/trader/secrets.toml  (login de Google)
+                                        /opt/trader/datos         (bitácora y caché)
 ```
 
 El contenedor **no** está expuesto a internet: escucha en `127.0.0.1:8501` y solo nginx, desde la
@@ -28,8 +28,8 @@ que ya está, sin tocar nada de eso**.
 
 ## Reglas que no se rompen
 
-- **Ningún secreto entra al repo ni a la imagen.** Las claves viven en `/opt/jev-trader/.env`
-  (fuera del repo, `chmod 600`) y el login en `/opt/jev-trader/secrets.toml`. Docker los monta.
+- **Ningún secreto entra al repo ni a la imagen.** Las claves viven en `/opt/trader/.env`
+  (fuera del repo, `chmod 600`) y el login en `/opt/trader/secrets.toml`. Docker los monta.
 - **Las claves del VPS son distintas a las del PC de Axel.** Si una se filtra, se revoca una sola.
 - **La clave real de Binance existe solo en el VPS**, restringida a su IP y sin permiso de retiro.
 - **Antes de tocar el proxy:** respaldar la configuración y que Axel apruebe el cambio.
@@ -42,9 +42,9 @@ que ya está, sin tocar nada de eso**.
 ### 1.1 Carpetas
 
 ```bash
-sudo mkdir -p /opt/jev-trader/datos /opt/jev-trader/conf
-sudo chown -R $USER:$USER /opt/jev-trader
-chmod 700 /opt/jev-trader
+sudo mkdir -p /opt/trader/datos /opt/trader/conf
+sudo chown -R $USER:$USER /opt/trader
+chmod 700 /opt/trader
 ```
 
 La carpeta `datos` es el volumen: ahí quedan la bitácora (`bitacora.db`) y la caché de Jev, y
@@ -57,12 +57,12 @@ sobreviven a cada despliegue. En `conf` va el `secrets.toml` del login.
 
 ### 1.2 Las claves
 
-Crear `/opt/jev-trader/.env` con el editor, **sin** pasar los valores por la línea de comandos
+Crear `/opt/trader/.env` con el editor, **sin** pasar los valores por la línea de comandos
 (quedarían en el historial del shell):
 
 ```bash
-nano /opt/jev-trader/.env
-chmod 600 /opt/jev-trader/.env
+nano /opt/trader/.env
+chmod 600 /opt/trader/.env
 ```
 
 Contenido (una por línea, sin comillas y sin espacios alrededor del `=`):
@@ -98,9 +98,9 @@ user** o Google no lo deja entrar. Para la presentación es más seguro ponerla 
 Después, copiar la plantilla y rellenarla:
 
 ```bash
-cp .streamlit/secrets.toml.example /opt/jev-trader/conf/secrets.toml
-nano /opt/jev-trader/conf/secrets.toml
-chmod 600 /opt/jev-trader/conf/secrets.toml
+cp .streamlit/secrets.toml.example /opt/trader/conf/secrets.toml
+nano /opt/trader/conf/secrets.toml
+chmod 600 /opt/trader/conf/secrets.toml
 ```
 
 El `cookie_secret` es una cadena aleatoria, no un secreto de nadie; se genera así:
@@ -112,7 +112,7 @@ python3 -c "import secrets; print(secrets.token_urlsafe(48))"
 ### 1.4 El código
 
 ```bash
-cd /opt/jev-trader
+cd /opt/trader
 git clone https://github.com/axelcisnero/trading_JEV.git app
 cd app
 ```
@@ -124,9 +124,9 @@ El repo es privado: hace falta un token o una clave SSH de despliegue (solo lect
 La app dentro del contenedor es el usuario `10001`. Hay que darle lo suyo:
 
 ```bash
-sudo chown -R 10001:10001 /opt/jev-trader/datos /opt/jev-trader/conf
-sudo chmod 700 /opt/jev-trader/datos
-sudo chmod 600 /opt/jev-trader/conf/secrets.toml
+sudo chown -R 10001:10001 /opt/trader/datos /opt/trader/conf
+sudo chmod 700 /opt/trader/datos
+sudo chmod 600 /opt/trader/conf/secrets.toml
 ```
 
 Para leerlos tú después hará falta `sudo`, que es justo lo que se quiere.
@@ -136,7 +136,7 @@ Para leerlos tú después hará falta `sudo`, que es justo lo que se quiere.
 ## 2. Levantar la app
 
 ```bash
-cd /opt/jev-trader/app
+cd /opt/trader/app
 docker compose up -d --build
 docker compose ps          # debe decir "healthy" tras unos 30 segundos
 docker compose logs -f     # Ctrl+C para salir
@@ -171,7 +171,7 @@ El cambio es añadir esto **dentro** del `server { ... }` que tiene el `listen 4
 después del bloque de `/japones`:
 
 ```nginx
-    # Jev Trader — contenedor jev-trader en 127.0.0.1:8501
+    # Jev Trader — contenedor trader en 127.0.0.1:8501
     location /trade/ {
         proxy_pass http://127.0.0.1:8501/trade/;
         proxy_http_version 1.1;
@@ -239,7 +239,7 @@ sudo nginx -t && sudo systemctl reload nginx
 ## 4. Publicar una versión nueva
 
 ```bash
-cd /opt/jev-trader/app
+cd /opt/trader/app
 git pull
 docker compose up -d --build
 docker compose ps
@@ -250,7 +250,7 @@ La bitácora y la caché no se tocan: viven en el volumen, no en la imagen.
 ### Volver atrás
 
 ```bash
-cd /opt/jev-trader/app
+cd /opt/trader/app
 git log --oneline -5
 git checkout <commit-que-funcionaba>     # deja el repo en "HEAD desprendido": es normal aquí
 docker compose up -d --build
@@ -280,7 +280,7 @@ Y si el problema es el proxy, restaurar el respaldo de la sección 3 y recargar.
 | "Acceso denegado" con la cuenta de Axel | `ALLOWED_EMAILS` no tiene ese correo, o el `.env` no se recargó: `docker compose up -d`. |
 | Pide login en el PC de Axel | Apareció un `.streamlit/secrets.toml` local. Ahí no debe existir. |
 | "Esta instalación exige login y no encuentro la configuración" | El contenedor no puede leer `conf/secrets.toml`: no existe, le falta la sección `[auth]` o es de otro usuario. Sección 1.5. **La app no se abre sin puerta: esto es lo correcto.** |
-| "unable to open database file" al abrir Mis operaciones | `/opt/jev-trader/datos` no es del usuario `10001`. Sección 1.5. |
+| "unable to open database file" al abrir Mis operaciones | `/opt/trader/datos` no es del usuario `10001`. Sección 1.5. |
 | "Acceso denegado" con un correo que sí está en la lista | Google no mandó `email_verified`. Se exige a propósito. Revisar la pantalla de consentimiento. |
 | 413 al subir la captura del gráfico | Falta `client_max_body_size` en el `location /trade/`. |
 | La bitácora aparece vacía | El volumen no está montado. Revisar `volumes:` en `docker-compose.yml`. |
@@ -289,7 +289,7 @@ Ver qué está pasando dentro:
 
 ```bash
 docker compose logs --tail=100
-docker compose exec jev-trader env | grep -c JEV_API_KEY   # 1 = la clave llegó (no imprime el valor)
+docker compose exec trader env | grep -c JEV_API_KEY   # 1 = la clave llegó (no imprime el valor)
 ```
 
-> Nunca hacer `docker compose exec jev-trader env` sin filtrar: imprimiría las claves en pantalla.
+> Nunca hacer `docker compose exec trader env` sin filtrar: imprimiría las claves en pantalla.

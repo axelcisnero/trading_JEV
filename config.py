@@ -37,7 +37,7 @@ def _leer_variable(name: str) -> str | None:
     1) os.environ[name]
     2) En Windows, si la consola se abrió antes de crear la variable, la lee del registro
        del usuario (HKCU\\Environment), que es donde Windows guarda las variables de usuario.
-       En el VPS no hace falta: Docker las carga desde /opt/jev-trader/.env.
+       En el VPS no hace falta: Docker las carga desde /opt/trader/.env.
     """
     val = os.environ.get(name)
     if not val and os.name == "nt":
