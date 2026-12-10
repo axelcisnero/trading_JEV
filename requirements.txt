@@ -10,3 +10,4 @@ plotly>=6.0,<8        # grafico de velas (RF4)
 # pandas solo lo instala en Windows, y el contenedor es Linux: sin esto, pasar el eje del
 # grafico a hora de Nueva York funciona en el PC de Axel y revienta en el VPS.
 tzdata>=2024.1,<2027
+mcp>=2.3,<3           # servidor MCP de solo lectura (RF10)

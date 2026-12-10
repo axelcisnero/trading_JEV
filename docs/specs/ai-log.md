@@ -14,6 +14,83 @@ Arquitecto, Implementador, Tester, Revisor y DevOps.
 
 ---
 
+### 2026-12-10 · E4 · Orquestador de agentes, veto de riesgo y servidor MCP (#4, PR #13)
+
+**Qué se pidió.** La etapa E4 del PRD: el chat con el LLM, el servidor MCP y el orquestador de los
+seis agentes de la aplicación (RF5 y RF10). Esta entrada cubre la parte que no necesita la clave de
+OpenRouter, que es casi toda: el orquestador, el veto, el MCP y las pruebas de prompt injection.
+
+**Quién hizo qué.**
+
+| Agente | Qué hizo |
+|---|---|
+| Implementador | `agents/orchestrator.py`, `agents/traza.py`, `agents/riesgo.py`, `mcp_trading.py`, el panel «Cómo se decidió» y el cableado de `app.py` |
+| Tester | 64 tests nuevos: los seis pasos, cada veto por separado, las cuatro inyecciones de prompt y la invariante del monto |
+| Axel | Decidió seguir con E4 sin tener todavía la clave de OpenRouter |
+
+**Qué se decidió y por qué.**
+
+El flujo del análisis estaba suelto dentro de `app.py`, mezclado con los widgets. Se movió a un
+orquestador que no sabe nada de Streamlit, así que se puede probar entero sin pantalla. El reparto
+en seis agentes no es decorativo: lo que ordena es **quién puede tocar los montos**. Solo el Gestor
+de riesgo, que es código.
+
+La traza existe para dos cosas. Una, que Axel pueda ver por dónde pasó la decisión en vez de tener
+que creerse un número. Dos, que se pueda **demostrar, mirándola**, que el LLM no tocó los montos: el
+paso del Analista de contexto no devuelve ni precios ni cantidades, y hay un test que lo comprueba.
+
+El servidor MCP es de solo lectura y se decidió que lo siga siendo. No es un hueco que se completa
+luego: un test fija la lista de tools y otro se cae si alguien añade una cuyo nombre suene a operar.
+
+**Qué se corrigió.**
+
+- **El tope de exposición estaba mal pensado.** Se escribió un veto que detenía cualquier compra de
+  más del 95 % del capital. Los tests de la app empezaron a fallar y el motivo era real:
+  `decision.py` ya topa la cantidad al capital, así que con poco dinero el notional es casi el
+  100 % y ese veto bloqueaba compras correctas. En spot gastarse todo el capital no es el riesgo;
+  el stop es lo que limita la pérdida. Se cambió por lo único que sí es un error: que la orden no
+  quepa en el dinero, que no debería poder pasar nunca. Se corrigió el criterio, no el umbral.
+- **Las velas simuladas eran de hace un año.** `velas_sinteticas()` usaba un eje fijo que empezaba
+  en enero, y para el Gestor de riesgo eso son datos rancios. El veto de datos viejos lo sacó a la
+  luz en tres tests. Ahora hay `recientes=True` y las barras falsas de Alpaca también terminan
+  ahora, como las de un mercado de verdad. El simulador se parecía poco al mercado y nadie lo había
+  notado porque nada miraba la fecha.
+- **Un test de inyección que no probaba nada.** Las cuatro inyecciones comparaban los montos con y
+  sin el texto del ataque, pero con un Jev simulado que devuelve siempre lo mismo esos montos son
+  iguales por construcción. Se añadió la prueba que sí cierra la promesa del `CLAUDE.md`: aunque
+  Jev devuelva números inventados y campos de más que parecen montos, la cantidad sigue saliendo
+  de `capital × riesgo% / (entrada − stop)`, con los redondeos del par.
+
+**Qué encontró el Revisor.** Tres cosas importantes, las tres reproducidas antes de tocar nada:
+
+- **Un fallo de red se convertía en un veto con un motivo falso.** `estado_mercado()` devolvía
+  `(False, "No pude comprobar…")` cuando el reloj de Alpaca no respondía. Parecía lo prudente, y
+  no lo es: "cerrada" es una afirmación, y el Gestor de riesgo la usaba para detener la compra
+  diciéndole a Axel algo que no era verdad. Ahora hay tres estados y `None` no veta.
+- **El veto de pérdidas del día no lo podía disparar nadie.** `perdido_hoy` tenía 0.0 por
+  defecto y ningún llamador lo rellenaba, mientras el CHANGELOG ya le anunciaba la protección a
+  Axel. Y el límite era el riesgo de **una** operación, así que el primer stop habría cerrado el
+  día. Ahora sale de `journal.perdido_hoy()` y el límite son tres stops.
+- **Otro test que no probaba nada.** El que el ai-log citaba como prueba de que el LLM no toca
+  los montos comprobaba el return de mi propio simulador. Se cambió por el que sí lo prueba:
+  `llm.py` no valida esquema, así que el modelo **puede** devolver un campo "cantidad"; lo que
+  importa es que ese campo acaba encerrado en `state["contexto"]` y no llega a la fórmula.
+
+Y una cuarta que encontré yo al leer su informe: **el veto de velas viejas tenía falsos
+positivos en bolsa**. Indexando por hora de apertura, el martes a las 9:35 la última vela de 4 h
+es la de ayer al mediodía, y eso es correcto; con el margen de tres velas se vetaba cada mañana.
+El reloj de pared no sirve en un mercado con calendario, así que en bolsa el umbral pasó a ser
+una semana entera sin velas. Es una comprobación floja a propósito: un veto que salta con datos
+buenos se acaba ignorando, y este existe para detener una compra de verdad.
+
+**Cómo se probó.** `python -m pytest` → 396 pasaron (eran 266). La pantalla, en el navegador: el
+panel con los seis pasos después de un análisis real contra la API de Jev, y la pantalla del veto
+forzando uno a mano en local, que se revirtió antes de commitear. El mercado estaba abierto, así que
+el veto de bolsa cerrada no se pudo ver con datos reales; lo cubre un test con `AppTest`.
+
+**Qué queda.** El chat con `st.chat_input`, la evaluación de modelos de OpenRouter y fijar
+`LLM_MODEL`. Todo eso necesita `OPENROUTER_API_KEY`, que todavía no existe.
+
 ### 2026-12-10 · E3 · Gráfico de velas, seis temporalidades y acciones (#3, PR #12)
 
 | | |

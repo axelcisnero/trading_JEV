@@ -85,14 +85,21 @@ def filtros() -> dict:
 
 
 def velas_sinteticas(n: int = 300, inicio: float = 100.0, paso: float = 0.5,
-                     semilla: int = 7) -> pd.DataFrame:
-    """DataFrame OHLCV con una tendencia alcista y algo de ruido, como el de get_candles."""
+                     semilla: int = 7, freq: str = "4h", recientes: bool = False) -> pd.DataFrame:
+    """DataFrame OHLCV con una tendencia alcista y algo de ruido, como el de get_candles.
+
+    Por defecto el eje es una fecha fija, para que los tests den siempre lo mismo. Con
+    `recientes=True` la última vela cierra ahora, que es lo que devuelve un mercado de verdad:
+    hace falta en cuanto algo mira la antigüedad de los datos, como el Gestor de riesgo.
+    """
     rng = np.random.default_rng(semilla)
     close = inicio + np.arange(n) * paso + rng.normal(0, 0.3, n)
     open_ = np.concatenate([[inicio], close[:-1]])
     high = np.maximum(open_, close) + rng.uniform(0.1, 0.8, n)
     low = np.minimum(open_, close) - rng.uniform(0.1, 0.8, n)
-    idx = pd.date_range("2026-01-01", periods=n, freq="4h", name="time")
+    fin = pd.Timestamp.utcnow().tz_localize(None) if recientes else None
+    idx = (pd.date_range(end=fin, periods=n, freq=freq, name="time") if fin is not None
+           else pd.date_range("2026-01-01", periods=n, freq=freq, name="time"))
     return pd.DataFrame({"open": open_, "high": high, "low": low, "close": close,
                          "volume": rng.uniform(50, 150, n)}, index=idx)
 

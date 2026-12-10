@@ -2,8 +2,9 @@
 
 Arrancar con doble clic en «Jev Trader.bat», o:  streamlit run app.py
 
-Esta pantalla solo pregunta y muestra. Quien decide es jev.py (las preguntas a Jev)
-y decision.py (las reglas y el tamaño de la posición).
+Esta pantalla solo pregunta y muestra. El análisis lo coordina `agents/orchestrator.py`,
+que llama en orden a los seis agentes, y lo que hace cada uno se puede ver en pantalla, en
+el panel «Cómo se decidió».
 """
 import streamlit as st
 
@@ -12,9 +13,10 @@ import chart
 import config
 import decision as dec
 import indicators
-import jev
 import journal
 import llm
+from agents import orchestrator as orq
+from agents import riesgo
 from markets import etiquetas, fuente
 
 st.set_page_config(page_title="Jev Trader", page_icon="📈", layout="wide")
@@ -30,14 +32,6 @@ def moneda_de(mercado: str) -> str:
     """En qué se cuenta el dinero en ese mercado. Con acciones no son USDT, son dólares."""
     return "USD" if mercado == "Acciones de EE. UU." else "USDT"
 
-
-#: Cómo se le describe el mercado a Jev dentro del state. No es decoración: Jev decide sobre
-#: esto, y decirle "Binance spot" cuando se está mirando una acción es meterle un dato falso.
-DESCRIPCION_MERCADO = {
-    "binance": "Binance spot (solo compras, sin apalancamiento)",
-    "alpaca": "Acciones de EE. UU. al contado, en horario de bolsa "
-              "(solo compras, sin apalancamiento)",
-}
 
 #: Qué se puede mirar, por mercado. La clave de dentro es lo que ve Axel; el valor, el símbolo
 #: tal cual lo pide la API. Quien quiera otro lo escribe: el selector acepta lo que no esté.
@@ -96,6 +90,9 @@ VEREDICTOS = {
                                    "No es momento de comprar. En spot no puedes ponerte corto."),
     "NO OPERAR": ("⛔ No operar ahora", "gray",
                   "Falta alguna condición. Quedarse fuera también es operar bien."),
+    "DETENIDO POR RIESGO": ("🛑 Detenido por riesgo", "red",
+                            "Jev veía una compra, pero hay un límite que no se salta. "
+                            "Abajo te digo cuál y por qué."),
 }
 
 ETIQUETAS_JEV = {
@@ -144,6 +141,75 @@ def cargar_mercado(simbolo: str, tf: str, nombre_fuente: str = "binance"):
 def estado_del_mercado(nombre_fuente: str):
     """(abierto, aviso) o None si ese mercado no cierra nunca. Cacheado: es una llamada más."""
     return fuente(nombre_fuente).estado_mercado()
+
+
+def vetos_de(d: dict, r: dict, capital: float, perfil) -> list:  # noqa: D401
+    """Los límites duros que aplican a esta decisión, ahora mismo.
+
+    Hace falta volver a mirar las velas para saber si los datos envejecieron, pero vienen de
+    la caché: no es una llamada más al mercado.
+    """
+    if d.get("accion") != "COMPRAR":
+        return []           # No hay compra que detener: ni se mira el mercado ni el reloj.
+    try:
+        df = cargar_mercado(r["simbolo"], r["tf"], r.get("fuente", "binance"))[0]
+    except Exception:
+        df = None   # Sin velas no se inventa un veto; `revisar` ya lo tiene en cuenta.
+    return riesgo.revisar(
+        d, df=df, timeframe=r["tf"],
+        estado_mercado=estado_del_mercado(r.get("fuente", "binance")),
+        capital=capital, perdido_hoy=journal.perdido_hoy(),
+        riesgo_maximo_diario=riesgo.limite_diario(perfil))
+
+
+def traza_al_dia(traza: list[dict], d: dict) -> list[dict]:
+    """La traza guardada, con el paso del Gestor de riesgo puesto al día.
+
+    Los pasos 1 a 3 son de cuando se pulsó Analizar y no cambian. El 4 sí: el veredicto y los
+    vetos se recalculan en cada rerun, así que si Axel sube el dinero o la bolsa cierra
+    mientras mira la pantalla, la traza guardada diría una cosa y el título otra. Un panel que
+    se contradice con lo que tiene encima no demuestra nada, que es justo para lo que está.
+    """
+    al_dia = []
+    for paso in traza:
+        if paso["agente"] == "Gestor de riesgo":
+            paso = dict(paso, devolvio={
+                "accion": d["accion"], "entrada": d.get("entrada"), "stop": d.get("stop"),
+                "objetivo": d.get("take_profit"), "cantidad": d.get("cantidad")})
+            if d.get("vetos"):
+                paso["devolvio"]["vetos"] = d["vetos"]
+                paso["estado"] = "veto"
+                paso["nota"] = " · ".join(v["regla"] for v in d["vetos"])
+            else:
+                paso["estado"] = "ok"
+                paso["nota"] = ""
+        elif paso["agente"] == "Ejecutor":
+            paso = dict(paso, nota=("Detenido por el Gestor de riesgo." if d.get("vetos")
+                                    else "La app todavía no coloca órdenes: las pones tú."))
+        al_dia.append(paso)
+    return al_dia
+
+
+def panel_de_la_traza(traza: list[dict]):
+    """El panel «Cómo se decidió»: quién hizo qué, en orden (RF10).
+
+    Se enseña entero a propósito, incluso los pasos que se omitieron: ver que el Analista de
+    contexto no devolvió ningún monto es justamente lo que demuestra que no pudo tocarlos.
+    """
+    ICONOS = {"ok": "✅", "omitido": "➖", "error": "⚠️", "veto": "🛑"}
+    for i, paso in enumerate(traza, 1):
+        icono = ICONOS.get(paso["estado"], "•")
+        with st.expander(f"{icono} {i}. {paso['agente']} — {paso['rol']}"):
+            st.caption(f"Trabaja con: {paso['con_que']} · {paso['segundos']:g} s")
+            if paso["nota"]:
+                st.info(paso["nota"]) if paso["estado"] != "veto" else st.error(paso["nota"])
+            c1, c2 = st.columns(2)
+            c1.markdown("**Qué recibió**")
+            # Lo que recibe puede ser el state entero; lo que devuelve es corto y es lo que
+            # se quiere ver de un vistazo.
+            c1.json(paso["recibio"], expanded=False)
+            c2.markdown("**Qué devolvió**")
+            c2.json(paso["devolvio"], expanded=True)
 
 
 def aviso_mercado(nombre_fuente: str):
@@ -273,58 +339,32 @@ with tab_analizar:
                  "En la pestaña **Ayuda** te explico cómo dejarla puesta.")
 
     if st.button("🔎 Analizar ahora", type="primary", width="stretch", disabled=not jev_ok):
-        datos = None
-        try:
-            with st.spinner(f"Leyendo el mercado en {fuente(nombre_fuente).nombre}..."):
-                datos = cargar_mercado(simbolo, tf, nombre_fuente)
-        except Exception as e:
-            st.error(mensaje_error(e, simbolo))
+        peticion = orq.Peticion(
+            simbolo=simbolo, timeframe=tf, horizonte=horizonte, perfil=perfil,
+            nombre_fuente=nombre_fuente, noticias=noticias, redes=redes,
+            imagen=captura.getvalue() if captura else None,
+            formato_imagen=captura.name.rsplit(".", 1)[-1] if captura else "png",
+            usar_llm=bool(usar_llm), usar_cache=usar_cache)
 
-        if datos:
-            df, ind, filtros = datos
-            ctx = None
-            if usar_llm and (noticias or redes):
-                try:
-                    with st.spinner("Ordenando tus noticias..."):
-                        ctx = llm.preparar_contexto(simbolo, tf, ind, noticias, redes)
-                except Exception as e:
-                    st.warning("No pude usar la IA de texto, sigo sin ella. " + config.redact(str(e)))
+        with st.spinner(f"Leyendo {fuente(nombre_fuente).nombre}, preguntando a Jev y "
+                        f"calculando el riesgo..."):
+            res = orq.analizar(peticion, cargar_mercado=cargar_mercado,
+                               estado_mercado=estado_del_mercado)
 
-            state = {
-                "activo": simbolo,
-                "mercado": DESCRIPCION_MERCADO[nombre_fuente],
-                "timeframe": tf,
-                "horizonte": horizonte,
-                "indicadores": ind,
-            }
-            estado = estado_del_mercado(nombre_fuente)
-            if estado is not None:
-                abierto, texto = estado
-                state["bolsa_abierta"] = abierto
-                state["aviso_del_mercado"] = texto
-            if ctx:
-                state["contexto"] = {k: v for k, v in ctx.items() if k != "preguntas_para_el_usuario"}
-            else:
-                state["noticias"] = noticias or "(sin noticias)"
-                state["redes_sociales"] = redes or "(sin datos)"
+        # Los avisos de los pasos que fallaron sin tumbar el analisis.
+        paso_ctx = res.traza.agente("Analista de contexto")
+        if paso_ctx is not None and paso_ctx.estado == "error":
+            st.warning(paso_ctx.nota)
 
-            img = captura.getvalue() if captura else None
-            fmt = captura.name.rsplit(".", 1)[-1] if captura else "png"
-            answers = None
-            try:
-                with st.spinner("Jev está decidiendo..."):
-                    answers, debug = jev.ask(state, img, fmt, use_cache=usar_cache)
-            except Exception as e:
-                st.error(mensaje_error(e))
-
-            if answers:
-                tipo = fuente(nombre_fuente).tipo_activo
-                d = dec.decidir(answers, ind, filtros, perfil, simbolo, tipo)
-                # Las velas no se guardan: el gráfico las pide por su cuenta y cacheadas.
-                ss.res = {"simbolo": simbolo, "tf": tf, "ind": ind, "filtros": filtros,
-                          "fuente": nombre_fuente, "tipo_activo": tipo,
-                          "answers": answers, "debug": debug, "ctx": ctx,
-                          "journal_id": journal.guardar(simbolo, tf, d, answers, state)}
+        if res.error:
+            st.error(mensaje_error(RuntimeError(res.error), simbolo))
+        else:
+            # Las velas no se guardan: el grafico las pide por su cuenta y cacheadas.
+            ss.res = {"simbolo": simbolo, "tf": tf, "ind": res.indicadores,
+                      "filtros": res.filtros, "fuente": nombre_fuente,
+                      "tipo_activo": res.tipo_activo, "answers": res.answers,
+                      "debug": res.debug, "ctx": res.contexto,
+                      "journal_id": res.journal_id, "traza": res.traza.como_lista()}
 
     # ---- Resultado (se recalcula si cambias el dinero o el estilo) ----
     if "res" in ss:
@@ -332,11 +372,21 @@ with tab_analizar:
         a = r["answers"]
         d = dec.decidir(a, r["ind"], r["filtros"], perfil, r["simbolo"],
                         r.get("tipo_activo", "cripto"))
+        # El Gestor de riesgo se vuelve a pasar a proposito: si la bolsa cerro mientras mirabas
+        # la pantalla, o subiste el dinero hasta pasarte del tope, el veto tiene que salir ahora
+        # y no en el proximo analisis.
+        d = riesgo.aplicar(d, vetos_de(d, r, capital, perfil))
         titulo, color, explica = VEREDICTOS.get(d["accion"], (d["accion"], "gray", ""))
 
         st.divider()
         st.markdown(f"## :{color}[{titulo}]")
         st.write(f"**{r['simbolo']}** · {r['tf']} · {explica}")
+
+        for v in d.get("vetos", []):
+            st.error(f"**{v['regla']}.** {v['motivo']}")
+        if d.get("vetos"):
+            st.caption("Abajo tienes lo que se habría hecho y por qué se detuvo, en «Cómo se "
+                       "decidió». No pongas la orden.")
 
         if d["accion"] == "COMPRAR":
             m = st.columns(4)
@@ -401,6 +451,14 @@ with tab_analizar:
             st.json(a)
             st.json(r["debug"])
 
+        if r.get("traza"):
+            with st.container(border=True):
+                st.markdown("#### Cómo se decidió")
+                st.caption("Los seis pasos del análisis, en orden, con lo que recibió y "
+                           "devolvió cada uno. Fíjate en que el paso que usa IA de texto no "
+                           "devuelve ningún monto: los montos los calcula el código.")
+                panel_de_la_traza(traza_al_dia(r["traza"], d))
+
     # ---- El gráfico, ya sabiendo si hay líneas que pintar ----
     #
     # Las líneas solo se dibujan si la decisión guardada es de ESTE símbolo y ESTA temporalidad.
@@ -408,7 +466,10 @@ with tab_analizar:
     # los niveles de otra cosa.
     mismo = ("res" in ss and ss.res["simbolo"] == simbolo and ss.res["tf"] == tf
              and ss.res.get("fuente", "binance") == nombre_fuente)
-    dibujar_grafico(contenedor_grafico, simbolo, tf, d if mismo else None, nombre_fuente)
+    # Con un veto no se pintan las líneas: la pantalla dice que no pongas la orden, y un
+    # gráfico con la entrada y el objetivo dibujados invita justo a lo contrario.
+    pintar = mismo and not d.get("vetos")
+    dibujar_grafico(contenedor_grafico, simbolo, tf, d if pintar else None, nombre_fuente)
 
 
 # ================= MIS OPERACIONES =================

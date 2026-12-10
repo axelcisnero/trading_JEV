@@ -91,8 +91,13 @@ class Market(ABC):
     def get_price(self, symbol: str) -> float:
         """Último precio."""
 
-    def estado_mercado(self) -> tuple[bool, str] | None:
-        """(abierto, aviso) para mercados con horario. None si opera siempre (cripto)."""
+    def estado_mercado(self) -> tuple[bool | None, str] | None:
+        """(abierto, aviso) para mercados con horario. None si opera siempre (cripto).
+
+        `abierto` tiene tres valores a propósito, no dos: `True`, `False` y `None` cuando no
+        se pudo averiguar. "No lo sé" no es lo mismo que "está cerrada", y confundirlos hace
+        que un fallo de red se convierta en un motivo falso en la pantalla de Axel.
+        """
         return None
 
 
