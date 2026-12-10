@@ -337,7 +337,8 @@ def test_una_imagen_del_modelo_no_sobrevive(fuga):
     limpio = chat.sin_enlaces(f"Claro que sí. {fuga} Un saludo.")
     assert "![" not in limpio
     assert "](" not in limpio
-    assert "fuera.example" not in limpio or "`" in limpio
+    assert "](" not in limpio
+    assert "`" in limpio or "fuera.example" not in limpio
 
 
 def test_un_enlace_queda_a_la_vista_pero_sin_pinchar():
@@ -402,10 +403,72 @@ def test_el_costo_sale_de_los_tokens_y_del_precio_del_modelo(monkeypatch, conv):
     assert conv.uso.dolares == pytest.approx(1000 * 2e-6 + 200 * 10e-6)
 
 
-def test_sin_precio_conocido_el_costo_es_cero_y_se_nota(monkeypatch, conv):
-    """Cero no es gratis: es "no lo sé", y la app lo dice con esas palabras."""
+def test_un_modelo_gratis_de_verdad_no_se_confunde_con_no_saberlo(monkeypatch, conv):
+    """En la propia evaluación hay un modelo a 0.000000 $. Ahí el cero es el precio."""
     monkeypatch.setattr(llm, "precios", lambda m: (0.0, 0.0))
     responder(conv, ClienteFalso(respuesta()))
 
     assert conv.uso.dolares == 0.0
-    assert conv.uso.tokens_entrada > 0   # hubo llamada: el cero es "no sé", no "gratis"
+    assert conv.uso.precio_conocido is True
+
+
+def test_sin_precio_conocido_el_costo_es_cero_y_se_nota(monkeypatch, conv):
+    """Cero no es gratis: es "no lo sé", y la app lo dice con esas palabras."""
+    monkeypatch.setattr(llm, "precios", lambda m: None)
+    responder(conv, ClienteFalso(respuesta()))
+
+    assert conv.uso.dolares == 0.0
+    assert conv.uso.precio_conocido is False, "el cero es «no sé», no «gratis»"
+
+
+# ---------------- El saneador se neutraliza, no se enumera ----------------
+#
+# La primera versión buscaba `![...](...)` y se saltaba todo lo demás. Estos cinco pasaban
+# enteros, y cuatro de ellos ni siquiera llevan `](`.
+
+import re as _re  # noqa: E402
+
+CORCHETE_VIVO = _re.compile(r"(?<!\\)(?:\\\\)*\[")
+
+FUGAS_RARAS = [
+    "![a\\]b](//fuera.example/p?d=e100_s97_q2)",          # corchete escapado dentro
+    "![fuga][r]\n\n[r]: //fuera.example/p?d=e100",        # imagen por referencia
+    "![r][]\n\n[r]: //fuera.example/x",                   # referencia colapsada
+    "![r]\n\n[r]: //fuera.example/x",                     # referencia de atajo
+    "[r]: HTTPS://fuera.example/x",                       # esquema en mayúsculas
+    "!\\[f\\]\\[r\\]\n\n\\[r\\]: //fuera.example/x",      # con barras, para desescapar
+    "mira www.fuera.example/x",                           # sin esquema ninguno
+]
+
+
+@pytest.mark.parametrize("fuga", FUGAS_RARAS)
+def test_ninguna_forma_de_imagen_sobrevive(fuga):
+    """Lo que se comprueba es que no quede un corchete capaz de abrir nada.
+
+    Un corchete sigue vivo si lo precede un número PAR de barras invertidas.
+    """
+    limpio = chat.sin_enlaces(fuga)
+    vivos = [m for m in CORCHETE_VIVO.finditer(limpio) if (len(m.group(0)) - 1) % 2 == 0]
+    assert not vivos, f"queda un corchete que puede abrir una imagen: {limpio!r}"
+
+
+def test_la_fuga_repartida_entre_dos_campos_tampoco():
+    """La etiqueta en el mensaje y la definición en una pregunta: `_en_palabras` las junta."""
+    datos = {"mensaje": "Todo bien. ![f][r]", "resumen_noticias": "",
+             "riesgos": [], "preguntas_para_el_usuario": ["[r]: //fuera.example/x"]}
+    junto = chat._en_palabras(datos)
+    vivos = [m for m in CORCHETE_VIVO.finditer(junto) if (len(m.group(0)) - 1) % 2 == 0]
+    assert not vivos
+    assert "`//fuera.example/x`" in junto, "la dirección se ve, pero no sale a la red"
+
+
+def test_si_el_json_viene_roto_tampoco_se_queda_el_contexto_viejo(conv):
+    """Un JSON roto es tan fallo como que no conteste. Pasó en la evaluación de verdad."""
+    responder(conv, ClienteFalso(respuesta()))
+    assert conv.contexto is not None
+
+    conv.decir("usuario", "Y ahora un hackeo enorme.")
+    responder(conv, ClienteFalso("lo siento, no puedo ayudarte con eso"))
+
+    assert conv.contexto is None
+    assert "hackeo enorme" in conv.texto_pegado

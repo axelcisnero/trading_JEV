@@ -66,10 +66,14 @@ Escribes como máximo 5 frases: qué salió, por qué, y qué debería mirar Axe
 empiezas por ahí, porque es lo que de verdad importa."""
 
 
-#: Markdown de imagen y de enlace, y URLs sueltas.
+#: Markdown de imagen y de enlace en su forma «inline», que son las que se convierten en
+#: algo legible. Todo lo demás se neutraliza escapando los corchetes.
 _IMAGEN = re.compile(r"!\[([^\]]*)\]\([^)]*\)")
 _ENLACE = re.compile(r"\[([^\]]*)\]\(([^)]*)\)")
-_URL = re.compile(r"https?://[^\s`)\]]+")
+
+#: URLs, incluidas las que no llevan esquema (`//host/x`) y las de `www.`. Sin distinguir
+#: mayúsculas: `HTTPS://` también sale a la red.
+_URL = re.compile(r"(?i)(?:https?:)?//[^\s`)\]]+|www\.[^\s`)\]]+")
 
 
 def sin_enlaces(texto: str) -> str:
@@ -84,12 +88,29 @@ def sin_enlaces(texto: str) -> str:
     que esa URL es una forma de sacarlos de aquí. Y el texto que le llega a ese modelo viene,
     entre otras cosas, de lo que Axel pegó: o sea, de fuera.
 
-    Streamlit ya escapa el HTML (no se usa `unsafe_allow_html`), así que lo que queda por
-    cerrar es el markdown. Las imágenes se quedan en su texto alternativo; los enlaces, en su
-    texto más la dirección en crudo, visible y sin pinchar.
+    **Se neutraliza, no se enumera.** La primera versión de esta función buscaba `![...](...)`
+    y se saltaba todo lo que no tuviera esa forma exacta: un corchete escapado
+    (`![a\\]b](//host/x)`), y sobre todo las imágenes por referencia, que no llevan `](` en
+    ninguna parte:
+
+        ![fuga][r]
+
+        [r]: //host/p?d=secreto
+
+    Esa última se puede además repartir entre dos campos del JSON —la etiqueta en el mensaje y
+    la definición en una pregunta— y `_en_palabras` las vuelve a juntar. Así que después de
+    traducir las formas «inline» a texto legible, se escapan TODOS los corchetes que queden:
+    sin corchetes no se forma ninguna imagen ni ningún enlace, tenga la forma que tenga. En
+    markdown `\\[` se pinta como `[`, así que Axel no nota nada.
+
+    Streamlit ya escapa el HTML (no se usa `unsafe_allow_html`), así que lo que faltaba por
+    cerrar era esto.
     """
     t = _IMAGEN.sub(r"\1", texto or "")
     t = _ENLACE.sub(r"\1 (\2)", t)
+    # La barra PRIMERO: si no, un `\\[` que venga del modelo se convierte en `\\\\[`, que
+    # markdown lee como «barra literal + corchete SIN escapar», y el corchete vuelve.
+    t = t.replace("\\", "\\\\").replace("[", "\\[").replace("]", "\\]")
     return _URL.sub(lambda m: f"`{m.group(0)}`", t)
 
 
@@ -157,10 +178,19 @@ def responder(conv: Conversacion, simbolo: str, tf: str, indicadores: dict,
         return conv
 
     conv.uso = conv.uso + llm._uso_de(resp, modelo, time.perf_counter() - t0)
-    datos = llm._normalizar(llm._parse_json(resp.choices[0].message.content))
-    crudo = llm._parse_json(resp.choices[0].message.content)
-    datos["mensaje"] = str(crudo.get("mensaje") or "")
+    try:
+        crudo = llm._parse_json(resp.choices[0].message.content)
+    except Exception as e:
+        # Un JSON roto es tan fallo como que no conteste, y deja el contexto igual de viejo.
+        # Pasa de verdad: en la evaluación, un modelo devolvió texto suelto en vez de JSON.
+        conv.contexto = None
+        conv.decir("asistente", "La IA de texto contestó algo que no entendí, pero puedes "
+                                "analizar igual: lo que pegaste va tal cual. "
+                                + config.redact(str(e)))
+        return conv
 
+    datos = llm._normalizar(crudo)
+    datos["mensaje"] = str(crudo.get("mensaje") or "")
     conv.contexto = {k: v for k, v in datos.items() if k != "mensaje"}
     conv.decir("asistente", _en_palabras(datos))
     return conv

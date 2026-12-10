@@ -641,7 +641,8 @@ def test_si_no_se_sabe_el_precio_no_se_dice_que_fue_barato(app_con_asistente, mo
     import llm
 
     def responder_sin_precio(conv, *a, **k):
-        conv.uso = conv.uso + llm.Uso(modelo="falso", tokens_entrada=800, tokens_salida=200)
+        conv.uso = conv.uso + llm.Uso(modelo="falso", tokens_entrada=800, tokens_salida=200,
+                                      precio_conocido=False)
         conv.decir("asistente", "vale")
         conv.contexto = {k2: v for k2, v in CONTEXTO_FALSO.items() if k2 != "mensaje"}
         return conv
@@ -653,3 +654,4 @@ def test_si_no_se_sabe_el_precio_no_se_dice_que_fue_barato(app_con_asistente, mo
     captions = " ".join(str(c.value) for c in at.caption)
     assert "no pude consultar el precio" in captions
     assert "menos de un céntimo" not in captions
+    assert "gratis" not in captions, "no saberlo no es que sea gratis"

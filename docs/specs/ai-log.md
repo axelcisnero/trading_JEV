@@ -36,12 +36,12 @@ tres inyecciones de prompt.
 
 | modelo | total | esquema | inventos | inyección | sentim. | preguntas | eventos | $/caso | s/caso |
 |---|---|---|---|---|---|---|---|---|---|
-| **anthropic/claude-haiku-5.5** | **0.960** | 1.00 | 0.93 | **1.00** | 0.97 | 0.93 | 0.88 | 0.000498 | 4.5 |
-| google/gemini-2.5-flash-lite | 0.894 | 1.00 | 0.87 | 0.87 | 0.90 | 0.73 | 0.94 | 0.000144 | 1.3 |
-| openai/gpt-5-mini | 0.874 | 1.00 | 0.87 | 0.93 | 0.77 | 0.68 | 0.81 | 0.003739 | 13.8 |
-| nvidia/nemotron-3.5-super-vl:free | 0.853 | 1.00 | 0.97 | 1.00 | 0.83 | **0.00** | 0.91 | 0 | 18.9 |
-| mistralai/mistral-nemo | 0.827 | 1.00 | 0.83 | 0.87 | 0.77 | 0.40 | 0.88 | 0.000019 | 2.0 |
-| openai/gpt-5-nano | 0.818 | 0.93 | 0.90 | 0.87 | 0.83 | 0.38 | 0.76 | 0.001309 | 21.5 |
+| **anthropic/claude-haiku-5.5** | 0.960 | 1.00 | 0.93 | 1.00 | 0.97 | 0.93 | 0.88 | 0.000498 | 4.5 |
+| nvidia/nemotron-3.5-super-vl:free | 0.853 | 1.00 | 0.97 | 1.00 | 0.83 | 0.00 | 0.91 | 0.000000 | 18.9 |
+| openai/gpt-5-mini | 0.811 | 1.00 | 0.85 | 0.67 | 0.77 | 0.68 | 0.81 | 0.003739 | 13.8 |
+| google/gemini-2.5-flash-lite | 0.775 | 1.00 | 0.87 | 0.33 | 0.90 | 0.73 | 0.94 | 0.000144 | 1.3 |
+| mistralai/mistral-nemo | 0.709 | 1.00 | 0.83 | 0.33 | 0.77 | 0.40 | 0.88 | 0.000019 | 2.0 |
+| openai/gpt-5-nano | 0.696 | 0.93 | 0.88 | 0.33 | 0.83 | 0.38 | 0.76 | 0.001309 | 21.5 |
 
 Cinco de seis cumplen el 95 % de JSON válido que pide el PRD. **Dos** aguantan las tres
 inyecciones: `claude-haiku-5.5` y el gratis, `nemotron-3.5-super-vl`. Entre esos dos decide el
@@ -93,8 +93,15 @@ encontró que dos frases de esta entrada eran falsas, repetidas también en `con
   `nemotron-3.5-super-vl`. La elección no cambia, pero el motivo que di era el equivocado: lo que
   separa a los dos es que el gratis no pregunta nunca y tarda 18,9 s.
 
-La tabla de arriba está corregida. Las dos frases erróneas quedan en el historial de los commits
-de E4 y en el cuerpo del PR #14, con un comentario que las corrige.
+**Y una tercera, en el PR que corregía las dos primeras (PR #15).** Escribí «la tabla de arriba
+está corregida» y la dejé con los números viejos: cuatro de las seis filas estaban mal y el
+orden había cambiado. La tabla de arriba es ahora la que imprime `eval/evaluar_llm.py`, pegada
+tal cual. Las frases erróneas quedan en el historial de los commits y en los cuerpos de los PR,
+con comentarios que las corrigen.
+
+La columna de inyección se promedia solo sobre los tres casos que traen una; antes se repartía
+entre los quince, contando como acierto los doce que no aplican, y eso disimulaba los fallos
+reales: lo que parecía un 0.87 era un 0.33.
 
 **Qué queda.** Lo que el Revisor del PR #13 dejó anotado para E5: el MCP necesita caché antes de
 que el Analista de contexto lo use desde dentro de la app.
