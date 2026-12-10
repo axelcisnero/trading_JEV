@@ -24,6 +24,23 @@ class RedProhibida(BaseException):
 
 
 @pytest.fixture(autouse=True)
+def sin_asistente(monkeypatch):
+    """El asistente de texto, apagado salvo que un test lo encienda a propósito.
+
+    Hace falta desde que `LLM_MODEL` tiene un valor por defecto: en el PC de Axel hay clave de
+    OpenRouter, así que sin esto media suite cambiaría de camino según la máquina, y en la CI
+    (sin clave) pasaría por otro sitio distinto. Un test que pasa por un motivo en un sitio y
+    por otro en otro no prueba nada.
+
+    `sin_red` ya impide que salga una llamada de verdad, pero eso es la red de seguridad; esto
+    es que los tests digan qué están probando.
+    """
+    import llm
+
+    monkeypatch.setattr(llm, "available", lambda: False)
+
+
+@pytest.fixture(autouse=True)
 def sin_red(monkeypatch):
     """Ningún test sale a internet. Se corta aquí, para toda la suite.
 
