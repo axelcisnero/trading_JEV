@@ -69,14 +69,27 @@ def test_el_puerto_no_queda_expuesto_a_internet():
 def test_el_login_se_monta_como_carpeta_y_de_solo_lectura():
     """Montar el archivo hacía que Docker creara un directorio si no existía."""
     ejecutable = sin_comentarios(COMPOSE)
-    assert "/opt/jev-trader/conf:/app/.streamlit:ro" in ejecutable
+    assert "/opt/trader/conf:/app/.streamlit:ro" in ejecutable
     assert "secrets.toml:" not in ejecutable, "no se monta el archivo suelto"
 
 
 def test_la_bitacora_vive_en_un_volumen():
     ejecutable = sin_comentarios(COMPOSE)
-    assert "/opt/jev-trader/datos:/data" in ejecutable
+    assert "/opt/trader/datos:/data" in ejecutable
     assert "JOURNAL_DB: /data/bitacora.db" in ejecutable
+
+
+def test_nada_en_el_servidor_delata_las_herramientas():
+    """Decisión de Axel (10-12-2026): las carpetas del VPS no nombran las herramientas.
+
+    Lo que se ve en el servidor con un `ls` o un `docker ps` es neutro. Renombrar esto después
+    de desplegar obligaría a mover datos en caliente, por eso se fijó antes del primer arranque.
+    Los nombres dentro del código y de la pantalla son otra tarea, posterior a la presentación.
+    """
+    ejecutable = sin_comentarios(COMPOSE)
+    for linea in ejecutable.splitlines():
+        if "/opt/" in linea or "container_name" in linea or "image:" in linea:
+            assert "jev" not in linea.lower(), linea.strip()
 
 
 def test_el_contenedor_se_levanta_solo_tras_un_reinicio():
