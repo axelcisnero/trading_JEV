@@ -113,10 +113,26 @@ def test_la_temporalidad_por_defecto_sigue_siendo_4h(app):
 def test_el_simbolo_se_puede_escribir_sin_estar_en_la_lista(app):
     """Antes hacía falta elegir "Otra" y aparecía un segundo control; ahora es uno solo."""
     at, _ = app
-    moneda = [s for s in at.selectbox if s.label == "Moneda"][0]
+    moneda = [s for s in at.selectbox if s.label == "Qué activo"][0]
     assert moneda.accept_new_options is True
     assert "Otra (la escribo yo)" not in moneda.options
     assert moneda.options[0] == "Bitcoin (BTC)"
+
+
+def test_se_puede_elegir_entre_cripto_y_acciones(app):
+    """RF3: las acciones se eligen en la misma pantalla, no en otra."""
+    at, _ = app
+    mercado = at.segmented_control[0]
+    assert mercado.options == ["Cripto", "Acciones de EE. UU."]
+    assert mercado.value == "Cripto"
+
+
+def test_al_pasar_a_acciones_cambian_las_sugerencias(app):
+    at, _ = app
+    at.segmented_control[0].set_value("Acciones de EE. UU.").run()
+    activo = [s for s in at.selectbox if s.label == "Qué activo"][0]
+    assert activo.options[0] == "Apple (AAPL)"
+    assert "Bitcoin (BTC)" not in activo.options
 
 
 def test_el_boton_de_analizar_es_uno_solo(app):

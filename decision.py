@@ -43,7 +43,8 @@ def puntaje(a: dict) -> float:
     return round(s * 100, 1)
 
 
-def decidir(a: dict, ind: dict, filtros: dict, perfil: Perfil, simbolo: str) -> dict:
+def decidir(a: dict, ind: dict, filtros: dict, perfil: Perfil, simbolo: str,
+            tipo_activo: str = "cripto") -> dict:
     d = a["direccion"]
     conf = d.get("confidence") or 0
     p_long = d["probabilities"].get("long", 0)
@@ -123,17 +124,35 @@ def decidir(a: dict, ind: dict, filtros: dict, perfil: Perfil, simbolo: str) -> 
         "take_profit": float(tp), "cantidad": float(qty), "notional": float(notional),
         "perdida_max": float(perdida), "ganancia_obj": float(ganancia),
     })
-    res["pasos"] = [
-        f"Binance → Trade → Spot → par **{simbolo}**.",
-        f"Pestaña **Comprar**, tipo **Límite**: precio **{entrada}**, cantidad **{qty} {base}** "
-        f"(≈ {notional:.2f} {quote}).",
-        "Espera a que la orden se llene (Órdenes abiertas → Historial).",
-        f"Pestaña **Vender**, tipo **OCO**, cantidad **{qty_venta} {base}** "
-        f"(un poco menos por la comisión del 0,1%).",
-        f"Take profit (precio límite): **{tp}**.",
-        f"Stop loss: precio de activación **{stop}**, precio límite **{stop_limite}**.",
-        f"Resultado: si salta el stop pierdes ≈ **{perdida:.2f} {quote}**; "
-        f"si llega al objetivo ganas ≈ **{ganancia:.2f} {quote}** (antes de comisiones).",
-        "No muevas el stop hacia abajo. Registra el resultado en la bitácora.",
-    ]
+    resultado = (f"Resultado: si salta el stop pierdes ≈ **{perdida:.2f} {quote}**; "
+                 f"si llega al objetivo ganas ≈ **{ganancia:.2f} {quote}**"
+                 f"{' (antes de comisiones)' if tipo_activo == 'cripto' else ''}.")
+    cierre = "No muevas el stop hacia abajo. Registra el resultado en la bitácora."
+
+    if tipo_activo == "accion":
+        res["pasos"] = [
+            f"Abre tu bróker y busca **{simbolo}**.",
+            f"Orden de compra **límite**: precio **{entrada}**, cantidad **{qty} "
+            f"{'acción' if qty == 1 else 'acciones'}** (≈ {notional:.2f} {quote}).",
+            "Si la bolsa está cerrada, la orden se queda esperando a la apertura y puede "
+            "llenarse a otro precio: revísala cuando abra.",
+            f"En cuanto se llene, protege la posición con las dos salidas a la vez "
+            f"(en Alpaca, una orden **bracket**; en otros brókeres, **OCO**): "
+            f"take profit en **{tp}** y stop loss en **{stop}**.",
+            resultado,
+            cierre,
+        ]
+    else:
+        res["pasos"] = [
+            f"Binance → Trade → Spot → par **{simbolo}**.",
+            f"Pestaña **Comprar**, tipo **Límite**: precio **{entrada}**, cantidad **{qty} {base}** "
+            f"(≈ {notional:.2f} {quote}).",
+            "Espera a que la orden se llene (Órdenes abiertas → Historial).",
+            f"Pestaña **Vender**, tipo **OCO**, cantidad **{qty_venta} {base}** "
+            f"(un poco menos por la comisión del 0,1%).",
+            f"Take profit (precio límite): **{tp}**.",
+            f"Stop loss: precio de activación **{stop}**, precio límite **{stop_limite}**.",
+            resultado,
+            cierre,
+        ]
     return res

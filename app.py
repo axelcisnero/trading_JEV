@@ -26,14 +26,35 @@ if not auth.sesion_valida():
 
 ss = st.session_state
 
-MONEDAS = {
-    "Bitcoin (BTC)": "BTCUSDT",
-    "Ethereum (ETH)": "ETHUSDT",
-    "Solana (SOL)": "SOLUSDT",
-    "BNB": "BNBUSDT",
-    "XRP": "XRPUSDT",
-    "Cardano (ADA)": "ADAUSDT",
-    "Dogecoin (DOGE)": "DOGEUSDT",
+#: Cómo se le describe el mercado a Jev dentro del state. No es decoración: Jev decide sobre
+#: esto, y decirle "Binance spot" cuando se está mirando una acción es meterle un dato falso.
+DESCRIPCION_MERCADO = {
+    "binance": "Binance spot (solo compras, sin apalancamiento)",
+    "alpaca": "Acciones de EE. UU. al contado, en horario de bolsa "
+              "(solo compras, sin apalancamiento)",
+}
+
+#: Qué se puede mirar, por mercado. La clave de dentro es lo que ve Axel; el valor, el símbolo
+#: tal cual lo pide la API. Quien quiera otro lo escribe: el selector acepta lo que no esté.
+ACTIVOS = {
+    "Cripto": ("binance", {
+        "Bitcoin (BTC)": "BTCUSDT",
+        "Ethereum (ETH)": "ETHUSDT",
+        "Solana (SOL)": "SOLUSDT",
+        "BNB": "BNBUSDT",
+        "XRP": "XRPUSDT",
+        "Cardano (ADA)": "ADAUSDT",
+        "Dogecoin (DOGE)": "DOGEUSDT",
+    }),
+    "Acciones de EE. UU.": ("alpaca", {
+        "Apple (AAPL)": "AAPL",
+        "Nvidia (NVDA)": "NVDA",
+        "Microsoft (MSFT)": "MSFT",
+        "Tesla (TSLA)": "TSLA",
+        "Amazon (AMZN)": "AMZN",
+        "S&P 500 (SPY)": "SPY",
+        "Nasdaq 100 (QQQ)": "QQQ",
+    }),
 }
 
 # Las seis temporalidades del PRD (RF3). Las etiquetas viven en markets/base.py.
@@ -104,7 +125,31 @@ def cargar_mercado(simbolo: str, tf: str, nombre_fuente: str = "binance"):
     return df, indicators.summarize(df), m.get_rules(simbolo)
 
 
-def dibujar_grafico(contenedor, simbolo: str, tf: str, decision: dict | None = None):
+@st.cache_data(ttl=60, show_spinner=False)
+def estado_del_mercado(nombre_fuente: str):
+    """(abierto, aviso) o None si ese mercado no cierra nunca. Cacheado: es una llamada más."""
+    return fuente(nombre_fuente).estado_mercado()
+
+
+def aviso_mercado(nombre_fuente: str):
+    """Dice si la bolsa está cerrada y si los datos llegan con retraso.
+
+    Cripto no cierra, así que no se avisa de nada. Con acciones sí: operar sobre velas de una
+    sesión que terminó, o sobre un precio de hace quince minutos, cambia lo que vale la decisión.
+    """
+    try:
+        estado = estado_del_mercado(nombre_fuente)
+    except Exception as e:
+        st.warning(mensaje_error(e, ""))
+        return
+    if estado is None:
+        return
+    abierto, texto = estado
+    (st.caption if abierto else st.warning)(texto)
+
+
+def dibujar_grafico(contenedor, simbolo: str, tf: str, decision: dict | None = None,
+                    nombre_fuente: str = "binance"):
     """Dibuja el gráfico de velas, con las líneas de la decisión si las hay.
 
     Se llama en cada rerun, pero las velas salen de `cargar_mercado`, que está cacheada, así
@@ -112,7 +157,7 @@ def dibujar_grafico(contenedor, simbolo: str, tf: str, decision: dict | None = N
     """
     with contenedor:
         try:
-            df = cargar_mercado(simbolo, tf)[0]
+            df = cargar_mercado(simbolo, tf, nombre_fuente)[0]
         except Exception as e:
             st.info(f"Todavía no puedo dibujar **{simbolo}**: {mensaje_error(e, simbolo)}")
             return
@@ -173,14 +218,20 @@ with tab_analizar:
     st.caption("Elige la moneda, pega lo que esté pasando y pulsa Analizar. Te digo si hay compra, "
                "a qué precio, cuánto comprar y dónde poner el stop. Las órdenes las pones tú en Binance.")
 
+    mercado = st.segmented_control("¿Qué quieres mirar?", list(ACTIVOS), default="Cripto",
+                                   key="mercado") or "Cripto"
+    nombre_fuente, catalogo = ACTIVOS[mercado]
+
     c1, c2, c3 = st.columns(3)
     # Un solo control: la lista se escribe para buscar, y lo que no esté se escribe entero.
-    eleccion = c1.selectbox("Moneda", list(MONEDAS), accept_new_options=True,
+    eleccion = c1.selectbox("Qué activo", list(catalogo), accept_new_options=True, key=f"activo_{mercado}",
                             help="Escribe para buscar. Si no está en la lista, escribe el símbolo "
-                                 "tal cual lo usa Binance, por ejemplo LINKUSDT.")
-    simbolo = MONEDAS.get(eleccion) or str(eleccion).upper().strip()
+                                 "tal cual lo usa el mercado: LINKUSDT en cripto, AMD en acciones.")
+    simbolo = catalogo.get(eleccion) or str(eleccion).upper().strip()
     tf = TEMPORALIDADES[c2.selectbox("Temporalidad", list(TEMPORALIDADES), index=2)]
     horizonte = HORIZONTES[c3.selectbox("¿Cuánto aguantarías la operación?", list(HORIZONTES), index=1)]
+
+    aviso_mercado(nombre_fuente)
 
     # El gráfico se dibuja aquí, pero se rellena al final del script: para entonces ya se sabe si
     # hay una decisión cuyas líneas pintar encima.
@@ -203,8 +254,8 @@ with tab_analizar:
     if st.button("🔎 Analizar ahora", type="primary", width="stretch", disabled=not jev_ok):
         datos = None
         try:
-            with st.spinner("Leyendo el mercado en Binance..."):
-                datos = cargar_mercado(simbolo, tf)
+            with st.spinner(f"Leyendo el mercado en {fuente(nombre_fuente).nombre}..."):
+                datos = cargar_mercado(simbolo, tf, nombre_fuente)
         except Exception as e:
             st.error(mensaje_error(e, simbolo))
 
@@ -220,11 +271,16 @@ with tab_analizar:
 
             state = {
                 "activo": simbolo,
-                "mercado": "Binance spot (solo compras, sin apalancamiento)",
+                "mercado": DESCRIPCION_MERCADO[nombre_fuente],
                 "timeframe": tf,
                 "horizonte": horizonte,
                 "indicadores": ind,
             }
+            estado = estado_del_mercado(nombre_fuente)
+            if estado is not None:
+                abierto, texto = estado
+                state["bolsa_abierta"] = abierto
+                state["aviso_del_mercado"] = texto
             if ctx:
                 state["contexto"] = {k: v for k, v in ctx.items() if k != "preguntas_para_el_usuario"}
             else:
@@ -241,8 +297,10 @@ with tab_analizar:
                 st.error(mensaje_error(e))
 
             if answers:
-                d = dec.decidir(answers, ind, filtros, perfil, simbolo)
+                tipo = fuente(nombre_fuente).tipo_activo
+                d = dec.decidir(answers, ind, filtros, perfil, simbolo, tipo)
                 ss.res = {"simbolo": simbolo, "tf": tf, "ind": ind, "df": df, "filtros": filtros,
+                          "fuente": nombre_fuente, "tipo_activo": tipo,
                           "answers": answers, "debug": debug, "ctx": ctx,
                           "journal_id": journal.guardar(simbolo, tf, d, answers, state)}
 
@@ -250,7 +308,8 @@ with tab_analizar:
     if "res" in ss:
         r = ss.res
         a = r["answers"]
-        d = dec.decidir(a, r["ind"], r["filtros"], perfil, r["simbolo"])
+        d = dec.decidir(a, r["ind"], r["filtros"], perfil, r["simbolo"],
+                        r.get("tipo_activo", "cripto"))
         titulo, color, explica = VEREDICTOS.get(d["accion"], (d["accion"], "gray", ""))
 
         st.divider()
@@ -322,8 +381,9 @@ with tab_analizar:
     # Las líneas solo se dibujan si la decisión guardada es de ESTE símbolo y ESTA temporalidad.
     # Si cambias de moneda después de analizar, el gráfico nuevo sale limpio en vez de enseñar
     # los niveles de otra cosa.
-    mismo = ("res" in ss and ss.res["simbolo"] == simbolo and ss.res["tf"] == tf)
-    dibujar_grafico(contenedor_grafico, simbolo, tf, d if mismo else None)
+    mismo = ("res" in ss and ss.res["simbolo"] == simbolo and ss.res["tf"] == tf
+             and ss.res.get("fuente", "binance") == nombre_fuente)
+    dibujar_grafico(contenedor_grafico, simbolo, tf, d if mismo else None, nombre_fuente)
 
 
 # ================= MIS OPERACIONES =================

@@ -176,3 +176,41 @@ def test_perfil_prudente_pone_el_stop_mas_lejos(answers_compra, indicadores, fil
     assert d_p["accion"] == d_n["accion"] == "COMPRAR"
     assert d_p["stop"] < d_n["stop"]
     assert d_p["perdida_max"] < d_n["perdida_max"]
+
+
+# ---------------- Los pasos cambian con el mercado ----------------
+
+def test_los_pasos_de_cripto_son_los_de_binance(answers_compra, indicadores, filtros):
+    d = dec.decidir(answers_compra, indicadores, filtros, perfil(), "BTCUSDT")
+    assert d["accion"] == "COMPRAR"
+    texto = " ".join(d["pasos"])
+    assert "Binance" in texto and "OCO" in texto
+
+
+def test_los_pasos_de_una_accion_no_nombran_binance(answers_compra, indicadores, filtros):
+    """Decirle a Axel que compre AAPL en la pestaña Spot de Binance sería mentira."""
+    d = dec.decidir(answers_compra, indicadores, filtros, perfil(), "AAPL", "accion")
+    assert d["accion"] == "COMPRAR"
+    texto = " ".join(d["pasos"])
+    assert "Binance" not in texto
+    assert "Spot" not in texto
+
+
+def test_los_pasos_de_una_accion_avisan_de_la_bolsa_cerrada(answers_compra, indicadores, filtros):
+    d = dec.decidir(answers_compra, indicadores, filtros, perfil(), "AAPL", "accion")
+    assert any("cerrada" in p for p in d["pasos"])
+
+
+def test_los_numeros_son_los_mismos_sea_cripto_o_accion(answers_compra, indicadores, filtros):
+    """Cambia cómo se pone la orden, no cuánto se compra ni dónde va el stop."""
+    cripto = dec.decidir(answers_compra, indicadores, filtros, perfil(), "BTCUSDT")
+    accion = dec.decidir(answers_compra, indicadores, filtros, perfil(), "AAPL", "accion")
+    for k in ("entrada", "stop", "take_profit", "cantidad", "notional"):
+        assert cripto[k] == accion[k]
+
+
+def test_por_defecto_sigue_siendo_cripto(answers_compra, indicadores, filtros):
+    """Nada de lo que ya existía cambia de comportamiento por el parámetro nuevo."""
+    sin = dec.decidir(answers_compra, indicadores, filtros, perfil(), "BTCUSDT")
+    con = dec.decidir(answers_compra, indicadores, filtros, perfil(), "BTCUSDT", "cripto")
+    assert sin["pasos"] == con["pasos"]
