@@ -55,10 +55,23 @@ responde **cerrada**. Es el lado que no empuja a operar.
 
 **Qué decidió Axel.** Mergear el PR #11 y seguir con E3.
 
-**Cómo se probó.** `python -m pytest` → 244 pasaron (85 al cerrar E1). Contra las APIs reales: las
+**Cómo se probó.** `python -m pytest` → 261 pasaron (85 al cerrar E1). Contra las APIs reales: las
 6 temporalidades de BTCUSDT en Binance y las 6 de AAPL, NVDA y SPY en Alpaca, 36 combinaciones,
 todas por debajo de 0,7 s (el criterio del issue pedía menos de 3 s). En el navegador: el gráfico
 de cripto y el de acciones, el aviso de la bolsa y el cambio de moneda de la barra lateral.
+
+**Qué encontró el Revisor.** Cuatro cosas, ninguna bloqueante, y la primera es la que importa:
+los **tests de acciones salían a internet de verdad**. La fixture solo simulaba Binance, así que
+llamaban a Alpaca con las claves del PC de Axel; en la CI, sin claves, pasaban por el camino del
+error y daban verde por el motivo equivocado. Se reprodujo espiando `requests.get` antes de
+arreglarlo, y ahora hay una prueba que falla si algún test de la app vuelve a tocar la red.
+Las otras tres: el símbolo escrito a mano entraba sin validar en la **ruta** de una petición
+firmada; cambiar de mercado reiniciaba el capital a 100 y recalculaba en silencio un análisis ya
+guardado; y el aviso de capital insuficiente seguía nombrando a Binance con una acción.
+
+**Lo que el Revisor no pidió y se cambió igual.** El corte de fin de semana del gráfico escondía
+también el after-hours del viernes, que en UTC cae en sábado. El commit que lo añadió decía que
+tapar una vela real es peor que dejar un hueco, así que ahora el código lo comprueba antes.
 
 **De paso.** El diagrama de `deploy.md` y la plantilla del `secrets.toml` mandaban a
 `/opt/trader/secrets.toml`, cuando las instrucciones que se ejecutan usan `/opt/trader/conf/`.

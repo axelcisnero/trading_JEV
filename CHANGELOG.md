@@ -19,6 +19,12 @@ Las fechas van en `AAAA-MM-DD`. El detalle de qué hizo cada agente está en
   mandan a Binance (#3).
 
 ### Arreglado
+- Cambiar de cripto a acciones reiniciaba el dinero a 100 y recalculaba en silencio los números
+  de un análisis ya guardado (#3).
+- Con una acción que no admite fracciones, el aviso decía "mínimo de Binance" (#3).
+- El símbolo escrito a mano entraba sin comprobar en la ruta de una petición firmada con las
+  claves de Alpaca (#3).
+- Los tests de acciones llamaban a la API real de Alpaca en vez de a una simulada (#3).
 - El login no encontraba el proveedor de Google y el botón "Entrar con Google" daba un error sin
   explicación: `st.secrets` devuelve `AttrDict`, que es un `Mapping` pero no un `dict` (#2).
 - Una configuración de login a medias ya no cuenta como válida: con `REQUIRE_LOGIN=1` la app se
