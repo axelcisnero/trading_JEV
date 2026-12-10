@@ -1,0 +1,156 @@
+"""Alpaca paper: una orden *bracket* pone la entrada y las dos salidas de una vez.
+
+Documentación: https://docs.alpaca.markets/reference/postorder
+
+La diferencia con Binance es de forma, y cambia cómo se usa esta clase: en Binance hay que
+poner la entrada, esperar a que se llene y entonces poner la OCO; en Alpaca, una sola petición
+con `order_class: "bracket"` deja la entrada y las dos salidas colgadas de ella, y el bróker
+se encarga de activarlas cuando la entrada se llena.
+
+Así que aquí `_enviar_salidas` no manda nada: las salidas ya se fueron con la entrada. Lo dice
+en vez de fingir que hizo algo, para que la pantalla no le enseñe a Axel dos pasos cuando solo
+hubo uno.
+
+Alpaca tampoco tiene un «cancelar todo lo de este símbolo»: `DELETE /v2/orders` cancela TODO,
+de todos los símbolos, que no es lo que pide el botón. Por eso `cancel_open` lista las abiertas
+del símbolo y cancela una por una.
+"""
+import requests
+
+import config
+from brokers.base import Broker, Entorno, Orden, Resultado
+
+TIEMPO_LIMITE = 15
+
+#: Alpaca acepta hasta 128 caracteres en client_order_id; se deja corto igual.
+LARGO_ID = 32
+
+
+def id_de_orden(orden: Orden, sufijo: str = "") -> str:
+    from brokers.binance_broker import id_de_orden as _id
+    return _id(orden, sufijo)[:LARGO_ID]
+
+
+class AlpacaBroker(Broker):
+    def __init__(self, entorno: Entorno, **kw):
+        super().__init__(entorno, **kw)
+        self._sesion = requests.Session()
+
+    def _cabeceras(self) -> dict:
+        nombre_key, nombre_secret = self.entorno.claves
+        return {"APCA-API-KEY-ID": config.get_secret(nombre_key),
+                "APCA-API-SECRET-KEY": config.get_secret(nombre_secret)}
+
+    def _pedir(self, metodo: str, ruta: str, *, json=None, params=None):
+        r = self._sesion.request(metodo, self.entorno.base_url + ruta, json=json,
+                                 params=params, headers=self._cabeceras(),
+                                 timeout=TIEMPO_LIMITE)
+        try:
+            cuerpo = r.json()
+        except ValueError:
+            cuerpo = {"message": r.text[:300]}
+        if r.status_code >= 400:
+            raise _ErrorDeAlpaca(cuerpo, r.status_code)
+        return cuerpo
+
+    def _enviar_entrada(self, orden: Orden) -> Resultado:
+        """Entrada límite + take profit + stop loss, en una sola petición."""
+        cliente_id = orden.cliente_id or id_de_orden(orden)
+        cuerpo = {
+            "symbol": orden.simbolo,
+            "qty": _texto(orden.cantidad),
+            "side": "buy" if orden.lado == "COMPRAR" else "sell",
+            "type": "limit",
+            "limit_price": _texto(orden.precio),
+            "time_in_force": "gtc",
+            "order_class": "bracket",
+            "take_profit": {"limit_price": _texto(orden.take_profit)},
+            "stop_loss": {"stop_price": _texto(orden.stop),
+                          "limit_price": _texto(orden.stop_limite)},
+            "client_order_id": cliente_id,
+        }
+        try:
+            r = self._pedir("POST", "/v2/orders", json=cuerpo)
+        except _ErrorDeAlpaca as e:
+            return e.como_resultado(cliente_id)
+        return Resultado(ok=True, id_broker=str(r.get("id", "")),
+                         estado=str(r.get("status", "")), crudo=r,
+                         mensaje="Orden puesta con sus dos salidas (bracket): entrada, "
+                                 "take profit y stop loss, todo de una vez.")
+
+    def _enviar_salidas(self, orden: Orden) -> Resultado:
+        """No manda nada: en Alpaca las salidas ya se fueron con la entrada."""
+        return Resultado(ok=True, estado="ya_iban_con_la_entrada",
+                         mensaje="En Alpaca las salidas van dentro de la misma orden, así "
+                                 "que no hay un segundo paso: ya están puestas.")
+
+    def cancel_open(self, simbolo: str) -> Resultado:
+        try:
+            abiertas = self._pedir("GET", "/v2/orders",
+                                   params={"status": "open", "symbols": simbolo})
+        except _ErrorDeAlpaca as e:
+            return e.como_resultado("")
+        if not abiertas:
+            return Resultado(ok=True, estado="sin_ordenes",
+                             mensaje=f"No había ninguna orden abierta de {simbolo}.")
+        fallos = []
+        for o in abiertas:
+            try:
+                self._pedir("DELETE", f"/v2/orders/{o['id']}")
+            except _ErrorDeAlpaca as e:
+                fallos.append(f"{o['id']}: {e.mensaje}")
+        if fallos:
+            return Resultado(ok=False, estado="parcial", crudo={"fallos": fallos},
+                             mensaje=f"Cancelé {len(abiertas) - len(fallos)} de "
+                                     f"{len(abiertas)}. No pude con: {'; '.join(fallos)}")
+        return Resultado(ok=True, estado="canceladas", crudo={"ordenes": abiertas},
+                         mensaje=f"Canceladas {len(abiertas)} órdenes de {simbolo}.")
+
+    def get_order(self, simbolo: str, id_broker: str) -> Resultado:
+        try:
+            r = self._pedir("GET", f"/v2/orders/{id_broker}")
+        except _ErrorDeAlpaca as e:
+            return e.como_resultado("")
+        return Resultado(ok=True, id_broker=str(r.get("id", "")),
+                         estado=str(r.get("status", "")), crudo=r)
+
+
+def _texto(n: float) -> str:
+    return f"{n:.6f}".rstrip("0").rstrip(".") or "0"
+
+
+class _ErrorDeAlpaca(Exception):
+    def __init__(self, cuerpo: dict, codigo_http: int):
+        self.cuerpo = cuerpo
+        self.codigo_http = codigo_http
+        self.mensaje = str(cuerpo.get("message", ""))
+        super().__init__(self.mensaje)
+
+    @property
+    def es_duplicada(self) -> bool:
+        return "client_order_id" in self.mensaje.lower() and "exist" in self.mensaje.lower()
+
+    def como_resultado(self, cliente_id: str) -> Resultado:
+        if self.es_duplicada:
+            return Resultado(ok=True, id_broker=cliente_id, estado="ya_estaba",
+                             crudo=self.cuerpo,
+                             mensaje="Esa orden ya estaba puesta: no se ha duplicado.")
+        return Resultado(ok=False, estado="rechazada", crudo=self.cuerpo,
+                         mensaje=_en_cristiano(self.mensaje))
+
+
+def _en_cristiano(msg: str) -> str:
+    m = msg.lower()
+    if "insufficient buying power" in m or "buying power" in m:
+        return "No hay suficiente dinero disponible en la cuenta para esa orden."
+    if "not fractionable" in m or "fractional" in m:
+        return ("Este símbolo no admite fracciones de acción: hay que comprar acciones "
+                "enteras, y con tu dinero no sale una entera.")
+    if "market is closed" in m or "outside" in m:
+        return ("La bolsa está cerrada. La orden se queda esperando a la apertura, y puede "
+                "llenarse a un precio distinto del calculado.")
+    if "asset" in m and ("not found" in m or "inactive" in m):
+        return "Alpaca no conoce ese símbolo o no se puede operar ahora mismo."
+    if "forbidden" in m or "unauthorized" in m:
+        return "Las claves de Alpaca no son válidas para este entorno."
+    return config.redact(msg) or "Alpaca rechazó la orden sin dar un motivo."

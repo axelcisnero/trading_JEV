@@ -17,6 +17,7 @@ import indicators
 import journal
 import llm
 from agents import orchestrator as orq
+import brokers
 from agents import riesgo
 from markets import etiquetas, fuente
 
@@ -198,7 +199,8 @@ def traza_al_dia(traza: list[dict], d: dict) -> list[dict]:
                 paso["nota"] = ""
         elif paso["agente"] == "Ejecutor":
             paso = dict(paso, nota=("Detenido por el Gestor de riesgo." if d.get("vetos")
-                                    else "La app todavía no coloca órdenes: las pones tú."))
+                                    else "Preparó los números de la orden. No la manda "
+                                         "hasta que tú la confirmes."))
         al_dia.append(paso)
     return al_dia
 
@@ -262,6 +264,155 @@ def dibujar_grafico(contenedor, simbolo: str, tf: str, decision: dict | None = N
 
 # ---------------- Barra lateral: dinero y estilo ----------------
 
+def panel_de_la_orden(d: dict, r: dict, entorno, divisa: str) -> None:
+    """Resumen → confirmación → envío → resultado (RF8).
+
+    Tres cosas que no son cosméticas:
+
+    **Nada se manda sin que Axel marque la casilla Y pulse el botón.** En el entorno real hay
+    además que escribir el símbolo a mano, porque un clic de más con dinero de verdad no tiene
+    vuelta atrás.
+
+    **Si ya se mandó, no se vuelve a mandar.** La orden queda anotada en la bitácora, así que
+    recargar la página enseña lo que se mandó en vez de ofrecer mandarlo otra vez. Y si aun
+    así llegara dos veces, el `cliente_id` se deriva del contenido de la orden y el bróker
+    rechaza la segunda.
+
+    **El tope se comprueba en el bróker, no aquí.** Esta función solo enseña; la que dice que
+    no es `brokers.base.Broker._comprobar`.
+    """
+    id_bitacora = r.get("journal_id")
+    ya = journal.orden_de(id_bitacora) if id_bitacora else None
+
+    with st.container(border=True):
+        st.markdown(f"#### Poner la orden en {entorno.etiqueta}")
+
+        if ya:
+            st.success(f"Ya mandaste esta operación a **{brokers.ENTORNOS[ya['entorno']].etiqueta}**. "
+                       f"Número de orden **{ya['orden_id']}** (estado: {ya['orden_estado'] or '—'}).")
+            st.caption("No se vuelve a mandar aunque recargues la página.")
+            _segundo_paso(d, r, brokers.ENTORNOS[ya["entorno"]], ya)
+            _boton_de_cancelar(r["simbolo"], entorno)
+            return
+
+        if not entorno.disponible:
+            st.warning("Faltan las claves de este entorno, así que la orden no se puede "
+                       "mandar desde aquí. Abajo tienes los pasos para ponerla a mano.")
+            return
+        if d["notional"] > config.MAX_ORDER_USD:
+            st.error(f"Esta orden son {d['notional']:.2f} {divisa} y el tope está en "
+                     f"{config.MAX_ORDER_USD:.0f} USD. Baja el dinero de la barra lateral, o "
+                     f"sube el tope con la variable MAX_ORDER_USD si sabes lo que haces.")
+            return
+
+        st.markdown(
+            f"- **Comprar** {d['cantidad']:g} de **{r['simbolo']}** a **{d['entrada']:g}**\n"
+            f"- Stop loss en **{d['stop']:g}** · Take profit en **{d['take_profit']:g}**\n"
+            f"- Son **{d['notional']:.2f} {divisa}**, y si salta el stop pierdes "
+            f"**{d['perdida_max']:.2f} {divisa}**")
+
+        if entorno.es_real:
+            st.error("🔴 Esto es dinero de verdad.")
+            escrito = st.text_input(f"Escribe **{r['simbolo']}** para confirmar que lo sabes",
+                                    key=f"confirmo_simbolo_{id_bitacora}")
+            coincide = escrito.strip().upper() == r["simbolo"].upper()
+        else:
+            coincide = True
+
+        confirmado = st.checkbox("Confirmo esta orden", key=f"confirmo_{id_bitacora}")
+        puede = confirmado and coincide
+        if st.button("Enviar orden", type="primary", disabled=not puede,
+                     key=f"enviar_{id_bitacora}"):
+            _enviar(d, r, entorno, id_bitacora)
+            st.rerun()
+        if confirmado and not coincide:
+            st.caption("Falta escribir el símbolo.")
+
+        _boton_de_cancelar(r["simbolo"], entorno)
+
+
+def _segundo_paso(d: dict, r: dict, entorno, ya: dict) -> None:
+    """En Binance las salidas van DESPUÉS de que la entrada se llene.
+
+    No es un capricho de la pantalla: para vender hay que tener antes lo que se vende, así
+    que la OCO se rechaza si la compra todavía no se ejecutó. En Alpaca no hay segundo paso
+    porque la orden bracket ya las dejó puestas.
+    """
+    if entorno.clave.startswith("alpaca"):
+        st.caption("Las salidas (take profit y stop loss) se pusieron con la entrada.")
+        return
+
+    estado = ya.get("orden_estado") or ""
+    if st.button("Comprobar si la compra ya se llenó", key=f"estado_{ya['orden_id']}"):
+        try:
+            res = brokers.crear(entorno.clave).get_order(r["simbolo"], ya["orden_id"])
+        except Exception as e:
+            st.error("No pude preguntarle al bróker: " + config.redact(str(e)))
+            return
+        journal.anotar_orden(r["journal_id"], entorno.clave, res, ya.get("orden_cliente_id", ""))
+        st.rerun()
+
+    if estado != "FILLED":
+        st.caption(f"Estado de la compra: **{estado or 'sin comprobar'}**. Las salidas se "
+                   f"ponen cuando esté **FILLED**: hasta entonces no tienes qué vender.")
+        return
+
+    st.markdown(f"La compra ya se llenó. Falta protegerla: take profit en "
+                f"**{d['take_profit']:g}** y stop loss en **{d['stop']:g}**.")
+    if st.button("Poner las dos salidas (OCO)", type="primary", key=f"oco_{ya['orden_id']}"):
+        from brokers.binance_broker import id_de_orden
+
+        orden = brokers.Orden.desde_decision(r["simbolo"], d)
+        orden = brokers.Orden(**{**orden.__dict__, "cliente_id": id_de_orden(orden, "oco")})
+        try:
+            with st.spinner("Poniendo las salidas…"):
+                res = brokers.crear(entorno.clave).place_exits(orden)
+        except brokers.OrdenRechazada as e:
+            st.error(str(e))
+            return
+        except Exception as e:
+            st.error("No pude hablar con el bróker: " + config.redact(str(e)))
+            return
+        (st.success if res.ok else st.error)(res.mensaje)
+
+
+def _enviar(d: dict, r: dict, entorno, id_bitacora) -> None:
+    """Manda la entrada y anota lo que contestó el bróker."""
+    from brokers.binance_broker import id_de_orden
+
+    orden = brokers.Orden.desde_decision(r["simbolo"], d)
+    cliente_id = id_de_orden(orden)
+    orden = brokers.Orden(**{**orden.__dict__, "cliente_id": cliente_id})
+    try:
+        broker = brokers.crear(entorno.clave)
+        with st.spinner("Mandando la orden…"):
+            res = broker.place_entry(orden)
+    except brokers.OrdenRechazada as e:
+        st.error(str(e))
+        return
+    except Exception as e:
+        st.error("No pude hablar con el bróker: " + config.redact(str(e)))
+        return
+
+    if id_bitacora:
+        journal.anotar_orden(id_bitacora, entorno.clave, res, cliente_id)
+    ss[f"resultado_orden_{id_bitacora}"] = {"ok": res.ok, "mensaje": res.mensaje,
+                                            "estado": res.estado}
+
+
+def _boton_de_cancelar(simbolo: str, entorno) -> None:
+    if not entorno.disponible:
+        return
+    if st.button(f"Cancelar órdenes abiertas de {simbolo}", key=f"cancelar_{simbolo}"):
+        try:
+            res = brokers.crear(entorno.clave).cancel_open(simbolo)
+        except Exception as e:
+            st.error("No pude hablar con el bróker: " + config.redact(str(e)))
+            return
+        (st.success if res.ok else st.error)(res.mensaje)
+
+
+
 with st.sidebar:
     st.header("Tu dinero")
     divisa = moneda_de(ss.get("mercado", "Cripto"))
@@ -299,6 +450,30 @@ with st.sidebar:
     perfil = dec.Perfil(capital=capital, **cfg)
     st.info(f"Si salta el stop pierdes como mucho "
             f"**{capital * cfg['riesgo_pct'] / 100:.2f} {divisa}**.")
+    if capital > config.MAX_ORDER_USD:
+        # Se dice aquí y no después de analizar: enterarse al final de que la orden no se
+        # puede mandar, con los números ya delante, es la peor forma de enterarse.
+        st.warning(f"Con {capital:.0f} {divisa} la orden puede pasar del tope de "
+                   f"{config.MAX_ORDER_USD:.0f} USD por orden, y entonces habrá que ponerla "
+                   f"a mano. El tope se sube con la variable MAX_ORDER_USD.")
+
+    st.divider()
+    st.markdown("**Dónde van las órdenes**")
+    entornos_posibles = [c for c, e in brokers.ENTORNOS.items()
+                         if not e.es_real or config.TRADING_ENABLED]
+    entorno_clave = st.radio(
+        "Entorno", entornos_posibles, key="entorno", label_visibility="collapsed",
+        format_func=lambda c: brokers.ENTORNOS[c].etiqueta,
+        help="Testnet y paper usan dinero de mentira. Empieza siempre ahí.")
+    entorno = brokers.ENTORNOS[entorno_clave]
+    if entorno.es_real:
+        st.error("🔴 **DINERO DE VERDAD.** Cada orden que confirmes aquí se ejecuta con tu "
+                 "dinero.", icon="🔴")
+    if not entorno.disponible:
+        st.warning(f"Faltan las claves de este entorno. Mira la pestaña Ayuda.")
+    st.caption(f"Tope por orden: {config.MAX_ORDER_USD:.0f} USD."
+               + ("" if config.TRADING_ENABLED
+                  else " El dinero real está apagado (TRADING_ENABLED)."))
 
     st.divider()
     jev_ok = config.jev_key_available()
@@ -468,9 +643,14 @@ with tab_analizar:
             m[3].metric("Cantidad", f"{d['cantidad']:g}", help="Cuánto comprar del activo")
             st.caption(f"Son unos {d['notional']:.2f} {quote} de los {capital:.2f} que tienes.")
 
-            with st.container(border=True):
-                donde = "en Binance" if r.get("tipo_activo", "cripto") == "cripto" else "en tu bróker"
-                st.markdown(f"#### Cómo poner la orden {donde}")
+            aviso = ss.pop(f"resultado_orden_{r.get('journal_id')}", None)
+            if aviso:
+                (st.success if aviso["ok"] else st.error)(aviso["mensaje"])
+
+            panel_de_la_orden(d, r, entorno, quote)
+
+            donde = "en Binance" if r.get("tipo_activo", "cripto") == "cripto" else "en tu bróker"
+            with st.expander(f"Prefiero ponerla yo {donde}"):
                 for i, p in enumerate(d["pasos"], 1):
                     st.markdown(f"{i}. {p}")
 

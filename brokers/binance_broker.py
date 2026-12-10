@@ -1,0 +1,208 @@
+"""Binance spot: entrada límite y OCO de salida, firmadas con HMAC-SHA256.
+
+Documentación: https://developers.binance.com/docs/binance-spot-api-docs
+
+Tres cosas que no son obvias y que están así a propósito:
+
+**La firma.** Binance firma «the query string concatenated without separator to the HTTP
+body». Aquí todo va en la query string y se firma exactamente la cadena que se envía, en el
+mismo orden, porque firmar un diccionario y mandar otro es el error clásico: la API responde
+«Signature for this request is not valid» y no dice por qué.
+
+**La OCO vigente es `POST /api/v3/orderList/oco`.** La vieja (`/api/v3/order/oco`) está
+marcada como deprecated. Para vender con take profit arriba y stop abajo, la forma es
+`aboveType=LIMIT_MAKER` con `abovePrice`, y `belowType=STOP_LOSS_LIMIT` con `belowStopPrice`,
+`belowPrice` y `belowTimeInForce`. Binance exige además que el precio de mercado esté ENTRE
+los dos: `abovePrice > último precio > belowStopPrice`. Si no, rechaza la lista entera, y ese
+error se traduce abajo a algo que se entienda.
+
+**La idempotencia sale gratis si se usa bien.** `newClientOrderId` es único entre las órdenes
+abiertas: «Orders with the same newClientOrderID can be accepted only when the previous one is
+filled, otherwise the order will be rejected». Así que el id se deriva del contenido de la
+orden: si Axel pulsa dos veces o recarga la página, el segundo envío lleva el mismo id,
+Binance lo rechaza por duplicado y aquí se traduce a «esa orden ya está puesta», que es la
+verdad, no un fallo.
+"""
+import hashlib
+import hmac
+import time
+import urllib.parse
+
+import requests
+
+import config
+from brokers.base import Broker, Entorno, Orden, OrdenRechazada, Resultado
+
+TIEMPO_LIMITE = 15
+RECV_WINDOW = 5000
+
+#: Binance acepta ids alfanuméricos; se deja corto y sin rarezas a propósito.
+LARGO_ID = 24
+
+#: «Duplicate order sent.» / «The clOrdId is already in use.» No es un fallo: es la
+#: protección contra el doble clic haciendo su trabajo.
+DUPLICADA = ("duplicate order", "clordid is already in use")
+
+
+def id_de_orden(orden: Orden, sufijo: str = "") -> str:
+    """Un id estable derivado del contenido: la misma orden da el mismo id.
+
+    Es lo que impide que un doble clic o una recarga coloquen dos veces lo mismo.
+    """
+    semilla = (f"{orden.simbolo}|{orden.lado}|{orden.cantidad}|{orden.precio}|"
+               f"{orden.stop}|{orden.take_profit}|{sufijo}")
+    return ("jev" + hashlib.sha256(semilla.encode()).hexdigest())[:LARGO_ID]
+
+
+class BinanceBroker(Broker):
+    def __init__(self, entorno: Entorno, **kw):
+        super().__init__(entorno, **kw)
+        self._sesion = requests.Session()
+
+    # ---- firma y transporte ----
+
+    def _claves(self) -> tuple[str, str]:
+        nombre_key, nombre_secret = self.entorno.claves
+        return config.get_secret(nombre_key), config.get_secret(nombre_secret)
+
+    def _pedir(self, metodo: str, ruta: str, params: dict) -> dict:
+        api_key, secret = self._claves()
+        params = {k: v for k, v in params.items() if v is not None}
+        params["timestamp"] = int(time.time() * 1000)
+        params["recvWindow"] = RECV_WINDOW
+
+        # Se firma EXACTAMENTE la cadena que se manda, en este mismo orden.
+        cadena = urllib.parse.urlencode(params)
+        firma = hmac.new(secret.encode(), cadena.encode(), hashlib.sha256).hexdigest()
+        url = f"{self.entorno.base_url}{ruta}?{cadena}&signature={firma}"
+
+        r = self._sesion.request(metodo, url, headers={"X-MBX-APIKEY": api_key},
+                                 timeout=TIEMPO_LIMITE)
+        try:
+            cuerpo = r.json()
+        except ValueError:
+            cuerpo = {"msg": r.text[:300]}
+        if r.status_code >= 400:
+            cuerpo.setdefault("codigo_http", r.status_code)
+            raise _ErrorDeBinance(cuerpo)
+        return cuerpo
+
+    # ---- lo que pide la interfaz ----
+
+    def _enviar_entrada(self, orden: Orden) -> Resultado:
+        cliente_id = orden.cliente_id or id_de_orden(orden)
+        try:
+            r = self._pedir("POST", "/v3/order", {
+                "symbol": orden.simbolo,
+                "side": "BUY" if orden.lado == "COMPRAR" else "SELL",
+                "type": "LIMIT",
+                "timeInForce": "GTC",
+                "quantity": _texto(orden.cantidad),
+                "price": _texto(orden.precio),
+                "newClientOrderId": cliente_id,
+            })
+        except _ErrorDeBinance as e:
+            return e.como_resultado(cliente_id)
+        return Resultado(ok=True, id_broker=str(r.get("orderId", "")),
+                         estado=r.get("status", ""), crudo=r,
+                         mensaje=f"Orden de compra puesta. Id {r.get('orderId')}.")
+
+    def _enviar_salidas(self, orden: Orden) -> Resultado:
+        cliente_id = orden.cliente_id or id_de_orden(orden, "oco")
+        try:
+            r = self._pedir("POST", "/v3/orderList/oco", {
+                "symbol": orden.simbolo,
+                "side": "SELL",
+                "quantity": _texto(orden.cantidad),
+                "aboveType": "LIMIT_MAKER",
+                "abovePrice": _texto(orden.take_profit),
+                "belowType": "STOP_LOSS_LIMIT",
+                "belowStopPrice": _texto(orden.stop),
+                "belowPrice": _texto(orden.stop_limite),
+                "belowTimeInForce": "GTC",
+                "listClientOrderId": cliente_id,
+            })
+        except _ErrorDeBinance as e:
+            return e.como_resultado(cliente_id)
+        return Resultado(ok=True, id_broker=str(r.get("orderListId", "")),
+                         estado=r.get("listOrderStatus", ""), crudo=r,
+                         mensaje="Salidas puestas: take profit y stop loss, la que salte "
+                                 "primero cancela la otra.")
+
+    def cancel_open(self, simbolo: str) -> Resultado:
+        """Cancela todo lo abierto del símbolo, listas OCO incluidas."""
+        try:
+            r = self._pedir("DELETE", "/v3/openOrders", {"symbol": simbolo})
+        except _ErrorDeBinance as e:
+            if e.no_habia_nada:
+                return Resultado(ok=True, estado="sin_ordenes",
+                                 mensaje=f"No había ninguna orden abierta de {simbolo}.")
+            return e.como_resultado("")
+        cuantas = len(r) if isinstance(r, list) else 1
+        return Resultado(ok=True, estado="canceladas", crudo={"ordenes": r},
+                         mensaje=f"Canceladas {cuantas} órdenes de {simbolo}.")
+
+    def get_order(self, simbolo: str, id_broker: str) -> Resultado:
+        try:
+            r = self._pedir("GET", "/v3/order", {"symbol": simbolo, "orderId": id_broker})
+        except _ErrorDeBinance as e:
+            return e.como_resultado("")
+        return Resultado(ok=True, id_broker=str(r.get("orderId", "")),
+                         estado=r.get("status", ""), crudo=r)
+
+
+def _texto(n: float) -> str:
+    """Sin notación científica: Binance rechaza '1E-8'."""
+    return f"{n:.8f}".rstrip("0").rstrip(".") or "0"
+
+
+class _ErrorDeBinance(Exception):
+    """Lo que respondió Binance cuando dijo que no, traducido a algo legible."""
+
+    def __init__(self, cuerpo: dict):
+        self.cuerpo = cuerpo
+        self.codigo = cuerpo.get("code")
+        self.msg = str(cuerpo.get("msg", ""))
+        super().__init__(self.msg)
+
+    @property
+    def es_duplicada(self) -> bool:
+        return any(m in self.msg.lower() for m in DUPLICADA)
+
+    @property
+    def no_habia_nada(self) -> bool:
+        return self.codigo == -2011 or "unknown order sent" in self.msg.lower()
+
+    def como_resultado(self, cliente_id: str) -> Resultado:
+        if self.es_duplicada:
+            # No es un fallo: es el doble clic chocando contra su propia protección.
+            return Resultado(ok=True, id_broker=cliente_id, estado="ya_estaba",
+                             crudo=self.cuerpo,
+                             mensaje="Esa orden ya estaba puesta: no se ha duplicado.")
+        return Resultado(ok=False, estado="rechazada", crudo=self.cuerpo,
+                         mensaje=_en_cristiano(self.msg))
+
+
+def _en_cristiano(msg: str) -> str:
+    """Los rechazos que Axel se va a encontrar, dichos sin jerga."""
+    m = msg.lower()
+    if "insufficient balance" in m:
+        return ("No hay saldo suficiente en la cuenta para esa orden. "
+                "Si estás en testnet, pide fondos de prueba en testnet.binance.vision.")
+    if "min_notional" in m or "notional" in m:
+        return ("La orden es demasiado pequeña para este par: Binance exige un mínimo. "
+                "Sube el dinero o elige un par más barato.")
+    if "lot_size" in m or "step" in m:
+        return "La cantidad no encaja con el escalón que exige el par."
+    if "price_filter" in m or "percent_price" in m:
+        return ("El precio está demasiado lejos del precio de mercado y Binance lo rechaza. "
+                "Vuelve a analizar para tener números actuales.")
+    if "limit_maker" in m or "would immediately match" in m:
+        return ("El take profit o el stop están al otro lado del precio actual, así que la "
+                "OCO no se puede poner. Hace falta que el precio esté entre los dos.")
+    if "signature" in m:
+        return "La clave o el secreto no son correctos para este entorno."
+    if "timestamp" in m or "recvwindow" in m:
+        return ("El reloj del PC está desajustado respecto al de Binance. "
+                "Sincroniza la hora de Windows y vuelve a intentarlo.")
+    return config.redact(msg) or "Binance rechazó la orden sin dar un motivo."

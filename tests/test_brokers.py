@@ -1,0 +1,346 @@
+"""Los brókeres: sobre todo, que las protecciones no se puedan saltar.
+
+Aquí un fallo cuesta dinero de verdad, así que estos tests no comprueban que el código
+«funcione»: comprueban que se NIEGUE a funcionar cuando toca.
+"""
+import json
+
+import pytest
+
+import config
+from brokers.alpaca_broker import AlpacaBroker
+from brokers.base import ENTORNOS, Broker, Orden, OrdenRechazada, Resultado
+from brokers.binance_broker import BinanceBroker, id_de_orden
+
+ORDEN = Orden(simbolo="BTCUSDT", lado="COMPRAR", cantidad=0.001, precio=56000.0,
+              stop=54000.0, stop_limite=53900.0, take_profit=60000.0, notional=56.0)
+PEQUENA = Orden(**{**ORDEN.__dict__, "cantidad": 0.0005, "notional": 28.0})
+
+
+@pytest.fixture(autouse=True)
+def claves_de_mentira(monkeypatch):
+    """Claves falsas para todos los entornos, para no depender del PC."""
+    monkeypatch.setattr(config, "secret_available", lambda n: True)
+    monkeypatch.setattr(config, "get_secret", lambda n, **kw: f"falsa-{n}")
+
+
+class Respuesta:
+    def __init__(self, cuerpo, status=200):
+        self._cuerpo, self.status_code = cuerpo, status
+        self.text = json.dumps(cuerpo)
+
+    def json(self):
+        return self._cuerpo
+
+
+class Transporte:
+    """Se queda con lo que se mandó, para poder mirarlo."""
+
+    def __init__(self, *respuestas):
+        self.respuestas = list(respuestas)
+        self.llamadas = []
+
+    def request(self, metodo, url, **kw):
+        self.llamadas.append({"metodo": metodo, "url": url, **kw})
+        r = self.respuestas.pop(0) if self.respuestas else Respuesta({"orderId": 1})
+        return r
+
+
+def binance(transporte=None, **kw):
+    b = BinanceBroker(ENTORNOS["binance_testnet"], **kw)
+    b._sesion = transporte or Transporte()
+    return b
+
+
+def alpaca(transporte=None, **kw):
+    b = AlpacaBroker(ENTORNOS["alpaca_paper"], **kw)
+    b._sesion = transporte or Transporte()
+    return b
+
+
+# ---------------- El tope no se puede saltar ----------------
+
+def test_una_orden_por_encima_del_tope_no_sale():
+    b = binance(max_order_usd=50)
+    grande = Orden(**{**ORDEN.__dict__, "notional": 50.01})
+    with pytest.raises(OrdenRechazada, match="tope por orden"):
+        b.place_entry(grande)
+    assert b._sesion.llamadas == [], "no se llegó a llamar a la API"
+
+
+@pytest.mark.parametrize("capital,riesgo", [(100, 1), (1_000, 2), (100_000, 5),
+                                            (1_000_000, 10)])
+def test_con_cualquier_capital_el_tope_aguanta(capital, riesgo, monkeypatch, tmp_path):
+    """El criterio del RF7: da igual lo que calcule la regla de riesgo."""
+    import decision as dec
+
+    monkeypatch.setattr(config, "JOURNAL_DB", str(tmp_path / "b.db"))
+    answers = {"direccion": {"choice": "long", "confidence": 0.9,
+                             "probabilities": {"long": 0.9, "short": 0.05, "no_operar": 0.05}},
+               "fuerza_tendencia": {"score": 3.5}, "noticia_negativa": {"noul": 0.05},
+               "sentimiento_favorable": {"noul": 0.9}, "sobreextendido": {"noul": 0.1}}
+    d = dec.decidir(answers, {"precio": 56000.0, "atr14": 800.0, "atr_pct": 1.4},
+                    {"base": "BTC", "quote": "USDT", "step_size": "0.00001",
+                     "tick_size": "0.01", "min_qty": "0.00001", "min_notional": "5"},
+                    dec.Perfil(capital=capital, riesgo_pct=riesgo), "BTCUSDT")
+    if d["accion"] != "COMPRAR":
+        pytest.skip("con estos números la regla no compra")
+
+    b = binance(max_order_usd=50)
+    orden = Orden.desde_decision("BTCUSDT", d)
+    if orden.notional > 50:
+        with pytest.raises(OrdenRechazada):
+            b.place_entry(orden)
+        assert b._sesion.llamadas == []
+    else:
+        b.place_entry(orden)
+        assert orden.notional <= 50
+
+
+def test_ningun_broker_puede_sortear_la_comprobacion():
+    """`place_entry` es concreto: lo que se implementa es `_enviar_entrada`.
+
+    Si algún día alguien escribe un bróker nuevo, no tiene dónde saltarse el tope sin
+    sobrescribir `place_entry` a propósito, que es un cambio que se ve en la revisión.
+    """
+    assert "place_entry" not in BinanceBroker.__dict__
+    assert "place_entry" not in AlpacaBroker.__dict__
+    assert "_comprobar" in Broker.place_entry.__code__.co_names
+
+
+def test_el_real_esta_apagado_por_defecto():
+    b = BinanceBroker(ENTORNOS["binance_real"], trading_enabled=False)
+    b._sesion = Transporte()
+    with pytest.raises(OrdenRechazada, match="apagadas"):
+        b.place_entry(PEQUENA)
+    assert b._sesion.llamadas == []
+
+
+def test_sin_claves_no_se_intenta_nada(monkeypatch):
+    monkeypatch.setattr(config, "secret_available", lambda n: False)
+    b = binance()
+    with pytest.raises(OrdenRechazada, match="Faltan las claves"):
+        b.place_entry(PEQUENA)
+    assert b._sesion.llamadas == []
+
+
+@pytest.mark.parametrize("stop", [56000.0, 56500.0])
+def test_un_stop_que_no_protege_se_rechaza(stop):
+    b = binance()
+    mala = Orden(**{**PEQUENA.__dict__, "stop": stop})
+    with pytest.raises(OrdenRechazada, match="no protegería nada"):
+        b.place_entry(mala)
+
+
+@pytest.mark.parametrize("campo,valor", [("cantidad", 0), ("cantidad", -1), ("precio", 0)])
+def test_numeros_imposibles(campo, valor):
+    b = binance()
+    with pytest.raises(OrdenRechazada, match="mayores que cero"):
+        b.place_entry(Orden(**{**PEQUENA.__dict__, campo: valor}))
+
+
+def test_las_salidas_tambien_se_comprueban():
+    """Vender sin arriesgar dinero nuevo, pero con números absurdos, deja la posición sola."""
+    b = binance()
+    with pytest.raises(OrdenRechazada):
+        b.place_exits(Orden(**{**PEQUENA.__dict__, "cantidad": 0}))
+
+
+# ---------------- Idempotencia ----------------
+
+def test_la_misma_orden_lleva_el_mismo_id():
+    assert id_de_orden(ORDEN) == id_de_orden(Orden(**ORDEN.__dict__))
+
+
+def test_una_orden_distinta_lleva_otro_id():
+    otra = Orden(**{**ORDEN.__dict__, "precio": 56001.0})
+    assert id_de_orden(ORDEN) != id_de_orden(otra)
+
+
+def test_el_doble_clic_manda_el_mismo_id():
+    t = Transporte(Respuesta({"orderId": 7, "status": "NEW"}),
+                   Respuesta({"code": -2010, "msg": "Duplicate order sent."}, 400))
+    b = binance(t)
+    b.place_entry(PEQUENA)
+    segundo = b.place_entry(PEQUENA)
+
+    ids = [l["url"].split("newClientOrderId=")[1].split("&")[0] for l in t.llamadas]
+    assert ids[0] == ids[1], "el segundo envío lleva el id del primero"
+    assert segundo.ok, "y no se trata como un fallo"
+    assert segundo.estado == "ya_estaba"
+    assert "no se ha duplicado" in segundo.mensaje
+
+
+def test_el_id_cabe_en_lo_que_acepta_binance():
+    largo = id_de_orden(ORDEN)
+    assert len(largo) <= 36
+    assert largo.isalnum(), "sin caracteres raros"
+
+
+# ---------------- La firma ----------------
+
+def test_se_firma_exactamente_la_cadena_que_se_manda():
+    """Firmar un diccionario y mandar otro es el fallo clásico, y no da pistas."""
+    import hashlib
+    import hmac
+    import urllib.parse
+
+    t = Transporte(Respuesta({"orderId": 1, "status": "NEW"}))
+    binance(t).place_entry(PEQUENA)
+
+    url = t.llamadas[0]["url"]
+    cadena, firma = url.split("?", 1)[1].rsplit("&signature=", 1)
+    esperada = hmac.new(b"falsa-BINANCE_TESTNET_API_SECRET", cadena.encode(),
+                        hashlib.sha256).hexdigest()
+    assert firma == esperada
+
+    params = dict(urllib.parse.parse_qsl(cadena))
+    assert "timestamp" in params and "recvWindow" in params, "van firmados"
+    assert "signature" not in params
+
+
+def test_la_clave_viaja_en_la_cabecera_y_no_en_la_url():
+    t = Transporte(Respuesta({"orderId": 1}))
+    binance(t).place_entry(PEQUENA)
+    llamada = t.llamadas[0]
+    assert llamada["headers"]["X-MBX-APIKEY"] == "falsa-BINANCE_TESTNET_API_KEY"
+    assert "falsa-BINANCE_TESTNET_API_KEY" not in llamada["url"]
+    assert "falsa-BINANCE_TESTNET_API_SECRET" not in llamada["url"]
+
+
+def test_ningun_secreto_acaba_en_lo_que_se_guarda():
+    """`crudo` va a la bitácora: no puede llevar claves."""
+    t = Transporte(Respuesta({"code": -1022, "msg": "Signature for this request is not valid."},
+                             400))
+    r = binance(t).place_entry(PEQUENA)
+    guardado = json.dumps(r.crudo) + r.mensaje
+    assert "falsa-" not in guardado
+
+
+# ---------------- Lo que se manda ----------------
+
+def test_la_entrada_es_una_limite_de_compra():
+    import urllib.parse
+
+    t = Transporte(Respuesta({"orderId": 9, "status": "NEW"}))
+    binance(t).place_entry(PEQUENA)
+    p = dict(urllib.parse.parse_qsl(t.llamadas[0]["url"].split("?", 1)[1]))
+
+    assert (p["symbol"], p["side"], p["type"], p["timeInForce"]) == \
+           ("BTCUSDT", "BUY", "LIMIT", "GTC")
+    assert float(p["price"]) == PEQUENA.precio
+    assert float(p["quantity"]) == PEQUENA.cantidad
+
+
+def test_la_oco_pone_el_take_profit_arriba_y_el_stop_abajo():
+    import urllib.parse
+
+    t = Transporte(Respuesta({"orderListId": 3, "listOrderStatus": "EXECUTING"}))
+    binance(t).place_exits(PEQUENA)
+    p = dict(urllib.parse.parse_qsl(t.llamadas[0]["url"].split("?", 1)[1]))
+
+    assert "/v3/orderList/oco" in t.llamadas[0]["url"], "el endpoint vigente, no el deprecated"
+    assert p["side"] == "SELL"
+    assert p["aboveType"] == "LIMIT_MAKER"
+    assert float(p["abovePrice"]) == PEQUENA.take_profit
+    assert p["belowType"] == "STOP_LOSS_LIMIT"
+    assert float(p["belowStopPrice"]) == PEQUENA.stop
+    assert float(p["belowPrice"]) == PEQUENA.stop_limite
+    assert float(p["abovePrice"]) > float(p["belowStopPrice"])
+
+
+def test_los_numeros_van_sin_notacion_cientifica():
+    """Binance rechaza '1E-08'."""
+    import urllib.parse
+
+    t = Transporte(Respuesta({"orderId": 1}))
+    minuscula = Orden(**{**PEQUENA.__dict__, "cantidad": 0.00000001})
+    binance(t).place_entry(minuscula)
+    p = dict(urllib.parse.parse_qsl(t.llamadas[0]["url"].split("?", 1)[1]))
+    assert p["quantity"] == "0.00000001"
+    assert "e" not in p["quantity"].lower()
+
+
+# ---------------- Alpaca ----------------
+
+def test_alpaca_manda_entrada_y_salidas_de_una_vez():
+    t = Transporte(Respuesta({"id": "abc", "status": "accepted"}))
+    alpaca(t).place_entry(PEQUENA)
+    cuerpo = t.llamadas[0]["json"]
+
+    assert cuerpo["order_class"] == "bracket"
+    assert cuerpo["side"] == "buy" and cuerpo["type"] == "limit"
+    assert float(cuerpo["take_profit"]["limit_price"]) == PEQUENA.take_profit
+    assert float(cuerpo["stop_loss"]["stop_price"]) == PEQUENA.stop
+
+
+def test_alpaca_no_manda_un_segundo_paso():
+    t = Transporte()
+    r = alpaca(t).place_exits(PEQUENA)
+    assert r.ok
+    assert t.llamadas == [], "no hay segunda petición"
+    assert "ya están puestas" in r.mensaje
+
+
+def test_alpaca_cancela_solo_el_simbolo_pedido():
+    """`DELETE /v2/orders` cancelaría TODO, de todos los símbolos. No es lo que pide el botón."""
+    t = Transporte(Respuesta([{"id": "a"}, {"id": "b"}]), Respuesta({}), Respuesta({}))
+    r = alpaca(t).cancel_open("AAPL")
+
+    assert t.llamadas[0]["params"] == {"status": "open", "symbols": "AAPL"}
+    assert [l["metodo"] for l in t.llamadas[1:]] == ["DELETE", "DELETE"]
+    assert all(l["url"].endswith(("/a", "/b")) for l in t.llamadas[1:])
+    assert r.ok and "2" in r.mensaje
+
+
+def test_alpaca_sin_nada_abierto_no_es_un_error():
+    r = alpaca(Transporte(Respuesta([]))).cancel_open("AAPL")
+    assert r.ok and r.estado == "sin_ordenes"
+
+
+def test_alpaca_tambien_tiene_tope():
+    with pytest.raises(OrdenRechazada, match="tope por orden"):
+        alpaca(max_order_usd=10).place_entry(PEQUENA)
+
+
+# ---------------- Los rechazos, en cristiano ----------------
+
+@pytest.mark.parametrize("msg,espera", [
+    ("Account has insufficient balance for requested action.", "saldo suficiente"),
+    ("Filter failure: MIN_NOTIONAL", "demasiado pequeña"),
+    ("Filter failure: LOT_SIZE", "escalón"),
+    ("Filter failure: PERCENT_PRICE_BY_SIDE", "lejos del precio"),
+    ("Order would immediately match and take.", "al otro lado del precio"),
+    ("Timestamp for this request is outside of the recvWindow.", "reloj del PC"),
+])
+def test_los_rechazos_de_binance_se_entienden(msg, espera):
+    t = Transporte(Respuesta({"code": -1013, "msg": msg}, 400))
+    r = binance(t).place_entry(PEQUENA)
+    assert not r.ok
+    assert espera in r.mensaje
+    assert msg not in r.mensaje, "no se le enseña el mensaje crudo de la API"
+
+
+def test_cancelar_sin_nada_abierto_no_asusta():
+    t = Transporte(Respuesta({"code": -2011, "msg": "Unknown order sent."}, 400))
+    r = binance(t).cancel_open("BTCUSDT")
+    assert r.ok and "No había ninguna orden abierta" in r.mensaje
+
+
+# ---------------- El orden de los dos pasos ----------------
+
+def test_en_binance_la_oco_es_un_segundo_paso():
+    """Para vender hay que tener antes lo que se vende: son dos peticiones, no una."""
+    t = Transporte(Respuesta({"orderId": 1, "status": "NEW"}),
+                   Respuesta({"orderListId": 2, "listOrderStatus": "EXECUTING"}))
+    b = binance(t)
+    b.place_entry(PEQUENA)
+    b.place_exits(PEQUENA)
+
+    assert len(t.llamadas) == 2
+    assert "/v3/order?" in t.llamadas[0]["url"]
+    assert "/v3/orderList/oco" in t.llamadas[1]["url"]
+
+
+def test_la_entrada_y_la_oco_llevan_ids_distintos():
+    assert id_de_orden(PEQUENA) != id_de_orden(PEQUENA, "oco")

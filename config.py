@@ -29,6 +29,14 @@ JOURNAL_DB = os.getenv("JOURNAL_DB", "bitacora.db")
 
 #: Todos los secretos del proyecto. Al agregar uno nuevo hay que ponerlo aquí
 #: para que redact() lo oculte en cualquier error que se muestre en pantalla.
+#: Tope duro por orden, en USD (RF7). Ninguna orden lo supera, calcule lo que calcule la
+#: regla de riesgo. Se comprueba dentro del bróker, no en la pantalla, para que no haya
+#: ningún camino que se lo salte.
+MAX_ORDER_USD = float(os.getenv("MAX_ORDER_USD", "50"))
+
+#: Interruptor general del dinero de verdad (RF8). Apagado por defecto: testnet primero.
+TRADING_ENABLED = os.getenv("TRADING_ENABLED", "").strip().lower() in ("1", "true", "si", "sí")
+
 SECRET_NAMES = ("JEV_API_KEY", "OPENROUTER_API_KEY",
                 "ALPACA_API_KEY", "ALPACA_API_SECRET",
                 "BINANCE_TESTNET_API_KEY", "BINANCE_TESTNET_API_SECRET",

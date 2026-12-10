@@ -195,7 +195,8 @@ def test_analizar_muestra_la_senal_de_compra_con_sus_numeros(app):
 
     pantalla = texto(at)
     assert "Señal de compra" in pantalla
-    assert "Cómo poner la orden en Binance" in pantalla
+    assert "Poner la orden en" in pantalla, "el panel de la orden"
+    assert "Trade → Spot" in pantalla, "y los pasos para ponerla a mano"
 
     etiquetas = {m.label for m in at.metric}
     assert {"Compra a", "Stop loss", "Objetivo", "Cantidad"} <= etiquetas
@@ -633,3 +634,139 @@ def test_se_puede_empezar_la_conversacion_de_nuevo(app_con_asistente):
     boton = next(b for b in at.button if "Empezar de nuevo" in b.label)
     boton.click().run()
     assert not at.session_state["conv"].mensajes
+
+
+# ================= Órdenes (E5) =================
+#
+# Lo que se prueba aquí no es que la orden salga: es que NO salga cuando no debe.
+
+import brokers  # noqa: E402
+from brokers.base import Resultado  # noqa: E402
+
+
+@pytest.fixture
+def app_con_broker(app, monkeypatch):
+    """La app con un bróker simulado que apunta todo lo que se le manda."""
+    import config
+
+    monkeypatch.setattr(config, "secret_available", lambda n: True)
+    monkeypatch.setattr(config, "get_secret", lambda n, **kw: f"falsa-{n}")
+    # El tope de verdad (50) bloquea el escenario de estos tests, que son 99.64 USDT.
+    # Eso lo prueba `test_una_orden_por_encima_del_tope_no_ofrece_el_boton`; aquí estorba.
+    monkeypatch.setattr(config, "MAX_ORDER_USD", 500.0)
+    enviadas = []
+
+    class BrokerFalso:
+        def __init__(self, clave):
+            self.clave = clave
+
+        def place_entry(self, orden):
+            enviadas.append(orden)
+            return Resultado(ok=True, id_broker="12345", estado="NEW",
+                             mensaje="Orden de compra puesta. Id 12345.",
+                             crudo={"orderId": 12345})
+
+        def cancel_open(self, simbolo):
+            return Resultado(ok=True, mensaje=f"Canceladas 0 órdenes de {simbolo}.")
+
+    monkeypatch.setattr(brokers, "crear", lambda clave, **kw: BrokerFalso(clave))
+    at, llamadas = app
+    return at, enviadas
+
+
+def test_sin_confirmar_no_se_manda_nada(app_con_broker):
+    at, enviadas = app_con_broker
+    at = analizar(at.run())
+
+    botones = [b for b in at.button if "Enviar orden" in b.label]
+    assert botones, "el botón está, pero…"
+    assert botones[0].disabled, "…no se puede pulsar sin marcar la casilla"
+    assert enviadas == []
+
+
+def test_confirmando_se_manda_una_sola_orden(app_con_broker):
+    at, enviadas = app_con_broker
+    at = analizar(at.run())
+
+    casilla = next(c for c in at.checkbox if "Confirmo esta orden" in c.label)
+    at = casilla.check().run()
+    at = next(b for b in at.button if "Enviar orden" in b.label).click().run()
+
+    assert len(enviadas) == 1
+    o = enviadas[0]
+    assert o.simbolo == "BTCUSDT" and o.lado == "COMPRAR"
+    assert o.cliente_id, "lleva el id que impide duplicarla"
+    assert "Orden de compra puesta" in " ".join(str(e.value) for e in at.success)
+
+
+def test_despues_de_mandarla_no_se_puede_volver_a_mandar(app_con_broker):
+    """La protección de verdad: recargar la página no ofrece mandarla otra vez."""
+    at, enviadas = app_con_broker
+    at = analizar(at.run())
+    at = next(c for c in at.checkbox if "Confirmo esta orden" in c.label).check().run()
+    at = next(b for b in at.button if "Enviar orden" in b.label).click().run()
+    assert len(enviadas) == 1
+
+    at = at.run()      # como si Axel recargara
+
+    assert not [b for b in at.button if "Enviar orden" in b.label], "ya no hay botón"
+    pantalla = " ".join(str(e.value) for e in at.success)
+    assert "Ya mandaste esta operación" in pantalla
+    assert "12345" in pantalla
+    assert len(enviadas) == 1, "y no salió una segunda"
+
+
+def test_el_entorno_real_no_aparece_si_esta_apagado(app_con_broker, monkeypatch):
+    import config
+
+    monkeypatch.setattr(config, "TRADING_ENABLED", False)
+    at, _ = app_con_broker
+    at = at.run()
+
+    opciones = next(r for r in at.radio if r.key == "entorno").options
+    assert not any("REAL" in o for o in opciones)
+
+
+def test_con_el_real_encendido_si_aparece_y_avisa(app_con_broker, monkeypatch):
+    import config
+
+    monkeypatch.setattr(config, "TRADING_ENABLED", True)
+    at, _ = app_con_broker
+    at = at.run()
+
+    radio = next(r for r in at.radio if r.key == "entorno")
+    assert any("REAL" in o for o in radio.options)
+
+    at = radio.set_value("binance_real").run()
+    assert any("DINERO DE VERDAD" in str(e.value) for e in at.error)
+
+
+def test_en_real_hace_falta_escribir_el_simbolo(app_con_broker, monkeypatch):
+    import config
+
+    monkeypatch.setattr(config, "TRADING_ENABLED", True)
+    at, enviadas = app_con_broker
+    at = at.run()
+    at = next(r for r in at.radio if r.key == "entorno").set_value("binance_real").run()
+    at = analizar(at)
+
+    at = next(c for c in at.checkbox if "Confirmo esta orden" in c.label).check().run()
+    boton = next(b for b in at.button if "Enviar orden" in b.label)
+    assert boton.disabled, "marcar la casilla no basta con dinero de verdad"
+
+    escribir = next(t for t in at.text_input if "para confirmar" in t.label)
+    at = escribir.set_value("BTCUSDT").run()
+    assert not next(b for b in at.button if "Enviar orden" in b.label).disabled
+    assert enviadas == [], "todavía no se pulsó"
+
+
+def test_una_orden_por_encima_del_tope_no_ofrece_el_boton(app_con_broker, monkeypatch):
+    import config
+
+    monkeypatch.setattr(config, "MAX_ORDER_USD", 1.0)
+    at, enviadas = app_con_broker
+    at = analizar(at.run())
+
+    assert not [b for b in at.button if "Enviar orden" in b.label]
+    assert any("tope" in str(e.value) for e in at.error)
+    assert enviadas == []

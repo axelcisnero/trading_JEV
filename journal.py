@@ -16,11 +16,48 @@ SCHEMA = """CREATE TABLE IF NOT EXISTS decisiones (
     resultado TEXT, pnl REAL, notas TEXT
 )"""
 
+#: Columnas añadidas después de las primeras bitácoras (E5). Se agregan con ALTER TABLE para
+#: no perder lo que Axel ya tenía registrado.
+COLUMNAS_NUEVAS = {
+    "entorno": "TEXT",          # binance_testnet | alpaca_paper | binance_real
+    "orden_id": "TEXT",         # lo que devolvió el bróker, para poder seguirla
+    "orden_estado": "TEXT",
+    "orden_cliente_id": "TEXT",  # el id que impide duplicar
+    "orden_crudo": "TEXT",
+}
+
 
 def _conn():
     c = sqlite3.connect(config.JOURNAL_DB)
     c.execute(SCHEMA)
+    tiene = {f[1] for f in c.execute("PRAGMA table_info(decisiones)")}
+    for col, tipo in COLUMNAS_NUEVAS.items():
+        if col not in tiene:
+            c.execute(f"ALTER TABLE decisiones ADD COLUMN {col} {tipo}")
     return c
+
+
+def anotar_orden(id_: int, entorno: str, resultado, cliente_id: str = "") -> None:
+    """Deja la orden colgada de la decisión que la produjo.
+
+    Se guarda también la respuesta cruda del bróker: si algo sale raro, lo que cuenta es lo
+    que contestó el bróker, no lo que la pantalla enseñó.
+    """
+    with _conn() as c:
+        c.execute("UPDATE decisiones SET entorno=?, orden_id=?, orden_estado=?,"
+                  " orden_cliente_id=?, orden_crudo=? WHERE id=?",
+                  (entorno, resultado.id_broker, resultado.estado, cliente_id,
+                   json.dumps(resultado.crudo, ensure_ascii=False, default=str), id_))
+
+
+def orden_de(id_: int) -> dict | None:
+    """Lo que se mandó por una decisión, si se mandó algo. Para no duplicar tras recargar."""
+    with _conn() as c:
+        fila = c.execute("SELECT entorno, orden_id, orden_estado, orden_cliente_id"
+                         " FROM decisiones WHERE id=?", (id_,)).fetchone()
+    if not fila or not fila[1]:
+        return None
+    return dict(zip(("entorno", "orden_id", "orden_estado", "orden_cliente_id"), fila))
 
 
 def guardar(simbolo: str, tf: str, decision: dict, answers: dict, state: dict) -> int:
