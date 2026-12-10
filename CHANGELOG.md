@@ -7,6 +7,16 @@ Las fechas van en `AAAA-MM-DD`. El detalle de qué hizo cada agente está en
 ## [No publicado]
 
 ### Añadido
+- **Panel «Cómo se decidió»**: los seis pasos del análisis, en orden, con lo que recibió y
+  devolvió cada uno y cuánto tardó. El paso que usa IA de texto no devuelve ningún monto, que
+  es justo lo que demuestra que no puede tocarlos (#4).
+- **Gestor de riesgo con veto**: detiene una compra aunque Jev diga que sí, si la bolsa está
+  cerrada, si las velas llevan demasiado tiempo sin actualizarse para esa temporalidad, si ya
+  perdiste lo que te marcaste para hoy, o si la orden no cabe en tu dinero. Dice cuál saltó y
+  por qué (#4).
+- **Servidor MCP de solo lectura** (`mcp_trading.py`) con velas, indicadores, reglas del activo
+  y estado del mercado. No tiene ninguna herramienta que envíe órdenes, y hay un test que se
+  cae si alguien añade una (#4).
 - **Gráfico de velas de verdad** en vez de una línea de cierres: velas, EMA 20/50/200, volumen y
   RSI en su propio panel, con las líneas de entrada, stop y objetivo dibujadas sobre el precio (#3).
 - Las **seis temporalidades** del PRD: 15 m, 1 h, 4 h, 1 día, 1 semana y 1 mes (#3).
@@ -17,6 +27,8 @@ Las fechas van en `AAAA-MM-DD`. El detalle de qué hizo cada agente está en
   bolsa (#3).
 
 ### Cambiado
+- El análisis lo coordina un **orquestador** (`agents/orchestrator.py`) en vez de estar suelto
+  dentro de la pantalla. Lo que ve Axel no cambia, salvo el panel nuevo (#4).
 - Con una acción en pantalla, el dinero se cuenta en USD y los pasos para poner la orden ya no
   mandan a Binance (#3).
 
