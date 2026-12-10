@@ -186,7 +186,10 @@ def dibujar_grafico(contenedor, simbolo: str, tf: str, decision: dict | None = N
 with st.sidebar:
     st.header("Tu dinero")
     divisa = moneda_de(ss.get("mercado", "Cripto"))
+    # `key` fijo: sin él, cambiar la divisa cambia la etiqueta, Streamlit lo toma por otro
+    # widget y el capital vuelve a 100 sin avisar, recalculando un análisis ya guardado.
     capital = st.number_input(f"¿Cuánto puedes poner en esta operación? ({divisa})",
+                              key="capital",
                               min_value=10.0, value=100.0, step=50.0)
     estilo = st.radio("Tu estilo", list(PERFILES), index=1, captions=PERFIL_AYUDA)
     cfg = dict(PERFILES[estilo])
@@ -317,7 +320,8 @@ with tab_analizar:
             if answers:
                 tipo = fuente(nombre_fuente).tipo_activo
                 d = dec.decidir(answers, ind, filtros, perfil, simbolo, tipo)
-                ss.res = {"simbolo": simbolo, "tf": tf, "ind": ind, "df": df, "filtros": filtros,
+                # Las velas no se guardan: el gráfico las pide por su cuenta y cacheadas.
+                ss.res = {"simbolo": simbolo, "tf": tf, "ind": ind, "filtros": filtros,
                           "fuente": nombre_fuente, "tipo_activo": tipo,
                           "answers": answers, "debug": debug, "ctx": ctx,
                           "journal_id": journal.guardar(simbolo, tf, d, answers, state)}
