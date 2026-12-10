@@ -7,6 +7,10 @@ Las fechas van en `AAAA-MM-DD`. El detalle de qué hizo cada agente está en
 ## [No publicado]
 
 ### Añadido
+- **Chat con el asistente**: le pegas noticias, posts o rumores y te dice qué entendió, te
+  pregunta lo que falta y, después de analizar, te explica el resultado en cristiano. Debajo
+  del chat se ve lo que llevas gastado. Sin clave de OpenRouter la app funciona igual: vuelve
+  el cuadro de texto y lo pegado va tal cual a Jev (#4).
 - **Panel «Cómo se decidió»**: los seis pasos del análisis, en orden, con lo que recibió y
   devolvió cada uno y cuánto tardó. El paso que usa IA de texto no devuelve ningún monto, que
   es justo lo que demuestra que no puede tocarlos (#4).
@@ -26,6 +30,9 @@ Las fechas van en `AAAA-MM-DD`. El detalle de qué hizo cada agente está en
   bolsa (#3).
 
 ### Cambiado
+- Modelo de texto elegido midiendo, no a ojo: `anthropic/claude-haiku-5.5`, el único de seis
+  que no se tragó ninguna de las cuatro inyecciones de prueba. Los casos y el script están en
+  `eval/` y la medición se puede repetir (#4).
 - El análisis lo coordina un **orquestador** (`agents/orchestrator.py`) en vez de estar suelto
   dentro de la pantalla. Lo que ve Axel no cambia, salvo el panel nuevo (#4).
 - Con una acción en pantalla, el dinero se cuenta en USD y los pasos para poner la orden ya no
