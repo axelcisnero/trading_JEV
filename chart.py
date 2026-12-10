@@ -63,9 +63,10 @@ def figura(df: pd.DataFrame, decision: dict | None = None,
     completo = _con_indicadores(df)
     d = completo.tail(velas)
 
-    fig = make_subplots(rows=3, cols=1, shared_xaxes=True, vertical_spacing=0.03,
-                        row_heights=[0.62, 0.13, 0.25],
-                        subplot_titles=("", "Volumen", "RSI 14"))
+    # Sin `subplot_titles`: plotly los pone encima de cada fila y se montan sobre el panel de
+    # arriba. El nombre de cada panel va en su eje, que no se solapa con nada.
+    fig = make_subplots(rows=3, cols=1, shared_xaxes=True, vertical_spacing=0.04,
+                        row_heights=[0.62, 0.13, 0.25])
 
     # --- Velas ---
     fig.add_trace(go.Candlestick(
@@ -94,8 +95,8 @@ def figura(df: pd.DataFrame, decision: dict | None = None,
                                  hovertemplate="RSI: %{y:.1f}<extra></extra>"), row=3, col=1)
         for nivel, texto in ((RSI_ALTO, "muy comprado"), (RSI_BAJO, "muy vendido")):
             fig.add_hline(y=nivel, row=3, col=1, line=dict(color="#9e9e9e", width=1, dash="dot"),
-                          annotation_text=texto, annotation_position="right",
-                          annotation_font_size=10)
+                          annotation_text=texto, annotation_position="top right",
+                          annotation_font_size=10, annotation_font_color="#9e9e9e")
         fig.update_yaxes(range=[0, 100], row=3, col=1)
 
     # --- Las líneas de la decisión ---
@@ -106,7 +107,7 @@ def figura(df: pd.DataFrame, decision: dict | None = None,
         fig.add_hline(y=float(valor), row=1, col=1,
                       line=dict(color=color, width=1.5, dash=estilo),
                       annotation_text=f"{etiqueta} {valor:,.8g}",
-                      annotation_position="left", annotation_font_size=11,
+                      annotation_position="top left", annotation_font_size=11,
                       annotation_font_color=color)
 
     fig.update_layout(
@@ -118,6 +119,10 @@ def figura(df: pd.DataFrame, decision: dict | None = None,
         legend=dict(orientation="h", yanchor="bottom", y=1.01, xanchor="left", x=0),
         xaxis_rangeslider_visible=False,
         bargap=0,
+        yaxis2_title="Volumen",
+        yaxis3_title="RSI 14",
     )
+    fig.update_yaxes(title_font_size=11, row=2, col=1)
+    fig.update_yaxes(title_font_size=11, row=3, col=1)
     fig.update_xaxes(showspikes=True, spikemode="across", spikethickness=1)
     return fig
