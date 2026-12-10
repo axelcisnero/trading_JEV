@@ -119,3 +119,17 @@ def test_ninguna_dependencia_queda_sin_techo():
 @pytest.mark.parametrize("patron", [".env", "**/secrets.toml", "*.db", "jev_cache/", "_plantillas/"])
 def test_lo_sensible_no_entra_al_contexto_de_build(patron):
     assert patron in DOCKERIGNORE.splitlines()
+
+
+def test_tzdata_esta_declarado_aunque_la_ci_no_lo_note():
+    """`tzdata` se declara a propósito, y ningún otro test lo protege.
+
+    El gráfico de acciones convierte la hora a Nueva York. En Windows pandas instala `tzdata`;
+    en Linux no, y entonces la conversión depende de que la imagen base traiga la base de zonas
+    del sistema. Hoy la trae (comprobado en el contenedor del VPS), así que esto no es un
+    arreglo de un fallo: es dejar de depender de algo que nadie prometió. Y la CI no lo vigila,
+    porque su Ubuntu también trae las zonas: si alguien borra la línea, la CI sigue verde.
+    """
+    requisitos = (RAIZ / "requirements.txt").read_text(encoding="utf-8")
+    assert "tzdata" in requisitos, (
+        "Sin tzdata, pasar el eje del gráfico a hora de Nueva York depende de la imagen base.")

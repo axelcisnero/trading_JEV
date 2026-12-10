@@ -53,9 +53,21 @@ Se ve en vivo: BTCUSDT mensual solo tiene 113 velas en Binance y la EMA 200 desa
 **Decisión de producto.** Con acciones, si Alpaca no puede decir si la bolsa está abierta, se
 responde **cerrada**. Es el lado que no empuja a operar.
 
+**Tres rondas de revisión.** La tercera no encontró nada a medias, pero sí dos cosas más que se
+arreglaron aquí: el guardia de red no cubría `httpx` (por donde saldrá el cliente de OpenRouter en
+E4), así que ahora corta también en `socket.getaddrinfo` y vale para cualquier librería; y
+`_fecha_y_hora` decidía el "hoy" comparando la fecha de Nueva York con la de UTC, así que cada
+tarde anunciaba como "hoy" una apertura que era al día siguiente.
+
+**Lo que se deja anotado y no se toca aquí.** `journal.py` y `jev.py` guardan la hora sin huso, y
+la bitácora mezcla la del PC y la del VPS en la misma tabla (es de E6). `pandas>=2.0,<4` sin clavar
+siendo la librería de la que depende todo esto: antes del 16 conviene un `requirements.lock` con
+`pip freeze`. Y para E5, que `decision.py` conozca el horario de bolsa y que el aviso se repita
+junto a los números de COMPRAR, en vez de quedarse arriba de la página con el gráfico en medio.
+
 **Qué decidió Axel.** Mergear el PR #11 y seguir con E3.
 
-**Cómo se probó.** `python -m pytest` → 264 pasaron (85 al cerrar E1), con la red cortada en toda la suite. Contra las APIs reales: las
+**Cómo se probó.** `python -m pytest` → 265 pasaron (85 al cerrar E1), con la red cortada en toda la suite. Contra las APIs reales: las
 6 temporalidades de BTCUSDT en Binance y las 6 de AAPL, NVDA y SPY en Alpaca, 36 combinaciones,
 todas por debajo de 0,7 s (el criterio del issue pedía menos de 3 s). En el navegador: el gráfico
 de cripto y el de acciones, el aviso de la bolsa y el cambio de moneda de la barra lateral.
@@ -80,10 +92,21 @@ El corte pasó a una fixture `autouse` en `conftest.py`, para toda la suite. Y h
 `except Exception` para enseñar un mensaje amable, y el test pasaba igual. **El guardia existía y
 no guardaba nada.** Se comprobó quitando el mock de Alpaca: ahora salta y dice la URL exacta.
 
-**El fallo que el test de E2 evitó.** Pasar el eje a hora de Nueva York necesita `tzdata`, y pandas
-solo lo instala en Windows. En el contenedor Linux habría reventado: habría funcionado en el PC de
-Axel y no en el VPS, otra vez. Lo cazó `tests/test_despliegue.py`, escrito en E2 justo después de
-un fallo de esa misma clase, que además obligó a ponerle techo a la versión.
+**Una afirmación que escribí sin comprobar, y era falsa.** Al añadir `tzdata` a `requirements.txt`
+escribí, en el commit y aquí, que sin esa línea *"en el contenedor Linux habría reventado"*. El
+Revisor marcó que eso no estaba verificado. Lo comprobé en el contenedor que está corriendo en el
+VPS, que todavía no tiene esa línea: la conversión **funciona** (`13:34 EST`), porque la imagen
+`python:3.11-slim` va sobre Debian y trae `/usr/share/zoneinfo`.
+
+Declarar `tzdata` sigue siendo lo correcto —es dejar de depender de que la imagen base traiga algo
+que nadie prometió, y pandas solo lo instala en Windows—, pero no arregla ningún fallo, y decir que
+sí lo arreglaba era inventarse un mérito. El commit `cd709f2` se quedó con esa frase: esta entrada
+la corrige.
+
+El Revisor añadió algo que sí es cierto y no se me había ocurrido: **la CI tampoco protege esa
+línea**, porque el Ubuntu de GitHub también trae las zonas del sistema. Si alguien la borra, la CI
+sigue verde. Por eso ahora hay un test en `tests/test_despliegue.py` que exige que esté declarada,
+y que explica que no vigila un fallo sino una dependencia implícita.
 
 **Lo que el Revisor no pidió y se cambió igual.** El corte de fin de semana del gráfico escondía
 también el after-hours del viernes, que en UTC cae en sábado. El commit que lo añadió decía que
