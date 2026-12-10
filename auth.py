@@ -15,6 +15,8 @@ Tres decisiones a propósito:
   publicarse abierta. Sin esto, un `secrets.toml` ausente o ilegible dejaba la app en internet
   sin puerta y en silencio.
 """
+from collections.abc import Mapping
+
 import streamlit as st
 from streamlit.errors import StreamlitSecretNotFoundError
 
@@ -22,6 +24,9 @@ import config
 
 #: Qué hacer con quien está al otro lado.
 ENTRAR, PEDIR_LOGIN, DENEGAR = "entrar", "login", "denegado"
+
+#: Lo que Streamlit exige para poder hablar con el proveedor. Si falta una, st.login() revienta.
+CLAVES_DE_PROVEEDOR = ("client_id", "client_secret", "server_metadata_url")
 
 
 # ---------------- Decisión (sin Streamlit, para poder probarla) ----------------
@@ -55,29 +60,54 @@ def login_obligatorio() -> bool:
     return config.get_setting("REQUIRE_LOGIN", "0").strip().lower() in ("1", "true", "si", "sí", "yes")
 
 
-def configurado() -> bool:
-    """¿Hay login de Google configurado? En el PC de Axel, no.
+def _seccion_auth():
+    """La sección `[auth]` de secrets.toml, o None si no hay login configurado.
 
     Solo "no existe el archivo" cuenta como "no hay login". Un secrets.toml sin permisos de
     lectura o con el TOML roto NO se traga: esa excepción sube y rompe la app a propósito,
     porque es un error de despliegue, no una invitación a abrirse.
     """
     try:
-        return "auth" in st.secrets
+        if "auth" not in st.secrets:
+            return None
+        return st.secrets["auth"]
     except (StreamlitSecretNotFoundError, FileNotFoundError):
-        return False
+        return None
 
 
 def proveedor() -> str | None:
-    """Nombre del proveedor de `[auth.<nombre>]`, p. ej. "google"."""
-    try:
-        seccion = st.secrets["auth"]
-    except Exception:
+    """Nombre del proveedor de `[auth.<nombre>]`, p. ej. "google".
+
+    None significa "proveedor único", con las claves directamente en `[auth]`; las dos formas
+    son válidas para Streamlit.
+
+    Ojo con el tipo: `st.secrets` no devuelve `dict` sino `AttrDict`, que es un `Mapping` pero
+    **no** un `dict`. Preguntar por `dict` aquí hacía que no se encontrara nunca el proveedor,
+    la app llamara al proveedor por defecto y el login reventara en el servidor.
+    """
+    seccion = _seccion_auth()
+    if seccion is None:
         return None
     for nombre in seccion:
-        if isinstance(seccion[nombre], dict):
+        valor = seccion[nombre]
+        if isinstance(valor, Mapping) and all(c in valor for c in CLAVES_DE_PROVEEDOR):
             return nombre
     return None
+
+
+def configurado() -> bool:
+    """¿Hay un login que de verdad se pueda usar? En el PC de Axel, no.
+
+    No basta con que exista `[auth]`: si le faltan claves, `st.login()` lanza una excepción que
+    el visitante ve como un error sin explicación. Una configuración a medias cuenta como "no
+    configurado", así que con `REQUIRE_LOGIN=1` la app se cierra diciendo qué pasa.
+    """
+    seccion = _seccion_auth()
+    if seccion is None:
+        return False
+    if proveedor() is not None:
+        return True
+    return all(c in seccion for c in CLAVES_DE_PROVEEDOR)
 
 
 def _datos_de_la_sesion() -> tuple[bool, str, bool]:
