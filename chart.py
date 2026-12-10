@@ -38,6 +38,11 @@ NIVELES = (("entrada", "Entrada", "#4285f4", "solid"),
 
 RSI_ALTO, RSI_BAJO = 70, 30
 
+#: Las velas llegan en UTC. Para una acción eso confunde: el aviso dice que la bolsa cierra a
+#: las 16:00 de Nueva York y el eje marcaba las 21:00. Solo se cambia para dibujar; los cálculos
+#: y la decisión siguen con el índice que vino de la API.
+ZONA_BOLSA = "America/New_York"
+
 
 def _con_indicadores(df: pd.DataFrame) -> pd.DataFrame:
     """Las columnas que el gráfico necesita, calculadas sobre el histórico completo."""
@@ -55,19 +60,27 @@ def emas_dibujables(velas_disponibles: int):
 
 def figura(df: pd.DataFrame, decision: dict | None = None,
            velas: int = VELAS_VISIBLES, titulo: str = "",
-           sin_fines_de_semana: bool = False) -> go.Figure:
+           horario_de_bolsa: bool = False) -> go.Figure:
     """El gráfico completo.
 
     `decision` es el resultado de `decision.decidir()`. Si trae niveles, se dibujan; si no,
     el gráfico se muestra igual. Nunca se inventa un nivel que la decisión no dio.
 
-    `sin_fines_de_semana` es para acciones: la bolsa cierra el sábado y el domingo, y dejar
-    esos huecos en blanco ocupa un tercio del ancho sin enseñar nada. No se esconden las
-    noches, porque dónde empieza la sesión depende del horario de verano y esconder una vela
-    real sería peor que un hueco.
+    `horario_de_bolsa` es para acciones, y hace dos cosas que van juntas:
+
+    - Dibuja el eje en **hora de Nueva York**. En UTC, una sesión que cierra a las 16:00 salía
+      marcada a las 21:00, justo debajo de un aviso que decía 16:00.
+    - Esconde sábados y domingos, que ocupan un tercio del ancho sin enseñar nada. Las noches
+      no se esconden: dónde empieza la sesión depende del horario de verano, y tapar una vela
+      real sería peor que dejar un hueco.
+
+    El orden importa: primero se pasa a hora local y después se mira el fin de semana, porque
+    el after-hours del viernes cae de madrugada el sábado si se mira en UTC.
     """
     completo = _con_indicadores(df)
     d = completo.tail(velas)
+    if horario_de_bolsa:
+        d = _en_hora_de_bolsa(d)
 
     # Sin `subplot_titles`: plotly los pone encima de cada fila y se montan sobre el panel de
     # arriba. El nombre de cada panel va en su eje, que no se solapa con nada.
@@ -131,9 +144,17 @@ def figura(df: pd.DataFrame, decision: dict | None = None,
     fig.update_yaxes(title_font_size=11, row=2, col=1)
     fig.update_yaxes(title_font_size=11, row=3, col=1)
     fig.update_xaxes(showspikes=True, spikemode="across", spikethickness=1)
-    if sin_fines_de_semana and not _hay_velas_en_fin_de_semana(d):
+    if horario_de_bolsa and not _hay_velas_en_fin_de_semana(d):
         fig.update_xaxes(rangebreaks=[dict(bounds=["sat", "mon"])])
     return fig
+
+
+def _en_hora_de_bolsa(d: pd.DataFrame) -> pd.DataFrame:
+    """El índice, de UTC a hora de Nueva York, y sin zona para que el eje salga limpio."""
+    if not isinstance(d.index, pd.DatetimeIndex):
+        return d
+    idx = d.index if d.index.tz is not None else d.index.tz_localize("UTC")
+    return d.set_axis(idx.tz_convert(ZONA_BOLSA).tz_localize(None))
 
 
 def _hay_velas_en_fin_de_semana(d: pd.DataFrame) -> bool:
@@ -145,4 +166,4 @@ def _hay_velas_en_fin_de_semana(d: pd.DataFrame) -> bool:
     """
     if not isinstance(d.index, pd.DatetimeIndex) or d.empty:
         return False
-    return bool((d.index.dayofweek >= 5).any())
+    return bool((d.index.day_of_week >= 5).any())

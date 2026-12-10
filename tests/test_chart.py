@@ -4,6 +4,7 @@ Lo que importa aquí no es que se vea bonito, sino que **no mienta**: que no dib
 que no se puede calcular con las velas que hay, y que las líneas coincidan con los números que
 dio la decisión, al céntimo.
 """
+import pandas as pd
 import plotly.graph_objects as go
 import pytest
 
@@ -134,9 +135,18 @@ def test_en_cripto_no_se_esconde_ningun_hueco(velas):
     assert not fig.layout.xaxis.rangebreaks
 
 
+def solo_dias_de_bolsa(velas):
+    """Velas sin sábados ni domingos **en hora de Nueva York**, que es como las mira el gráfico.
+
+    Filtrar en UTC no vale: el lunes a las 00:00 UTC es domingo por la tarde en Nueva York.
+    """
+    ny = velas.index.tz_localize("UTC").tz_convert(chart.ZONA_BOLSA)
+    return velas[ny.day_of_week < 5]
+
+
 def test_en_acciones_se_esconden_los_fines_de_semana(velas):
-    solo_laborables = velas[velas.index.dayofweek < 5]
-    cortes = chart.figura(solo_laborables, sin_fines_de_semana=True).layout.xaxis.rangebreaks
+    cortes = chart.figura(solo_dias_de_bolsa(velas),
+                          horario_de_bolsa=True).layout.xaxis.rangebreaks
     assert len(cortes) == 1
     assert tuple(cortes[0].bounds) == ("sat", "mon")
 
@@ -147,18 +157,32 @@ def test_si_hay_velas_en_sabado_no_se_esconde_el_fin_de_semana(velas):
     `velas` es una serie continua de 4 h, así que tiene velas en fin de semana: el corte
     no debe aplicarse, porque esconderlas sería borrar datos de verdad.
     """
-    fig = chart.figura(velas, sin_fines_de_semana=True)
+    fig = chart.figura(velas, horario_de_bolsa=True)
     assert not fig.layout.xaxis.rangebreaks
 
 
 def test_sin_velas_en_sabado_si_se_esconde(velas):
-    solo_laborables = velas[velas.index.dayofweek < 5]
-    fig = chart.figura(solo_laborables, sin_fines_de_semana=True)
+    fig = chart.figura(solo_dias_de_bolsa(velas), horario_de_bolsa=True)
     assert tuple(fig.layout.xaxis.rangebreaks[0].bounds) == ("sat", "mon")
 
 
 def test_no_se_esconden_las_noches(velas):
     """Dónde empieza la sesión cambia con el horario de verano: esconderla borraría velas."""
-    solo_laborables = velas[velas.index.dayofweek < 5]
-    fig = chart.figura(solo_laborables, sin_fines_de_semana=True)
+    fig = chart.figura(solo_dias_de_bolsa(velas), horario_de_bolsa=True)
     assert all(c.pattern != "hour" for c in fig.layout.xaxis.rangebreaks)
+
+
+def test_en_acciones_el_eje_se_dibuja_en_hora_de_nueva_york(velas):
+    """El aviso dice que la bolsa cierra a las 16:00 de Nueva York; el eje debe hablar igual."""
+    utc = chart.figura(velas)
+    ny = chart.figura(velas, horario_de_bolsa=True)
+    hora_utc = [t for t in utc.data if t.type == "candlestick"][0].x[-1]
+    hora_ny = [t for t in ny.data if t.type == "candlestick"][0].x[-1]
+    assert hora_ny < hora_utc, "Nueva York va por detrás de UTC"
+    assert (hora_utc - hora_ny) in (pd.Timedelta(hours=4), pd.Timedelta(hours=5))
+
+
+def test_en_cripto_el_eje_no_se_toca(velas):
+    """Bitcoin no es de ninguna bolsa: no hay una hora local que tenga más sentido."""
+    fig = chart.figura(velas)
+    assert [t for t in fig.data if t.type == "candlestick"][0].x[-1] == velas.index[-1]

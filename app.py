@@ -177,7 +177,7 @@ def dibujar_grafico(contenedor, simbolo: str, tf: str, decision: dict | None = N
             st.info(f"Todavía no puedo dibujar **{simbolo}**: {mensaje_error(e, simbolo)}")
             return
         es_accion = fuente(nombre_fuente).tipo_activo == "accion"
-        st.plotly_chart(chart.figura(df, decision, sin_fines_de_semana=es_accion), width="stretch",
+        st.plotly_chart(chart.figura(df, decision, horario_de_bolsa=es_accion), width="stretch",
                         config={"displayModeBar": False, "scrollZoom": False})
 
 
