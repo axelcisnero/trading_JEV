@@ -131,6 +131,18 @@ def figura(df: pd.DataFrame, decision: dict | None = None,
     fig.update_yaxes(title_font_size=11, row=2, col=1)
     fig.update_yaxes(title_font_size=11, row=3, col=1)
     fig.update_xaxes(showspikes=True, spikemode="across", spikethickness=1)
-    if sin_fines_de_semana:
+    if sin_fines_de_semana and not _hay_velas_en_fin_de_semana(d):
         fig.update_xaxes(rangebreaks=[dict(bounds=["sat", "mon"])])
     return fig
+
+
+def _hay_velas_en_fin_de_semana(d: pd.DataFrame) -> bool:
+    """¿Alguna vela cae en sábado o domingo?
+
+    El corte sábado-lunes también taparía lo que se negocie el viernes por la noche, porque
+    el after-hours de Nueva York llega a la madrugada del sábado en UTC. Antes de esconder
+    nada se mira si hay algo que esconder: si lo hay, se deja el hueco.
+    """
+    if not isinstance(d.index, pd.DatetimeIndex) or d.empty:
+        return False
+    return bool((d.index.dayofweek >= 5).any())

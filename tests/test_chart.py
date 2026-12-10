@@ -135,13 +135,30 @@ def test_en_cripto_no_se_esconde_ningun_hueco(velas):
 
 
 def test_en_acciones_se_esconden_los_fines_de_semana(velas):
-    fig = chart.figura(velas, sin_fines_de_semana=True)
-    cortes = fig.layout.xaxis.rangebreaks
+    solo_laborables = velas[velas.index.dayofweek < 5]
+    cortes = chart.figura(solo_laborables, sin_fines_de_semana=True).layout.xaxis.rangebreaks
     assert len(cortes) == 1
     assert tuple(cortes[0].bounds) == ("sat", "mon")
 
 
+def test_si_hay_velas_en_sabado_no_se_esconde_el_fin_de_semana(velas):
+    """El corte sábado-lunes taparía el after-hours del viernes, que en UTC cae en sábado.
+
+    `velas` es una serie continua de 4 h, así que tiene velas en fin de semana: el corte
+    no debe aplicarse, porque esconderlas sería borrar datos de verdad.
+    """
+    fig = chart.figura(velas, sin_fines_de_semana=True)
+    assert not fig.layout.xaxis.rangebreaks
+
+
+def test_sin_velas_en_sabado_si_se_esconde(velas):
+    solo_laborables = velas[velas.index.dayofweek < 5]
+    fig = chart.figura(solo_laborables, sin_fines_de_semana=True)
+    assert tuple(fig.layout.xaxis.rangebreaks[0].bounds) == ("sat", "mon")
+
+
 def test_no_se_esconden_las_noches(velas):
     """Dónde empieza la sesión cambia con el horario de verano: esconderla borraría velas."""
-    fig = chart.figura(velas, sin_fines_de_semana=True)
+    solo_laborables = velas[velas.index.dayofweek < 5]
+    fig = chart.figura(solo_laborables, sin_fines_de_semana=True)
     assert all(c.pattern != "hour" for c in fig.layout.xaxis.rangebreaks)
