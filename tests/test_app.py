@@ -5,6 +5,7 @@ un cambio rompió la pantalla sin tener que abrirla a mano ni esperar una señal
 """
 from pathlib import Path
 
+import pandas as pd
 import pytest
 from streamlit.testing.v1 import AppTest
 
@@ -40,6 +41,31 @@ def _klines_falsas():
     return filas
 
 
+#: Lo que devuelve Alpaca, recortado a lo que usa la app.
+RELOJ_FALSO = {"is_open": True, "next_close": "2026-12-10T16:00:00-05:00",
+               "next_open": "2026-12-11T09:30:00-05:00"}
+ACTIVO_FALSO = {"symbol": "AAPL", "tradable": True, "fractionable": True,
+                "min_order_size": "0.001", "price_increment": "0.01"}
+
+
+def _barras_falsas(n: int = 300) -> dict:
+    inicio = pd.Timestamp("2026-11-03 14:30", tz="UTC")
+    return {"bars": [{"t": (inicio + pd.Timedelta(hours=4 * i)).strftime("%Y-%m-%dT%H:%M:%SZ"),
+                      "o": 100 + i * 0.1, "h": 101 + i * 0.1, "l": 99 + i * 0.1,
+                      "c": 100.5 + i * 0.1, "v": 1000 + i}
+                     for i in range(n)]}
+
+
+def _alpaca_falsa(base_url, path, params=None):
+    if path.endswith("/clock"):
+        return RELOJ_FALSO
+    if "/assets/" in path:
+        return ACTIVO_FALSO
+    if path.endswith("/bars"):
+        return _barras_falsas()
+    raise AssertionError(f"ruta de Alpaca no simulada: {path}")
+
+
 @pytest.fixture
 def app(monkeypatch, tmp_path):
     """La app con el mercado, Jev y la bitácora simulados. Devuelve (AppTest, llamadas a Jev)."""
@@ -49,6 +75,10 @@ def app(monkeypatch, tmp_path):
     monkeypatch.setattr("config.jev_key_available", lambda: True)
     monkeypatch.setattr("markets.binance._get",
                         lambda path, params: _klines_falsas() if path.endswith("klines") else REGLAS)
+    # Alpaca también, o los tests de acciones llamarían a la API de verdad con las claves de
+    # la máquina: en el PC de Axel pasarían de verdad, y en la CI (sin claves) pasarían por el
+    # camino del error, verdes por el motivo equivocado. Lo dice la primera línea de este archivo.
+    monkeypatch.setattr("markets.alpaca._get", _alpaca_falsa)
 
     llamadas = []
 
@@ -315,3 +345,26 @@ def test_con_acciones_el_dinero_deja_de_contarse_en_usdt(app):
     at.segmented_control[0].set_value("Acciones de EE. UU.").run()
     assert "(USD)" in at.sidebar.number_input[0].label
     assert "USDT" not in at.sidebar.number_input[0].label
+
+
+def test_ningun_test_de_la_app_sale_a_la_red(app, monkeypatch):
+    """La primera línea de este archivo promete que los tests no tocan internet.
+
+    Sin esta prueba la promesa era solo un comentario: los tests de acciones llamaban a Alpaca
+    de verdad, y nadie se enteraba porque en el PC de Axel hay claves y respondían bien.
+    """
+    import requests
+
+    llamadas = []
+
+    def bloquear(url, *a, **k):
+        llamadas.append(str(url))
+        raise AssertionError("un test salió a la red")
+
+    monkeypatch.setattr(requests, "get", bloquear)
+    monkeypatch.setattr(requests.Session, "request", bloquear)
+
+    at, _ = app
+    at.segmented_control[0].set_value("Acciones de EE. UU.").run()
+    at.segmented_control[0].set_value("Cripto").run()
+    assert not llamadas, "salió a la red: " + " | ".join(llamadas)
