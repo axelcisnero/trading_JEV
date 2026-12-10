@@ -1,0 +1,123 @@
+"""Gráfico de velas con indicadores (RF4).
+
+Tres paneles compartiendo el eje del tiempo: velas con las EMAs arriba, volumen en medio y
+RSI abajo. Si hay una señal de compra, se dibujan encima las líneas de entrada, stop y objetivo,
+que salen de `decision.py` y no se recalculan aquí: el gráfico enseña la decisión, no la toma.
+
+No sabe de Streamlit a propósito, así que se puede probar sin levantar la app.
+"""
+from __future__ import annotations
+
+import pandas as pd
+import plotly.graph_objects as go
+from plotly.subplots import make_subplots
+
+import indicators
+
+#: Cuántas velas se ven. Las EMAs se calculan sobre todo el histórico y luego se recorta,
+#: porque una EMA 200 calculada sobre 150 velas no es una EMA 200.
+VELAS_VISIBLES = 150
+
+SUBE = "#26a69a"
+BAJA = "#ef5350"
+
+#: Las tres EMAs del PRD: columna, periodo, etiqueta, color y grosor.
+#:
+#: El periodo importa para dibujar. `indicators.ema()` usa `ewm` sin `min_periods`, así que
+#: devuelve un número desde la primera vela: con 60 velas, "EMA 200" saldría dibujada y sería
+#: mentira. Ahí se calla. No se toca el indicador, que alimenta la decisión y el state de Jev;
+#: esto es una decisión de lo que se enseña.
+EMAS = (("ema20", 20, "EMA 20", "#f4b400", 1.2),
+        ("ema50", 50, "EMA 50", "#4285f4", 1.4),
+        ("ema200", 200, "EMA 200", "#9e9e9e", 1.8))
+
+#: Las líneas de la decisión: clave, etiqueta, color y estilo.
+NIVELES = (("entrada", "Entrada", "#4285f4", "solid"),
+           ("stop", "Stop", "#ef5350", "dash"),
+           ("take_profit", "Objetivo", "#26a69a", "dash"))
+
+RSI_ALTO, RSI_BAJO = 70, 30
+
+
+def _con_indicadores(df: pd.DataFrame) -> pd.DataFrame:
+    """Las columnas que el gráfico necesita, calculadas sobre el histórico completo."""
+    return indicators.add_indicators(df)
+
+
+def _hay_columna(df: pd.DataFrame, nombre: str) -> bool:
+    return nombre in df.columns and df[nombre].notna().any()
+
+
+def emas_dibujables(velas_disponibles: int):
+    """Las EMAs que se pueden dibujar honestamente con esas velas."""
+    return tuple(e for e in EMAS if velas_disponibles >= e[1])
+
+
+def figura(df: pd.DataFrame, decision: dict | None = None,
+           velas: int = VELAS_VISIBLES, titulo: str = "") -> go.Figure:
+    """El gráfico completo.
+
+    `decision` es el resultado de `decision.decidir()`. Si trae niveles, se dibujan; si no,
+    el gráfico se muestra igual. Nunca se inventa un nivel que la decisión no dio.
+    """
+    completo = _con_indicadores(df)
+    d = completo.tail(velas)
+
+    fig = make_subplots(rows=3, cols=1, shared_xaxes=True, vertical_spacing=0.03,
+                        row_heights=[0.62, 0.13, 0.25],
+                        subplot_titles=("", "Volumen", "RSI 14"))
+
+    # --- Velas ---
+    fig.add_trace(go.Candlestick(
+        x=d.index, open=d["open"], high=d["high"], low=d["low"], close=d["close"],
+        name="Precio", increasing_line_color=SUBE, decreasing_line_color=BAJA,
+        increasing_fillcolor=SUBE, decreasing_fillcolor=BAJA), row=1, col=1)
+
+    for col, _periodo, etiqueta, color, grosor in emas_dibujables(len(completo)):
+        if _hay_columna(d, col):
+            fig.add_trace(go.Scatter(x=d.index, y=d[col], name=etiqueta, mode="lines",
+                                     line=dict(color=color, width=grosor),
+                                     hovertemplate=etiqueta + ": %{y:,.8g}<extra></extra>"),
+                          row=1, col=1)
+
+    # --- Volumen ---
+    if "volume" in d.columns:
+        colores = [SUBE if c >= o else BAJA for o, c in zip(d["open"], d["close"])]
+        fig.add_trace(go.Bar(x=d.index, y=d["volume"], name="Volumen", marker_color=colores,
+                             opacity=0.55, hovertemplate="Volumen: %{y:,.4g}<extra></extra>"),
+                      row=2, col=1)
+
+    # --- RSI ---
+    if _hay_columna(d, "rsi14"):
+        fig.add_trace(go.Scatter(x=d.index, y=d["rsi14"], name="RSI 14", mode="lines",
+                                 line=dict(color="#ab47bc", width=1.4),
+                                 hovertemplate="RSI: %{y:.1f}<extra></extra>"), row=3, col=1)
+        for nivel, texto in ((RSI_ALTO, "muy comprado"), (RSI_BAJO, "muy vendido")):
+            fig.add_hline(y=nivel, row=3, col=1, line=dict(color="#9e9e9e", width=1, dash="dot"),
+                          annotation_text=texto, annotation_position="right",
+                          annotation_font_size=10)
+        fig.update_yaxes(range=[0, 100], row=3, col=1)
+
+    # --- Las líneas de la decisión ---
+    for clave, etiqueta, color, estilo in NIVELES:
+        valor = (decision or {}).get(clave)
+        if valor is None:
+            continue
+        fig.add_hline(y=float(valor), row=1, col=1,
+                      line=dict(color=color, width=1.5, dash=estilo),
+                      annotation_text=f"{etiqueta} {valor:,.8g}",
+                      annotation_position="left", annotation_font_size=11,
+                      annotation_font_color=color)
+
+    fig.update_layout(
+        title=titulo or None,
+        height=620,
+        margin=dict(l=10, r=10, t=40 if titulo else 20, b=10),
+        hovermode="x unified",
+        showlegend=True,
+        legend=dict(orientation="h", yanchor="bottom", y=1.01, xanchor="left", x=0),
+        xaxis_rangeslider_visible=False,
+        bargap=0,
+    )
+    fig.update_xaxes(showspikes=True, spikemode="across", spikethickness=1)
+    return fig

@@ -91,13 +91,32 @@ def test_la_barra_lateral_pide_solo_dinero_y_estilo(app):
     assert at.sidebar.radio[0].value == "Normal"
 
 
-def test_se_ofrecen_las_cuatro_temporalidades_de_siempre(app):
+def test_se_ofrecen_las_seis_temporalidades_del_prd(app):
+    """RF3: las seis, en orden de más rápida a más lenta."""
     at, _ = app
     opciones = [o for s in at.selectbox for o in s.options if "Velas de" in o]
     assert opciones == ["Velas de 15 minutos — muy rápido",
                         "Velas de 1 hora — rápido",
                         "Velas de 4 horas — recomendado",
-                        "Velas de 1 día — tranquilo"]
+                        "Velas de 1 día — tranquilo",
+                        "Velas de 1 semana — muy tranquilo",
+                        "Velas de 1 mes — panorama general"]
+
+
+def test_la_temporalidad_por_defecto_sigue_siendo_4h(app):
+    """Abrir más opciones no cambia con qué arranca la pantalla."""
+    at, _ = app
+    tf = [s for s in at.selectbox if s.label == "Temporalidad"][0]
+    assert tf.value == "Velas de 4 horas — recomendado"
+
+
+def test_el_simbolo_se_puede_escribir_sin_estar_en_la_lista(app):
+    """Antes hacía falta elegir "Otra" y aparecía un segundo control; ahora es uno solo."""
+    at, _ = app
+    moneda = [s for s in at.selectbox if s.label == "Moneda"][0]
+    assert moneda.accept_new_options is True
+    assert "Otra (la escribo yo)" not in moneda.options
+    assert moneda.options[0] == "Bitcoin (BTC)"
 
 
 def test_el_boton_de_analizar_es_uno_solo(app):

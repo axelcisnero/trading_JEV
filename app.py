@@ -8,6 +8,7 @@ y decision.py (las reglas y el tamaño de la posición).
 import streamlit as st
 
 import auth
+import chart
 import config
 import decision as dec
 import indicators
@@ -33,12 +34,10 @@ MONEDAS = {
     "XRP": "XRPUSDT",
     "Cardano (ADA)": "ADAUSDT",
     "Dogecoin (DOGE)": "DOGEUSDT",
-    "Otra (la escribo yo)": None,
 }
 
-# Las etiquetas viven en markets/base.py. Por ahora se ofrecen las mismas cuatro de siempre;
-# en E3 se abren las seis del PRD añadiendo "1w" y "1M" a esta tupla.
-TEMPORALIDADES = etiquetas(("15m", "1h", "4h", "1d"))
+# Las seis temporalidades del PRD (RF3). Las etiquetas viven en markets/base.py.
+TEMPORALIDADES = etiquetas(("15m", "1h", "4h", "1d", "1w", "1M"))
 
 HORIZONTES = {
     "Unas horas (intradía)": "horas (intradía)",
@@ -105,6 +104,22 @@ def cargar_mercado(simbolo: str, tf: str, nombre_fuente: str = "binance"):
     return df, indicators.summarize(df), m.get_rules(simbolo)
 
 
+def dibujar_grafico(contenedor, simbolo: str, tf: str, decision: dict | None = None):
+    """Dibuja el gráfico de velas, con las líneas de la decisión si las hay.
+
+    Se llama en cada rerun, pero las velas salen de `cargar_mercado`, que está cacheada, así
+    que cambiar de temporalidad no vuelve a pedirle nada a Binance si ya se pidió hace poco.
+    """
+    with contenedor:
+        try:
+            df = cargar_mercado(simbolo, tf)[0]
+        except Exception as e:
+            st.info(f"Todavía no puedo dibujar **{simbolo}**: {mensaje_error(e, simbolo)}")
+            return
+        st.plotly_chart(chart.figura(df, decision), width="stretch",
+                        config={"displayModeBar": False, "scrollZoom": False})
+
+
 # ---------------- Barra lateral: dinero y estilo ----------------
 
 with st.sidebar:
@@ -159,12 +174,17 @@ with tab_analizar:
                "a qué precio, cuánto comprar y dónde poner el stop. Las órdenes las pones tú en Binance.")
 
     c1, c2, c3 = st.columns(3)
-    etiqueta = c1.selectbox("Moneda", list(MONEDAS))
-    simbolo = MONEDAS[etiqueta]
-    if simbolo is None:
-        simbolo = c1.text_input("Escríbelo tal cual está en Binance", "BTCUSDT").upper().strip()
+    # Un solo control: la lista se escribe para buscar, y lo que no esté se escribe entero.
+    eleccion = c1.selectbox("Moneda", list(MONEDAS), accept_new_options=True,
+                            help="Escribe para buscar. Si no está en la lista, escribe el símbolo "
+                                 "tal cual lo usa Binance, por ejemplo LINKUSDT.")
+    simbolo = MONEDAS.get(eleccion) or str(eleccion).upper().strip()
     tf = TEMPORALIDADES[c2.selectbox("Temporalidad", list(TEMPORALIDADES), index=2)]
     horizonte = HORIZONTES[c3.selectbox("¿Cuánto aguantarías la operación?", list(HORIZONTES), index=1)]
+
+    # El gráfico se dibuja aquí, pero se rellena al final del script: para entonces ya se sabe si
+    # hay una decisión cuyas líneas pintar encima.
+    contenedor_grafico = st.container()
 
     with st.expander("¿Está pasando algo? Noticias, redes y captura (opcional, pero mejora la decisión)"):
         n1, n2 = st.columns(2)
@@ -288,7 +308,6 @@ with tab_analizar:
                         help="Menos de 30 = muy vendido. Más de 70 = muy comprado.")
             m[2].metric("Volatilidad (ATR)", f"{ind['atr_pct']} %")
             m[3].metric("Últimas 24 velas", f"{ind['variacion_ultimas_24_velas_pct']} %")
-            st.line_chart(indicators.add_indicators(r["df"])[["close", "ema20", "ema50", "ema200"]].tail(150))
 
         with st.expander("Detalle técnico"):
             st.caption(f"Respuesta de Jev desde "
@@ -297,6 +316,14 @@ with tab_analizar:
                        f" · guardada en Mis operaciones con el número {r['journal_id']}.")
             st.json(a)
             st.json(r["debug"])
+
+    # ---- El gráfico, ya sabiendo si hay líneas que pintar ----
+    #
+    # Las líneas solo se dibujan si la decisión guardada es de ESTE símbolo y ESTA temporalidad.
+    # Si cambias de moneda después de analizar, el gráfico nuevo sale limpio en vez de enseñar
+    # los niveles de otra cosa.
+    mismo = ("res" in ss and ss.res["simbolo"] == simbolo and ss.res["tf"] == tf)
+    dibujar_grafico(contenedor_grafico, simbolo, tf, d if mismo else None)
 
 
 # ================= MIS OPERACIONES =================
