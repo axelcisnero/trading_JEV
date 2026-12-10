@@ -14,6 +14,63 @@ Arquitecto, Implementador, Tester, Revisor y DevOps.
 
 ---
 
+### 2026-12-10 · E2 · Despliegue en el VPS, y el fallo que solo apareció ahí (#2, PR #11)
+
+| | |
+|---|---|
+| **Agentes** | DevOps, Implementador, Tester |
+| **Modelo** | Claude Opus 5 (Claude Code, app de escritorio) |
+| **Rama / PR** | `fix/2-proveedor-de-login` · PR #11 |
+
+**Qué se pidió.** Axel mergeó el PR #10, preparó el VPS (cliente de OAuth en Google Cloud, `.env`,
+`secrets.toml`, llave de despliegue) y pidió terminar el despliegue.
+
+**Qué se hizo.** Se clonó el repo en `/opt/trader/app`, se construyó la imagen, se levantó el
+contenedor y, antes de publicar nada, se comprobó la pantalla por un **túnel SSH**, para no exponer
+la app a internet mientras se validaba. Con el login funcionando se aplicó el bloque de nginx que
+Axel había aprobado, con respaldo previo y `nginx -t` antes de recargar.
+
+**El fallo que ningún test vio.** Con todo desplegado, el botón "Entrar con Google" daba un error
+sin explicación. En el log del contenedor:
+
+```
+StreamlitAuthError: ... missing the following keys: ['client_id', 'client_secret',
+'server_metadata_url']
+```
+
+**`st.secrets` no devuelve `dict` sino `AttrDict`**, que es un `Mapping` pero no un `dict`. El
+código preguntaba `isinstance(valor, dict)`, no encontraba nunca `[auth.google]`, llamaba a
+`st.login()` sin proveedor y Streamlit se ponía a buscar las claves sueltas en `[auth]`.
+
+Lo importante no es el error, sino que **162 tests estaban en verde con el login roto**: los fakes
+usaban diccionarios normales, un tipo que en producción no existe. Un test que inventa sus propios
+tipos comprueba el invento, no el programa. Ahora los fakes envuelven las secciones en `AttrDict`,
+que es exactamente lo que falla si alguien vuelve a preguntar por `dict`.
+
+**Lo que esto cambió, además del arreglo.** `configurado()` ya no se conforma con que exista
+`[auth]`: exige que el login se pueda usar de verdad. Una configuración a medias cuenta como "no
+configurado", así que con `REQUIRE_LOGIN=1` la app se cierra diciendo qué pasa, en vez de mandarle
+al visitante un error que no dice nada.
+
+**Otra comprobación que mentía.** `deploy.md` daba por bueno el despliegue si
+`curl /trade | grep "Entrar con Google"` encontraba el texto. Nunca lo encuentra: Streamlit manda un
+HTML casi vacío y pinta por WebSocket. Ese `grep` imprimía "PELIGRO" tanto si el login funcionaba
+como si no. Es el segundo caso en esta etapa de una comprobación que no distingue el éxito del
+fracaso; el primero lo encontró el Revisor en el PR #10.
+
+**Qué hizo Axel.** Creó el cliente de OAuth, escribió el `.env` y el `secrets.toml` en el servidor,
+registró la llave de despliegue, mergeó el PR #10 y aprobó el cambio de nginx. Decidió también que
+las carpetas del VPS no nombraran las herramientas, antes de desplegar.
+
+**Cómo se probó.** 193 tests. En el servidor: contenedor *healthy*, el puerto 8501 **no** alcanzable
+desde fuera (comprobado desde el PC), `/`, `/rifa/` y `/japones/` siguen respondiendo, y
+`https://axelicisnero.com/trade` muestra la pantalla de login sin nada de la app detrás. Pulsando el
+botón, Google muestra su pantalla de acceso con el `redirect_uri` correcto y el scope
+`openid email profile`: el cliente es válido. **La vuelta completa del login (entrar y quedar
+dentro) la tiene que probar Axel**, porque hace falta su cuenta.
+
+---
+
 ### 2026-12-09 · E2 · Login de Google y contenedor para el VPS (#2)
 
 | | |
