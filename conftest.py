@@ -7,6 +7,7 @@ import numpy as np
 import pandas as pd
 import pytest
 from streamlit.errors import StreamlitSecretNotFoundError
+from streamlit.runtime.secrets import AttrDict
 
 
 @pytest.fixture
@@ -59,10 +60,15 @@ class SecretosFalsos(dict):
     Con falla=True imita el PC de Axel: lanza la MISMA excepción que Streamlit cuando no hay
     secrets.toml. Importa que sea esa y no otra: `auth.configurado()` solo se traga "no existe
     el archivo"; cualquier otro error (permisos, TOML roto) tiene que subir y romper la app.
+
+    Las secciones se envuelven en `AttrDict`, que es lo que st.secrets devuelve de verdad. No es
+    un detalle: `AttrDict` es un `Mapping` pero **no** un `dict`, y por usar diccionarios normales
+    aquí, unos tests en verde taparon un fallo que solo apareció en el servidor.
     """
 
     def __init__(self, datos=None, falla=False):
-        super().__init__(datos or {})
+        super().__init__({k: AttrDict(v) if isinstance(v, dict) else v
+                          for k, v in (datos or {}).items()})
         self.falla = falla
 
     def __contains__(self, clave):
@@ -81,3 +87,18 @@ class UsuarioFalso:
 
     def __init__(self, **campos):
         self.__dict__.update(campos)
+
+
+#: Un secrets.toml como el del VPS: con todo lo que Streamlit exige para poder hablar con Google.
+LOGIN_COMPLETO = {"auth": {
+    "redirect_uri": "https://axelicisnero.com/trade/oauth2callback",
+    "cookie_secret": "una-cadena-cualquiera",  # secreto-de-prueba
+    "google": {"client_id": "123.apps.googleusercontent.com",   # secreto-de-prueba
+               "client_secret": "no-es-real",                   # secreto-de-prueba
+               "server_metadata_url":
+                   "https://accounts.google.com/.well-known/openid-configuration"}}}
+
+
+def secretos_con_login():
+    """st.secrets de un servidor con el login bien puesto."""
+    return SecretosFalsos(LOGIN_COMPLETO)

@@ -6,6 +6,21 @@ Las fechas van en `AAAA-MM-DD`. El detalle de qué hizo cada agente está en
 
 ## [No publicado]
 
+### Arreglado
+- El login no encontraba el proveedor de Google y el botón "Entrar con Google" daba un error sin
+  explicación: `st.secrets` devuelve `AttrDict`, que es un `Mapping` pero no un `dict` (#2).
+- Una configuración de login a medias ya no cuenta como válida: con `REQUIRE_LOGIN=1` la app se
+  cierra explicando qué falta, en vez de reventar al pulsar el botón (#2).
+- `check_jev.py` ya no se rompe en consolas que no son UTF-8.
+- La comprobación del despliegue en `deploy.md` daba una alarma falsa siempre: buscaba con `curl`
+  un texto que Streamlit nunca manda en el HTML.
+
+## [E2] - 2026-12-10
+
+**La app está publicada en https://axelicisnero.com/trade**, con HTTPS y login de Google.
+Corre en Docker detrás del nginx que ya servía el dominio, sin tocar el portafolio, la rifa ni el
+entrenador de japonés.
+
 ### Agregado
 - Login de Google con `st.login()`: solo entran los correos de `ALLOWED_EMAILS`. Si la lista está
   vacía o mal escrita no entra nadie, y una cuenta no autorizada ve "Acceso denegado" sin que se
@@ -15,6 +30,10 @@ Las fechas van en `AAAA-MM-DD`. El detalle de qué hizo cada agente está en
 - `deploy.md`: pasos de despliegue, cambio de nginx con su respaldo, rollback y tabla de fallas (#2).
 - `.streamlit/secrets.toml.example` como plantilla del login (el archivo real vive solo en el VPS) (#2).
 - `config.get_setting()` para la configuración que no es secreta (#2).
+
+## [E1b] - 2026-12-09
+
+### Agregado
 - Equipo de agentes de desarrollo en `.claude/agents/`: Planificador, Arquitecto, Implementador,
   Tester, Revisor y DevOps, cada uno con lo que hace y lo que no hace (#1).
 - Skills de proyecto en `.claude/skills/`: flujo de trabajo, revisión de secretos y registro en el
