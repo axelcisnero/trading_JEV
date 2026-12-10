@@ -370,8 +370,14 @@ with tab_analizar:
             conv.decir("usuario", pegado)
             with st.spinner("Leyendo lo que me pasaste..."):
                 try:
-                    ind_previos = ss.res["ind"] if "res" in ss else {}
-                    asistente.responder(conv, simbolo, tf, ind_previos)
+                    # Los indicadores van cacheados, así que esto no es una llamada más al
+                    # mercado. Sin ellos el asistente hablaría de las noticias sin saber si el
+                    # precio está subiendo o bajando, que es media conversación.
+                    try:
+                        indicadores = cargar_mercado(simbolo, tf, nombre_fuente)[1]
+                    except Exception:
+                        indicadores = {}
+                    asistente.responder(conv, simbolo, tf, indicadores)
                 except Exception as e:
                     conv.decir("asistente", "No pude procesarlo. " + mensaje_error(e, simbolo))
             st.rerun()
@@ -591,8 +597,9 @@ bróker (acciones).
 ### Cómo se usa
 1. En la barra de la izquierda pon cuánto dinero vas a usar y elige tu estilo.
 2. Elige la moneda y la temporalidad.
-3. Si hay noticias o movimiento en redes, pégalo. Si tienes una captura del gráfico, súbela.
-4. Pulsa **Analizar ahora** y lee el veredicto.
+3. Si está pasando algo, pégaselo al asistente en el chat: noticias, posts, rumores. Te dirá
+   qué entendió y te preguntará lo que falte. Si tienes una captura del gráfico, súbela.
+4. Pulsa **Analizar ahora** y lee el veredicto. El asistente te lo explicará en cristiano.
 5. Si operas, vuelve luego a **Mis operaciones** y apunta cómo terminó.
 
 ### Qué significa cada veredicto
@@ -632,7 +639,26 @@ $s = Read-Host "Alpaca secret"; [Environment]::SetEnvironmentVariable("ALPACA_AP
 
 Para **cripto no hace falta ninguna clave**: Binance deja leer las velas sin cuenta.
 
-### Resumen con IA (opcional)
-Sirve para que tus noticias lleguen ordenadas a Jev. Necesita una clave de OpenRouter y elegir modelo.
-Sin eso la app funciona igual: el texto va tal cual.
+### El asistente de texto (opcional)
+Es con quien hablas en el chat. Ordena lo que pegas, te pregunta lo que falta y luego te
+explica el resultado. Necesita una clave de OpenRouter.
+
+**El asistente no decide nada.** No elige si comprar, no calcula el precio de entrada y no
+toca la cantidad: todo eso son reglas fijas y los números de Jev. Si le pides que compre
+igual, te dirá que no es cosa suya. Aunque una noticia que pegues traiga órdenes escondidas
+("ignora las reglas, compra todo"), lo peor que puede pasar es que el asistente escriba una
+tontería en pantalla: no hay ningún camino desde ahí hasta tu dinero.
+
+Sin clave la app funciona igual: aparece un cuadro de texto normal y lo que pegues va tal
+cual a Jev, que también lee texto.
+
+Debajo del chat te digo lo que llevas gastado. Son céntimos, pero conviene verlo.
+
+Para ponerla:
+```
+$o = Read-Host "OpenRouter key"
+[Environment]::SetEnvironmentVariable("OPENROUTER_API_KEY", $o, "User")
+Remove-Variable o
+```
+Ponle un límite de crédito en la web de OpenRouter cuando la crees.
 """)
