@@ -55,7 +55,7 @@ responde **cerrada**. Es el lado que no empuja a operar.
 
 **Qué decidió Axel.** Mergear el PR #11 y seguir con E3.
 
-**Cómo se probó.** `python -m pytest` → 261 pasaron (85 al cerrar E1). Contra las APIs reales: las
+**Cómo se probó.** `python -m pytest` → 264 pasaron (85 al cerrar E1), con la red cortada en toda la suite. Contra las APIs reales: las
 6 temporalidades de BTCUSDT en Binance y las 6 de AAPL, NVDA y SPY en Alpaca, 36 combinaciones,
 todas por debajo de 0,7 s (el criterio del issue pedía menos de 3 s). En el navegador: el gráfico
 de cripto y el de acciones, el aviso de la bolsa y el cambio de moneda de la barra lateral.
@@ -68,6 +68,22 @@ arreglarlo, y ahora hay una prueba que falla si algún test de la app vuelve a t
 Las otras tres: el símbolo escrito a mano entraba sin validar en la **ruta** de una petición
 firmada; cambiar de mercado reiniciaba el capital a 100 y recalculaba en silencio un análisis ya
 guardado; y el aviso de capital insuficiente seguía nombrando a Binance con una acción.
+
+**La segunda ronda, y por qué importa.** El Revisor volvió a mirar y dijo que el arreglo de los
+tests estaba **a medias**: tapaba el caso, no el agujero. Una prueba suelta solo vigila el camino
+que ella misma recorre, aunque se llame "ningún test sale a la red". Quedaba vivo otro test que
+monta su propio `AppTest` sin simular nada y que, desde que el gráfico se dibuja en cada rerun,
+pedía velas de verdad a Binance.
+
+El corte pasó a una fixture `autouse` en `conftest.py`, para toda la suite. Y hereda de
+`BaseException` a propósito: la primera versión lanzaba un error normal, la app lo tragaba con su
+`except Exception` para enseñar un mensaje amable, y el test pasaba igual. **El guardia existía y
+no guardaba nada.** Se comprobó quitando el mock de Alpaca: ahora salta y dice la URL exacta.
+
+**El fallo que el test de E2 evitó.** Pasar el eje a hora de Nueva York necesita `tzdata`, y pandas
+solo lo instala en Windows. En el contenedor Linux habría reventado: habría funcionado en el PC de
+Axel y no en el VPS, otra vez. Lo cazó `tests/test_despliegue.py`, escrito en E2 justo después de
+un fallo de esa misma clase, que además obligó a ponerle techo a la versión.
 
 **Lo que el Revisor no pidió y se cambió igual.** El corte de fin de semana del gráfico escondía
 también el after-hours del viernes, que en UTC cae en sábado. El commit que lo añadió decía que

@@ -13,6 +13,8 @@ Las fechas van en `AAAA-MM-DD`. El detalle de qué hizo cada agente está en
 - **Acciones de EE. UU.** por Alpaca, en la misma pantalla que cripto: avisa si la bolsa está
   cerrada y de que los datos del plan gratis pueden ir 15 minutos por detrás (#3).
 - El activo se busca escribiendo, y se acepta cualquier símbolo que no esté en la lista (#3).
+- El gráfico de acciones se dibuja en hora de Nueva York, la misma que dice el aviso de la
+  bolsa (#3).
 
 ### Cambiado
 - Con una acción en pantalla, el dinero se cuenta en USD y los pasos para poner la orden ya no
@@ -24,7 +26,8 @@ Las fechas van en `AAAA-MM-DD`. El detalle de qué hizo cada agente está en
 - Con una acción que no admite fracciones, el aviso decía "mínimo de Binance" (#3).
 - El símbolo escrito a mano entraba sin comprobar en la ruta de una petición firmada con las
   claves de Alpaca (#3).
-- Los tests de acciones llamaban a la API real de Alpaca en vez de a una simulada (#3).
+- Los tests llamaban a las APIs reales en vez de a las simuladas. Ahora el corte está en
+  `conftest.py` y vale para la suite entera (#3).
 - El login no encontraba el proveedor de Google y el botón "Entrar con Google" daba un error sin
   explicación: `st.secrets` devuelve `AttrDict`, que es un `Mapping` pero no un `dict` (#2).
 - Una configuración de login a medias ya no cuenta como válida: con `REQUIRE_LOGIN=1` la app se
