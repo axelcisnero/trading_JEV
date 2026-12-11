@@ -152,11 +152,16 @@ class Conversacion:
         self.mensajes.append(m)
 
     def como_dict(self) -> dict:
-        """Lo que se guarda en la bitácora.
+        """La conversación en forma serializable, para guardarla o enseñarla.
 
-        Las imágenes NO van: son megas de bytes que harían la bitácora inmanejable, y además
-        una captura puede contener cualquier cosa. Queda cuántas hubo, que es lo que sirve
-        para entender después por qué el contexto decía lo que decía.
+        Las imágenes NO van: son megas de bytes, y una captura puede contener cualquier cosa.
+        Queda cuántas hubo, que es lo que sirve para entender después por qué el contexto
+        decía lo que decía.
+
+        Hoy no la llama nadie: a la bitácora llega el `state`, y de la conversación solo el
+        `contexto` que va dentro. Dije en el PR #18 que «la bitácora guarda cuántas capturas
+        hubo» y no era cierto. Lo que sí es cierto, y es lo que importa, es que ningún byte de
+        una captura llega a SQLite.
         """
         return {"mensajes": [{k: v for k, v in m.items() if k != "imagenes"}
                              | ({"capturas": len(m["imagenes"])} if m.get("imagenes") else {})
@@ -183,7 +188,13 @@ def responder(conv: Conversacion, simbolo: str, tf: str, indicadores: dict,
         symbol=simbolo, tf=tf, ind=json.dumps(ind, ensure_ascii=False),
         news=conv.texto_pegado or "(todavía no ha pegado nada)", social="(va todo junto arriba)")
 
-    imagenes = conv.imagenes
+    # Por `preparar_imagenes` pasan los dos caminos: aquí es donde faltaba.
+    try:
+        imagenes, demasiadas = llm.preparar_imagenes(conv.imagenes)
+    except llm.ImagenIlegible as e:
+        conv.contexto = None
+        conv.decir("asistente", str(e))
+        return conv
     if imagenes:
         mensaje += llm.AVISO_IMAGENES.format(cuantas=len(imagenes))
         contenido = ([{"type": "text", "text": mensaje}]
@@ -227,7 +238,10 @@ def responder(conv: Conversacion, simbolo: str, tf: str, indicadores: dict,
     datos = llm._normalizar(crudo)
     datos["mensaje"] = str(crudo.get("mensaje") or "")
     conv.contexto = {k: v for k, v in datos.items() if k != "mensaje"}
-    conv.decir("asistente", _en_palabras(datos))
+    texto = _en_palabras(datos)
+    if demasiadas:
+        texto = f"{demasiadas}\n\n{texto}"
+    conv.decir("asistente", texto)
     return conv
 
 

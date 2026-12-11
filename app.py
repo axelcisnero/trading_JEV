@@ -688,12 +688,14 @@ with tab_analizar:
             for f in (pegado.files or []):
                 try:
                     datos = f.getvalue()
-                    asistente.llm.formato_de(datos)     # valida antes de gastar una llamada
+                    asistente.llm.validar_imagen(datos)   # antes de gastar una llamada
                     capturas.append(datos)
                 except asistente.llm.ImagenIlegible as e:
-                    st.error(f"**{f.name}**: {fuera(e)}")
+                    # El nombre del fichero lo pone quien sube la imagen: contenido de fuera,
+                    # y `st.error` renderiza markdown. Es el agujero del #15 otra vez.
+                    st.error(f"**{fuera(f.name)}**: {fuera(e)}")
                 except Exception as e:
-                    st.error(f"No pude leer **{f.name}**. " + fuera(e))
+                    st.error(f"No pude leer **{fuera(f.name)}**. " + fuera(e))
             conv.decir("usuario", escrito, capturas)
             with st.spinner("Leyendo las capturas..." if capturas
                             else "Leyendo lo que me pasaste..."):
@@ -723,12 +725,23 @@ with tab_analizar:
         st.error("No encuentro la clave de Jev en este PC, así que no puedo analizar. "
                  "En la pestaña **Ayuda** te explico cómo dejarla puesta.")
 
+    grafico = None
+    if captura is not None:
+        try:
+            grafico = captura.getvalue()
+            asistente.llm.validar_imagen(grafico)
+        except asistente.llm.ImagenIlegible as e:
+            st.error("La captura del gráfico no vale: " + fuera(e))
+            grafico = None
+
     if st.button("🔎 Analizar ahora", type="primary", width="stretch", disabled=not jev_ok):
         peticion = orq.Peticion(
             simbolo=simbolo, timeframe=tf, horizonte=horizonte, perfil=perfil,
             nombre_fuente=nombre_fuente, noticias=noticias, redes=redes,
-            imagen=captura.getvalue() if captura else None,
-            formato_imagen=captura.name.rsplit(".", 1)[-1] if captura else "png",
+            imagen=grafico,
+            # El formato, de los BYTES. Salía del nombre del fichero, que lo pone quien sube
+            # la imagen: el único camino que quedaba sin validar.
+            formato_imagen=asistente.llm.formato_de(grafico) if grafico else "png",
             usar_llm=bool(usar_llm), usar_cache=usar_cache,
             contexto_ya_hecho=conv.contexto if hay_asistente else None)
 

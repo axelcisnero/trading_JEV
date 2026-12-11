@@ -476,8 +476,25 @@ def test_si_el_json_viene_roto_tampoco_se_queda_el_contexto_viejo(conv):
 
 # ---------------- Capturas de noticias ----------------
 
-PNG = b"\x89PNG\r\n\x1a\n" + b"x" * 40
-JPG = b"\xff\xd8\xff" + b"x" * 40
+def _imagen(formato: str, ancho: int = 4, alto: int = 4) -> bytes:
+    """Una imagen de verdad, generada.
+
+    Antes esto eran dos constantes en base64, y el revisor de secretos las marcaba como
+    «cadena larga que parece una clave». Tenía razón: un blob base64 en un test es
+    exactamente lo que parece una clave filtrada, y un escáner que avisa de eso no se
+    silencia, se le quita el motivo.
+    """
+    import io
+
+    from PIL import Image
+
+    b = io.BytesIO()
+    Image.new("RGB", (ancho, alto), "white").save(b, formato)
+    return b.getvalue()
+
+
+PNG = _imagen("PNG")
+JPG = _imagen("JPEG")
 
 
 def test_una_captura_sola_ya_es_material():
@@ -566,3 +583,119 @@ def test_una_captura_enorme_no_se_manda():
 def test_el_formato_sale_de_los_bytes_y_no_del_nombre():
     """El nombre lo pone quien sube el fichero, así que no es fuente de nada."""
     assert llm.formato_de(JPG) == "jpeg", "unos bytes JPG son JPG aunque se llamen .png"
+
+
+# ---------------- Lo que destapó la revisión del PR #18 ----------------
+
+def _png(ancho: int, alto: int) -> bytes:
+    return _imagen("PNG", ancho, alto)
+
+
+class _CliQueCuenta:
+    """Un cliente que apunta si llegó a llamarse. Lo que se mide es que NO se llame."""
+
+    def __init__(self):
+        self.llamadas = []
+        self.chat = SimpleNamespace(completions=SimpleNamespace(create=self._create))
+
+    def _create(self, **kw):
+        self.llamadas.append(kw)
+        raise AssertionError("no debería haber llegado a la API")
+
+
+def test_una_captura_enorme_tampoco_pasa_por_el_chat():
+    """El tope existía en `llm.resumir`, que es el camino de `eval/`, y NO en el del chat.
+
+    Mi test anterior probaba el camino que Axel no usa: una captura de 40 MB se armaba como
+    53 MB de base64 y se mandaba.
+    """
+    cli = _CliQueCuenta()
+    conv = chat.Conversacion()
+    conv.decir("usuario", "toma", [b"\x89PNG\r\n\x1a\n" + b"x" * (9 * 1024 * 1024)])
+    chat.responder(conv, "BTCUSDT", "4h", {}, cliente_=cli, modelo="m")
+
+    assert cli.llamadas == [], "no se gastó una llamada"
+    assert "MB" in conv.mensajes[-1]["texto"]
+    assert conv.contexto is None
+
+
+def _png_mentiroso(ancho: int, alto: int) -> bytes:
+    """Una cabecera PNG que DICE medir eso, sin los píxeles.
+
+    45 bytes en vez de 1,2 GB de RAM y 9 s por imagen. Y se parece más al ataque real, que
+    no es mandar una foto enorme sino un fichero pequeño que afirma serlo.
+    """
+    import struct
+    import zlib
+
+    def pedazo(tipo: bytes, datos: bytes) -> bytes:
+        return (struct.pack(">I", len(datos)) + tipo + datos
+                + struct.pack(">I", zlib.crc32(tipo + datos)))
+
+    # El IDAT es de mentira y no cuadra con el tamaño declarado: da igual, porque nadie va a
+    # llegar a descomprimirlo. Eso es justo el ataque.
+    return (b"\x89PNG\r\n\x1a\n"
+            + pedazo(b"IHDR", struct.pack(">IIBBBBB", ancho, alto, 8, 2, 0, 0, 0))
+            + pedazo(b"IDAT", zlib.compress(b"\x00" * 16))
+            + pedazo(b"IEND", b""))
+
+
+def test_un_png_de_muchos_pixeles_no_pasa_por_el_chat():
+    """45 bytes de fichero, 400 millones de píxeles: pasa cualquier tope de bytes."""
+    cli = _CliQueCuenta()
+    conv = chat.Conversacion()
+    conv.decir("usuario", "toma", [_png_mentiroso(20000, 20000)])
+    chat.responder(conv, "BTCUSDT", "4h", {}, cliente_=cli, modelo="m")
+
+    assert cli.llamadas == []
+    assert "píxeles" in conv.mensajes[-1]["texto"]
+
+
+def test_pasarse_de_capturas_no_mata_la_conversacion():
+    """Antes el tope se aplicaba al mandar y dejaba el chat muerto sin salida.
+
+    Axel tiene veintidós capturas en su carpeta de noticias; con siete el asistente no volvía
+    a contestar nunca y desde la pantalla no había forma de quitar ninguna.
+    """
+    cli = ClienteFalso(respuesta())
+    conv = chat.Conversacion()
+    conv.decir("usuario", "todas estas", [PNG] * (llm.MAXIMO_IMAGENES + 3))
+    chat.responder(conv, "BTCUSDT", "4h", {}, cliente_=cli, modelo="m")
+
+    assert len(cli.llamadas) == 1, "contestó igual"
+    partes = cli.llamadas[0]["messages"][1]["content"]
+    assert sum(1 for x in partes if x["type"] == "image_url") == llm.MAXIMO_IMAGENES
+    assert conv.contexto is not None
+    assert "Las 3 primeras se quedaron fuera" in conv.mensajes[-1]["texto"]
+
+
+def test_con_una_sola_de_mas_lo_dice_en_singular():
+    cli = ClienteFalso(respuesta())
+    conv = chat.Conversacion()
+    conv.decir("usuario", "estas", [PNG] * (llm.MAXIMO_IMAGENES + 1))
+    chat.responder(conv, "BTCUSDT", "4h", {}, cliente_=cli, modelo="m")
+
+    assert "La primera se quedó fuera" in conv.mensajes[-1]["texto"]
+
+
+def test_una_captura_normal_sigue_pasando():
+    """La otra mitad: las comprobaciones no pueden bloquear lo que sí vale."""
+    cli = ClienteFalso(respuesta())
+    conv = chat.Conversacion()
+    conv.decir("usuario", "mira", [_png(900, 600)])
+    chat.responder(conv, "BTCUSDT", "4h", {}, cliente_=cli, modelo="m")
+
+    assert len(cli.llamadas) == 1
+    assert conv.contexto is not None
+
+
+@pytest.mark.parametrize("ancho,alto", [(900, 600), (4000, 3000)])
+def test_el_limite_de_pixeles_deja_pasar_capturas_de_verdad(ancho, alto):
+    """Una captura 4K son 12 millones de píxeles: tiene que pasar."""
+    assert llm.validar_imagen(_png(ancho, alto)) == "png"
+
+
+@pytest.mark.parametrize("ancho,alto", [(20000, 20000), (100000, 1000), (1, 10**9)])
+def test_el_limite_de_pixeles_para_las_que_mienten(ancho, alto):
+    with pytest.raises(llm.ImagenIlegible, match="píxeles"):
+        llm.validar_imagen(_png_mentiroso(ancho, alto))
