@@ -33,10 +33,10 @@ class Temporalidad:
 TEMPORALIDADES: dict[str, Temporalidad] = {
     t.clave: t for t in (
         Temporalidad("15m", "Velas de 15 minutos — muy rápido", 15),
-        Temporalidad("1h", "Velas de 1 hora — rápido", 60),
-        Temporalidad("4h", "Velas de 4 horas — recomendado", 240),
-        Temporalidad("1d", "Velas de 1 día — tranquilo", 1440),
-        Temporalidad("1w", "Velas de 1 semana — muy tranquilo", 10080),
+        Temporalidad("1h", "Velas de 1 hora — recomendado", 60),
+        Temporalidad("4h", "Velas de 4 horas — tranquilo", 240),
+        Temporalidad("1d", "Velas de 1 día — muy tranquilo", 1440),
+        Temporalidad("1w", "Velas de 1 semana — a largo plazo", 10080),
         Temporalidad("1M", "Velas de 1 mes — panorama general", 43200),
     )
 }

@@ -634,8 +634,11 @@ with tab_analizar:
                             help="Escribe para buscar. Si no está en la lista, escribe el símbolo "
                                  "tal cual lo usa el mercado: LINKUSDT en cripto, AMD en acciones.")
     simbolo = catalogo.get(eleccion) or str(eleccion).upper().strip()
-    tf = TEMPORALIDADES[c2.selectbox("Temporalidad", list(TEMPORALIDADES), index=2)]
-    horizonte = HORIZONTES[c3.selectbox("¿Cuánto aguantarías la operación?", list(HORIZONTES), index=1)]
+    # Intradía con velas de 1h por decisión de Axel (11-12-2026). El motivo es que una
+    # decisión a días tarda 5 días en resolverse, y así no hay forma de saber si el sistema
+    # acierta antes de la presentación. Con 1h el horizonte son 12 velas: medio día.
+    tf = TEMPORALIDADES[c2.selectbox("Temporalidad", list(TEMPORALIDADES), index=1)]
+    horizonte = HORIZONTES[c3.selectbox("¿Cuánto aguantarías la operación?", list(HORIZONTES), index=0)]
 
     aviso_mercado(nombre_fuente)
 
