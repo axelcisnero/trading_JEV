@@ -124,7 +124,7 @@ def test_con_cualquier_capital_el_tope_aguanta(capital, riesgo, monkeypatch, tmp
 
 
 def test_ninguna_subclase_sobrescribe_las_puertas():
-    """`place_entry` y `place_exits` son concretos en la base y nadie los pisa.
+    """`place_entry`, `place_exits` y `cancel_open` son concretos en la base y nadie los pisa.
 
     Se recorren TODAS las subclases, no una lista escrita a mano, para que un bróker nuevo
     no pueda colarse sin que este test se entere.
@@ -752,3 +752,26 @@ def test_un_duplicado_de_verdad_si_se_reconoce():
         e = _ErrorDeBinance({"code": -2010, "msg": msg})
         assert e.es_duplicada, msg
         assert e.como_resultado("cli-1").ok is True
+
+
+def test_cancelar_en_la_cuenta_real_tambien_esta_apagado():
+    """Cancelar no mueve dinero nuevo, y por eso se habia quedado fuera de la puerta.
+
+    No es inofensivo: en una posicion viva las ordenes abiertas SON el stop y el objetivo, y
+    cancelarlas la deja desnuda. El camino existia de verdad, no en teoria: `app.py` saca el
+    entorno de la ORDEN guardada en la bitacora, no del selector, asi que una fila vieja con
+    `entorno = binance_real` lo abria aunque la pantalla ya no deje elegir el real.
+    """
+    b = BinanceBroker(ENTORNOS["binance_real"], trading_enabled=False)
+    b._sesion = Transporte()
+
+    with pytest.raises(OrdenRechazada) as e:
+        b.cancel_open("BTCUSDT")
+    assert "apagado" in str(e.value).lower()
+
+
+def test_con_dinero_de_mentira_cancelar_sigue_funcionando():
+    """La puerta no puede estropear el caso normal, que es el unico que Axel usa hoy."""
+    t = Transporte(Respuesta([], 200), Respuesta([], 200))
+    r = binance(t).cancel_open("BTCUSDT")
+    assert r.ok or r.estado != "rechazada"

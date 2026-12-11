@@ -145,6 +145,25 @@ class Broker(ABC):
         self._comprobar(orden)
         return self._enviar_salidas(orden)
 
+    def cancel_open(self, simbolo: str) -> Resultado:
+        """Cancela las ordenes abiertas del simbolo. Tambien es una puerta.
+
+        No mueve dinero nuevo, asi que parecia inofensivo y se quedo fuera. No lo es: en una
+        posicion viva, las ordenes abiertas SON el stop y el objetivo, y cancelarlas deja la
+        posicion desnuda. Con el dinero real apagado hay que negarse igual que al colocar.
+
+        Hacia falta porque el entorno no sale del selector sino de la ORDEN guardada en la
+        bitacora (`app.py`), asi que una fila vieja con `entorno = binance_real` abria este
+        camino aunque hoy la pantalla ya no deje elegir el entorno real.
+        """
+        if self.entorno.es_real and not self.trading_enabled:
+            raise OrdenRechazada(
+                "El dinero real está apagado, así que no cancelo nada en esa cuenta. "
+                "Cancelar las órdenes abiertas de una posición viva le quita el stop y el "
+                "objetivo, y eso es justo lo que no se puede hacer a ciegas. Si de verdad "
+                "quieres, hazlo tú desde el bróker.")
+        return self._cancelar_abiertas(simbolo)
+
     def _comprobar(self, orden: Orden) -> None:
         e = self.entorno
         if e.es_real and not self.trading_enabled:
@@ -212,7 +231,7 @@ class Broker(ABC):
     def _enviar_salidas(self, orden: Orden) -> Resultado: ...
 
     @abstractmethod
-    def cancel_open(self, simbolo: str) -> Resultado: ...
+    def _cancelar_abiertas(self, simbolo: str) -> Resultado: ...
 
     @abstractmethod
     def get_order(self, simbolo: str, id_broker: str) -> Resultado: ...

@@ -168,7 +168,7 @@ class AlpacaBroker(Broker):
                          mensaje="En Alpaca las salidas van dentro de la misma orden, así "
                                  "que no hay un segundo paso: ya están puestas.")
 
-    def cancel_open(self, simbolo: str) -> Resultado:
+    def _cancelar_abiertas(self, simbolo: str) -> Resultado:
         try:
             abiertas = self._pedir("GET", "/v2/orders",
                                    params={"status": "open", "symbols": simbolo})

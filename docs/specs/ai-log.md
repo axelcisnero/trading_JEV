@@ -14,6 +14,71 @@ Arquitecto, Implementador, Tester, Revisor y DevOps.
 
 ---
 
+### 2026-12-11 · La línea base del azar comparaba con la vara equivocada (#32, PR #33)
+
+**Agentes.** Revisor (lo encontró), Implementador (lo arregló). Modelo: Opus 5.
+
+**Qué pasó.** Al cambiar el valor por defecto a intradía de 1h (#28), se activó un fallo que
+llevaba dormido en `dashboard.py`: el horizonte y el tipo de activo de la línea base estaban
+**escritos a mano** (`"días (swing)"`, `"cripto"`), y la temporalidad salía de la fila **más
+vieja** de la bitácora. Mientras todo arrancaba en 4h + swing coincidía por casualidad.
+
+**Por qué importa más que un número mal.** Es la frase que se proyecta el 16-12. Medido sobre
+velas reales de BTCUSDT:
+
+| Vara | Velas | Al azar sale |
+|---|--:|--:|
+| La correcta: 1h + intradía | 12 | **85 %** |
+| La que iba a usar: 4h + swing | 30 | **77 %** |
+
+Ocho puntos, **y hacia el lado que halaga**: con un acierto del 82 %, la pantalla habría dicho
+«le saca 5 puntos al azar» cuando la cuenta buena dice «3 puntos por DEBAJO del azar». Justo lo
+que `CLAUDE.md` prohíbe: enseñar un número que no se sabe.
+
+**Qué se corrigió.** `journal.evaluadas()` ahora saca `horizonte` y `tipo_de_activo` del JSON
+del `state`, donde viven, y el tablero usa la vara de cada decisión. Si un grupo mezcla
+temporalidades u horizontes, **no se enseña comparación ninguna** y se dice por qué: antes que
+un número sin sentido, ninguno.
+
+**Dos cosas más del mismo repaso.** Cancelar órdenes abiertas no pasaba por la puerta del
+dinero real —y cancelar en una posición viva le quita el stop y el objetivo—; ahora sí, y el
+camino existía de verdad, porque el entorno sale de la orden guardada en la bitácora y no del
+selector. Y el consejo de `GUIA.md` para el mínimo de Binance estaba **al revés**: decía «usa
+una temporalidad mayor» cuando es al contrario. Medido con 10 USDT en BTCUSDT: con 1h la orden
+son 6,73 y pasa el mínimo; con 4h son 2,59 y no llega.
+
+**Cómo se probó.** 663 pruebas, y la suite entera también con `TRADING_ENABLED=true`, porque
+una de las nuevas leía el interruptor de la máquina y se ponía roja sin que nada estuviera mal.
+Comprobado deshaciendo el arreglo del tablero: cuatro pruebas se ponen rojas.
+
+---
+
+### 2026-12-11 · Intradía de 1h y solo dinero de mentira (#26 y #28, PR #27 y #29)
+
+**Agentes.** Implementador y Tester. **Sin revisión previa**, y eso hay que decirlo: Axel los
+mergeó mientras el Revisor estaba a medias, porque apagó el equipo y el proceso se cortó. La
+revisión se hizo después, sobre `main`, y encontró el fallo de la entrada de arriba.
+
+**#26 — solo dinero de mentira.** Axel pidió que la app siga poniendo órdenes pero solo en
+testnet por ahora, para enseñarla en clase y llenar la bitácora sin arriesgar nada. Ya se
+comportaba así, con dos barreras; lo que faltaba era que la **primera** (que el entorno real ni
+siquiera se pueda elegir) tuviera prueba. Dos pruebas, no una: la segunda comprueba que con el
+interruptor encendido el real sí aparece, porque si no la primera pasaría igual aunque el real
+hubiera desaparecido por cualquier otro motivo.
+
+**#28 — intradía de 1h.** Con 4h + swing, una decisión tarda **cinco días** en resolverse, y la
+presentación era en cinco: el tablero habría dicho «todavía no se sabe». Con 1h + intradía son
+12 velas, medio día, y da tiempo a unas diez decisiones juzgadas.
+
+**Qué decidió Axel.** Las dos cosas, en sus palabras: *«déjalo que ponga órdenes pero solo en
+testnet por ahora»* e *«intradía de 1h»*.
+
+**Un efecto secundario que se midió en vez de suponerlo.** Con velas de 1h el ATR es menor, el
+stop queda a −1,6 % en vez de −3,8 %, y para el mismo riesgo la orden sale **más del doble de
+grande**: con 100 USD de capital pasa de 26 a 63, o sea por encima del tope de 50 por orden.
+
+---
+
 ### 2026-12-11 · E7 · Specs finales, diagrama y README (#7, PR #25)
 
 **Agentes.** Arquitecto (`architecture.md`, `api.md`) e Implementador (el resto). Modelo: Opus 5.

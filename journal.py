@@ -209,12 +209,31 @@ def abiertas() -> list[dict]:
 
 
 def evaluadas() -> pd.DataFrame:
-    """Todo lo evaluado, para el dashboard."""
+    """Todo lo evaluado, para el dashboard.
+
+    Trae tambien `horizonte` y `tipo_de_activo`, que no son columnas sino que viven dentro
+    del JSON de `state`. El tablero los necesita para medir la linea base del azar con la
+    MISMA vara con que se tomo cada decision: 12 velas de 1h y 30 de 4h no dan el mismo
+    porcentaje al azar, ni de lejos.
+    """
     with _conn() as c:
-        return pd.read_sql_query(
+        df = pd.read_sql_query(
             "SELECT id, fecha, simbolo, timeframe, accion, confianza, entorno, entrada, stop,"
             " take_profit, cantidad, auto_estado, auto_velas, auto_pnl, auto_detalle,"
-            " resultado, pnl FROM decisiones WHERE auto_estado IS NOT NULL ORDER BY id", c)
+            " resultado, pnl, state FROM decisiones WHERE auto_estado IS NOT NULL"
+            " ORDER BY id", c)
+
+    def _del_state(crudo, clave, por_defecto=""):
+        if not crudo:
+            return por_defecto
+        try:
+            return json.loads(crudo).get(clave) or por_defecto
+        except (ValueError, TypeError):
+            return por_defecto
+
+    df["horizonte"] = df["state"].map(lambda s: _del_state(s, "horizonte"))
+    df["tipo_de_activo"] = df["state"].map(lambda s: _del_state(s, "tipo_de_activo", "cripto"))
+    return df.drop(columns=["state"])
 
 
 def listar() -> pd.DataFrame:
