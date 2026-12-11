@@ -30,6 +30,11 @@ Las fechas van en `AAAA-MM-DD`. El detalle de qué hizo cada agente está en
   Corregido en los dos sitios, explicando que puede ponerlas pero **nunca sin tu confirmación**,
   y añadiendo el veredicto «Detenido por riesgo», que faltaba en las dos listas (#7).
 
+### Cambiado
+- **Por ahora la app solo opera con dinero de mentira.** En la barra lateral salen Binance
+  Testnet y Alpaca Paper, y nada más. Ya era así, pero ahora hay pruebas que lo fijan: si
+  alguien quitara ese filtro, se pondrían rojas (#26).
+
 ### Corregido
 - La medida de si acertaban los «no comprar» **no servía, y se midió**: echándolo a cara o cruz
   ya sacaba 56 % en BTCUSDT, o sea que el número medía el mercado y no al sistema. Ahora se
