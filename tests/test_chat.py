@@ -699,3 +699,63 @@ def test_el_limite_de_pixeles_deja_pasar_capturas_de_verdad(ancho, alto):
 def test_el_limite_de_pixeles_para_las_que_mienten(ancho, alto):
     with pytest.raises(llm.ImagenIlegible, match="píxeles"):
         llm.validar_imagen(_png_mentiroso(ancho, alto))
+
+
+# --------------------------------------------------- el peso total de la petición
+
+def _png_pesado(kb: int) -> bytes:
+    """Un PNG válido rellenado hasta pesar lo que se pida."""
+    import io
+    from PIL import Image
+    b = io.BytesIO()
+    Image.new("RGB", (900, 900)).save(b, "PNG")
+    crudo = b.getvalue()
+    return crudo + b"\x00" * max(0, kb * 1024 - len(crudo))
+
+
+def test_el_peso_total_tambien_tiene_tope_no_solo_el_de_cada_una():
+    """Veinticinco capturas legales pueden hundir la llamada entre todas.
+
+    `MAXIMO_POR_IMAGEN` se aplica a CADA imagen, así que con 25 permitidas dejaba pasar
+    200 MB en una sola petición. Cada una pasaba todas las comprobaciones y la llamada
+    fallaba entera, que es justo lo que no puede pasar en una presentación en vivo.
+    """
+    utiles, aviso = llm.preparar_imagenes([_png_pesado(600)] * 25)      # 15 MB en total
+    assert sum(len(i) for i in utiles) <= llm.MAXIMO_TOTAL
+    assert len(utiles) < 25
+    assert "pesaban demasiado juntas" in aviso
+
+
+def test_al_recortar_por_peso_se_sueltan_las_mas_viejas():
+    """Las últimas son las que Axel acaba de pegar, así que son las que se conservan."""
+    viejas = [_png_pesado(600) for _ in range(20)]
+    nueva = _png_pesado(10)
+    utiles, _ = llm.preparar_imagenes(viejas + [nueva])
+    assert utiles[-1] == nueva, "la recién pegada no se tira nunca"
+
+
+def test_las_22_capturas_reales_de_axel_pasan_sin_aviso():
+    """El caso que motivó subir el tope: una mañana entera de su grupo de trading.
+
+    Sus capturas son pantallazos de móvil de ~190 KB; 22 suman 2,3 MB y tienen que pasar
+    limpias, sin recorte y sin aviso.
+    """
+    utiles, aviso = llm.preparar_imagenes([_png_pesado(190)] * 22)
+    assert len(utiles) == 22
+    assert aviso == ""
+
+
+def test_el_consejo_del_aviso_no_contradice_a_lo_que_hace_el_codigo():
+    """Decía «pégalas primero» mientras conservaba las ÚLTIMAS: el consejo exacto para
+    perder justo las que importan."""
+    _, aviso = llm.preparar_imagenes([_png_pesado(10)] * (llm.MAXIMO_IMAGENES + 2))
+    assert "últimas" in aviso
+    assert "primero" not in aviso
+
+
+def test_una_sola_imagen_enorme_no_se_queda_en_cero():
+    """El recorte por peso nunca deja la lista vacía: con una sola, manda esa y que la
+    valide `validar_imagen`, que para eso está el tope por imagen."""
+    sola = _png_pesado(200)
+    utiles, _ = llm.preparar_imagenes([sola])
+    assert utiles == [sola]
