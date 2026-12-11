@@ -30,15 +30,24 @@ Las fechas van en `AAAA-MM-DD`. El detalle de qué hizo cada agente está en
   bolsa (#3).
 
 ### Cambiado
-- Modelo de texto elegido midiendo, no a ojo: `anthropic/claude-haiku-5.5`, el único de seis
-  que no se tragó ninguna de las cuatro inyecciones de prueba. Los casos y el script están en
-  `eval/` y la medición se puede repetir (#4).
+- Modelo de texto elegido midiendo, no a ojo: `anthropic/claude-haiku-5.5`. Aguanta las tres
+  inyecciones del banco de pruebas y, de los dos modelos que las aguantan, es el único que
+  pregunta lo que falta. Los casos y el script están en `eval/` y la medición se puede
+  repetir (#4).
 - El análisis lo coordina un **orquestador** (`agents/orchestrator.py`) en vez de estar suelto
   dentro de la pantalla. Lo que ve Axel no cambia, salvo el panel nuevo (#4).
 - Con una acción en pantalla, el dinero se cuenta en USD y los pasos para poner la orden ya no
   mandan a Binance (#3).
 
 ### Arreglado
+- El texto del asistente se pintaba como markdown, así que una imagen escondida en su respuesta
+  se habría descargado sola al abrir la página, sin pulsar nada, y el modelo que escribe la
+  explicación tiene delante tu entrada, tu stop y tu cantidad. Ahora no sale nada a la red
+  desde ahí (#4).
+- Si el asistente fallaba en mitad de una conversación, el análisis mandaba a Jev el resumen
+  anterior en vez de lo último que habías pegado, mientras la pantalla decía lo contrario (#4).
+- La explicación del resultado se quedaba en pantalla después de cambiar el dinero, explicando
+  unos números que ya no eran los de arriba (#4).
 - Si Alpaca no respondía, la app decía "la bolsa está cerrada" en vez de "no pude comprobarlo",
   y con el Gestor de riesgo eso se habría convertido en un motivo falso para detener una
   compra correcta (#4).
