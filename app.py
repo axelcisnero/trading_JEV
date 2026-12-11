@@ -647,9 +647,10 @@ with tab_analizar:
     with st.expander("¿Está pasando algo? Cuéntaselo al asistente (opcional, pero mejora la "
                      "decisión)", expanded=bool(conv.mensajes)):
         if hay_asistente:
-            st.caption("Pega noticias, posts, rumores, lo que sea. También **capturas**: "
-                       "arrástralas al cuadro de abajo y las leo. Te digo qué entendí y te "
-                       "pregunto lo que falte. Yo no decido ni calculo montos: eso son reglas.")
+            st.caption("Pega noticias, posts, rumores, lo que sea. También **capturas, y "
+                       "varias a la vez**: arrástralas todas al cuadro de abajo o selecciónalas "
+                       "juntas con el clip. Te digo qué entendí y te pregunto lo que falte. "
+                       "Yo no decido ni calculo montos: eso son reglas.")
             for m in conv.mensajes:
                 with st.chat_message("user" if m["rol"] == "usuario" else "assistant"):
                     # También lo del usuario: lo que Axel pega viene de fuera, y se pinta igual.

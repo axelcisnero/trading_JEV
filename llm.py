@@ -271,8 +271,12 @@ MAXIMO_POR_IMAGEN = 8 * 1024 * 1024
 #: Píxeles. Un PNG de 20000x20000 pesa 1 MB —pasa cualquier tope de bytes— y revienta al
 #: decodificarlo. El peso del fichero no dice nada del trabajo que cuesta abrirlo.
 MAXIMO_PIXELES = 40_000_000
-#: Por conversación. Cada vuelta reenvía todas, así que esto acota el coste y la espera.
-MAXIMO_IMAGENES = 6
+#: Por conversación. Cada vuelta las reenvía todas, así que esto acota el coste y la espera.
+#: El número sale de medirlo con las capturas de verdad de Axel (pantallazos de móvil de
+#: ~190 KB), no de una estimación: 3 → 6.400 tokens, 10 → 10.800, 22 → 18.000 tokens,
+#: $0,0025 y 15 s. O sea que el coste no es el problema; lo que se nota es la espera. 25 cubre
+#: una mañana entera de su grupo de trading con margen.
+MAXIMO_IMAGENES = 25
 
 
 def validar_imagen(imagen: bytes) -> str:
