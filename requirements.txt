@@ -15,4 +15,4 @@ mcp>=2.3,<3           # servidor MCP de solo lectura (RF10)
 # revienta al abrirla. Venía de rebote con Streamlit, pero una comprobación de seguridad no
 # puede depender de la dependencia de otro: si Streamlit deja de traerlo, se cae sola y en
 # silencio, que es la peor forma de caerse.
-Pillow>=10.0,<13
+Pillow>=10.0,<14     # <13 dejaba fuera la 13.0.0 que ya corre en el PC de Axel

@@ -725,12 +725,23 @@ with tab_analizar:
         st.error("No encuentro la clave de Jev en este PC, así que no puedo analizar. "
                  "En la pestaña **Ayuda** te explico cómo dejarla puesta.")
 
+    grafico = None
+    if captura is not None:
+        try:
+            grafico = captura.getvalue()
+            asistente.llm.validar_imagen(grafico)
+        except asistente.llm.ImagenIlegible as e:
+            st.error("La captura del gráfico no vale: " + fuera(e))
+            grafico = None
+
     if st.button("🔎 Analizar ahora", type="primary", width="stretch", disabled=not jev_ok):
         peticion = orq.Peticion(
             simbolo=simbolo, timeframe=tf, horizonte=horizonte, perfil=perfil,
             nombre_fuente=nombre_fuente, noticias=noticias, redes=redes,
-            imagen=captura.getvalue() if captura else None,
-            formato_imagen=captura.name.rsplit(".", 1)[-1] if captura else "png",
+            imagen=grafico,
+            # El formato, de los BYTES. Salía del nombre del fichero, que lo pone quien sube
+            # la imagen: el único camino que quedaba sin validar.
+            formato_imagen=asistente.llm.formato_de(grafico) if grafico else "png",
             usar_llm=bool(usar_llm), usar_cache=usar_cache,
             contexto_ya_hecho=conv.contexto if hay_asistente else None)
 

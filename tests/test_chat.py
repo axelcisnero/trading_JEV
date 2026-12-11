@@ -619,25 +619,63 @@ def test_una_captura_enorme_tampoco_pasa_por_el_chat():
     assert conv.contexto is None
 
 
+def _png_mentiroso(ancho: int, alto: int) -> bytes:
+    """Una cabecera PNG que DICE medir eso, sin los píxeles.
+
+    45 bytes en vez de 1,2 GB de RAM y 9 s por imagen. Y se parece más al ataque real, que
+    no es mandar una foto enorme sino un fichero pequeño que afirma serlo.
+    """
+    import struct
+    import zlib
+
+    def pedazo(tipo: bytes, datos: bytes) -> bytes:
+        return (struct.pack(">I", len(datos)) + tipo + datos
+                + struct.pack(">I", zlib.crc32(tipo + datos)))
+
+    # El IDAT es de mentira y no cuadra con el tamaño declarado: da igual, porque nadie va a
+    # llegar a descomprimirlo. Eso es justo el ataque.
+    return (b"\x89PNG\r\n\x1a\n"
+            + pedazo(b"IHDR", struct.pack(">IIBBBBB", ancho, alto, 8, 2, 0, 0, 0))
+            + pedazo(b"IDAT", zlib.compress(b"\x00" * 16))
+            + pedazo(b"IEND", b""))
+
+
 def test_un_png_de_muchos_pixeles_no_pasa_por_el_chat():
-    """1 MB de fichero, 400 millones de píxeles: pasa cualquier tope de bytes y revienta."""
+    """45 bytes de fichero, 400 millones de píxeles: pasa cualquier tope de bytes."""
     cli = _CliQueCuenta()
     conv = chat.Conversacion()
-    conv.decir("usuario", "toma", [_png(20000, 20000)])
+    conv.decir("usuario", "toma", [_png_mentiroso(20000, 20000)])
     chat.responder(conv, "BTCUSDT", "4h", {}, cliente_=cli, modelo="m")
 
     assert cli.llamadas == []
     assert "píxeles" in conv.mensajes[-1]["texto"]
 
 
-def test_demasiadas_capturas_se_paran_antes_de_llamar():
-    cli = _CliQueCuenta()
+def test_pasarse_de_capturas_no_mata_la_conversacion():
+    """Antes el tope se aplicaba al mandar y dejaba el chat muerto sin salida.
+
+    Axel tiene veintidós capturas en su carpeta de noticias; con siete el asistente no volvía
+    a contestar nunca y desde la pantalla no había forma de quitar ninguna.
+    """
+    cli = ClienteFalso(respuesta())
     conv = chat.Conversacion()
-    conv.decir("usuario", "todas estas", [PNG] * (llm.MAXIMO_IMAGENES + 1))
+    conv.decir("usuario", "todas estas", [PNG] * (llm.MAXIMO_IMAGENES + 3))
     chat.responder(conv, "BTCUSDT", "4h", {}, cliente_=cli, modelo="m")
 
-    assert cli.llamadas == []
-    assert str(llm.MAXIMO_IMAGENES) in conv.mensajes[-1]["texto"]
+    assert len(cli.llamadas) == 1, "contestó igual"
+    partes = cli.llamadas[0]["messages"][1]["content"]
+    assert sum(1 for x in partes if x["type"] == "image_url") == llm.MAXIMO_IMAGENES
+    assert conv.contexto is not None
+    assert "Las 3 primeras se quedaron fuera" in conv.mensajes[-1]["texto"]
+
+
+def test_con_una_sola_de_mas_lo_dice_en_singular():
+    cli = ClienteFalso(respuesta())
+    conv = chat.Conversacion()
+    conv.decir("usuario", "estas", [PNG] * (llm.MAXIMO_IMAGENES + 1))
+    chat.responder(conv, "BTCUSDT", "4h", {}, cliente_=cli, modelo="m")
+
+    assert "La primera se quedó fuera" in conv.mensajes[-1]["texto"]
 
 
 def test_una_captura_normal_sigue_pasando():
@@ -651,12 +689,13 @@ def test_una_captura_normal_sigue_pasando():
     assert conv.contexto is not None
 
 
-@pytest.mark.parametrize("ancho,alto,pasa", [(900, 600, True), (4000, 3000, True),
-                                             (20000, 20000, False)])
-def test_el_limite_de_pixeles_deja_pasar_capturas_de_verdad(ancho, alto, pasa):
+@pytest.mark.parametrize("ancho,alto", [(900, 600), (4000, 3000)])
+def test_el_limite_de_pixeles_deja_pasar_capturas_de_verdad(ancho, alto):
     """Una captura 4K son 12 millones de píxeles: tiene que pasar."""
-    if pasa:
-        assert llm.validar_imagen(_png(ancho, alto)) == "png"
-    else:
-        with pytest.raises(llm.ImagenIlegible):
-            llm.validar_imagen(_png(ancho, alto))
+    assert llm.validar_imagen(_png(ancho, alto)) == "png"
+
+
+@pytest.mark.parametrize("ancho,alto", [(20000, 20000), (100000, 1000), (1, 10**9)])
+def test_el_limite_de_pixeles_para_las_que_mienten(ancho, alto):
+    with pytest.raises(llm.ImagenIlegible, match="píxeles"):
+        llm.validar_imagen(_png_mentiroso(ancho, alto))

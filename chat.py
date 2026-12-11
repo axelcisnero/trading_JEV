@@ -190,7 +190,7 @@ def responder(conv: Conversacion, simbolo: str, tf: str, indicadores: dict,
 
     # Por `preparar_imagenes` pasan los dos caminos: aquí es donde faltaba.
     try:
-        imagenes = llm.preparar_imagenes(conv.imagenes)
+        imagenes, demasiadas = llm.preparar_imagenes(conv.imagenes)
     except llm.ImagenIlegible as e:
         conv.contexto = None
         conv.decir("asistente", str(e))
@@ -238,7 +238,10 @@ def responder(conv: Conversacion, simbolo: str, tf: str, indicadores: dict,
     datos = llm._normalizar(crudo)
     datos["mensaje"] = str(crudo.get("mensaje") or "")
     conv.contexto = {k: v for k, v in datos.items() if k != "mensaje"}
-    conv.decir("asistente", _en_palabras(datos))
+    texto = _en_palabras(datos)
+    if demasiadas:
+        texto = f"{demasiadas}\n\n{texto}"
+    conv.decir("asistente", texto)
     return conv
 
 

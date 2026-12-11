@@ -207,21 +207,31 @@ def _normalizar(d: dict) -> dict:
     }
 
 
-def preparar_imagenes(imagenes: list[bytes] | None) -> list[bytes]:
-    """Las capturas listas para mandar: validadas y acotadas en número.
+def preparar_imagenes(imagenes: list[bytes] | None) -> tuple[list[bytes], str]:
+    """Las capturas listas para mandar: validadas y acotadas en número, más un aviso.
 
     La usan los dos caminos —`resumir` y el chat— para que no vuelva a pasar que uno
     compruebe cosas que el otro no.
+
+    **Pasarse del máximo NO es un error.** Lo era, y dejaba la conversación muerta: el tope
+    se aplicaba al mandar, así que con siete capturas el asistente no volvía a contestar
+    nunca y desde la pantalla no había forma de quitar una. Axel tiene veintidós capturas en
+    la carpeta de las noticias; en una presentación en vivo eso es un callejón sin salida.
+    Ahora se usan las últimas y se dice en voz alta cuáles se quedaron fuera.
     """
     utiles = [i for i in (imagenes or []) if i]
+    aviso = ""
     if len(utiles) > MAXIMO_IMAGENES:
-        raise ImagenIlegible(
-            f"Son {len(utiles)} capturas y el máximo son {MAXIMO_IMAGENES}. Cada vuelta las "
-            f"releo todas, así que con muchas la respuesta tarda y cuesta de más. Quédate "
-            f"con las que de verdad importen, o empieza de nuevo.")
+        fuera = len(utiles) - MAXIMO_IMAGENES
+        cuales = ("La primera se quedó fuera" if fuera == 1
+                  else f"Las {fuera} primeras se quedaron fuera")
+        aviso = (f"Me pasaste {len(utiles)} capturas y leo {MAXIMO_IMAGENES} a la vez, así "
+                 f"que he usado las {MAXIMO_IMAGENES} últimas. {cuales}: si te importaban, "
+                 f"empieza de nuevo y pégalas primero.")
+        utiles = utiles[-MAXIMO_IMAGENES:]
     for i in utiles:
         validar_imagen(i)                 # valida antes de gastar una llamada
-    return utiles
+    return utiles, aviso
 
 
 def _parte_de_imagen(imagen: bytes) -> dict:
@@ -329,7 +339,7 @@ def resumir(symbol: str, tf: str, indicadores: dict, news: str, social: str,
     mensaje = PROMPT.format(symbol=symbol, tf=tf, ind=json.dumps(ind, ensure_ascii=False),
                             news=news or "(sin noticias)", social=social or "(sin datos)")
 
-    imagenes = preparar_imagenes(imagenes)
+    imagenes, _ = preparar_imagenes(imagenes)
     if imagenes:
         mensaje += AVISO_IMAGENES.format(cuantas=len(imagenes))
         contenido = [{"type": "text", "text": mensaje}] + [_parte_de_imagen(i) for i in imagenes]
