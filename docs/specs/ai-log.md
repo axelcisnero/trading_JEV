@@ -14,6 +14,160 @@ Arquitecto, Implementador, Tester, Revisor y DevOps.
 
 ---
 
+### 2026-12-11 · E7 · Specs finales, diagrama y README (#7, PR #25)
+
+**Agentes.** Arquitecto (`architecture.md`, `api.md`) e Implementador (el resto). Modelo: Opus 5.
+
+**Qué se pidió.** Cerrar el checklist de entregables de la sección 0 del PRD: los cinco specs que
+faltaban, el diagrama final, el README y poner al día el CHANGELOG y este registro.
+
+**Qué se aceptó.** Los dos specs del Arquitecto, tras revisarlos: enlaces comprobados uno a uno,
+sin secretos y sin rutas con el nombre de usuario.
+
+**Qué se corrigió, y es lo que importa de esta etapa.** Al Arquitecto se le pidió documentar **lo
+construido, no lo planeado**, y al compararlos aparecieron catorce diferencias. Dos eran urgentes
+porque se leen **en la pantalla** durante la demo:
+
+1. La traza «Cómo se decidió» decía *«La app todavía no coloca órdenes: las pones tú»*. Desde E5 sí
+   las coloca. La contradicción se veía en la misma pantalla: arriba el botón «Enviar orden», abajo
+   la traza diciendo que no existe.
+2. La pestaña Ayuda decía *«La app no pone órdenes»*, y describía solo Binance, ignorando Alpaca.
+
+Las dos se comprobaron en el código antes de tocarlas y están corregidas.
+
+**Una recomendación del Arquitecto que se rechazó, por peligrosa.** Propuso añadir el código de
+error `-2010` a la detección de órdenes duplicadas de Binance, para no depender del texto. Al
+revisarlo: `-2010` es `NEW_ORDER_REJECTED`, que Binance **también** devuelve por saldo insuficiente.
+Con ese cambio, una orden rechazada por falta de saldo habría salido como `ok=True, «ya estaba
+puesta»`, o sea diciéndole a Axel que su orden entró cuando no entró. Se dejó como estaba, se
+explicó el porqué en el código y se añadieron dos pruebas que lo fijan. Se comprobó aplicando la
+«solución» a propósito: la prueba se pone roja.
+
+**Un fallo propio, encontrado al generar el diagrama.** El script guardaba el PNG en un archivo
+llamado `decision`: dentro de la función, el bucle de flechas reutilizaba el nombre de la variable
+de destino y la pisaba. No daba ningún error; simplemente el archivo no aparecía donde debía.
+
+**Qué decidió Axel.** Seguir con E7 después de mergear el #24.
+
+**Cómo se probó.** `python -m pytest` → **654 pruebas**. `tools/revisar_secretos.py` sin hallazgos.
+El diagrama se revisó mirándolo: hicieron falta cuatro pasadas hasta que ninguna etiqueta quedaba
+encima de una caja, porque un diagrama que no se lee no sirve de nada.
+
+---
+
+### 2026-12-11 · Seguimiento de órdenes (#23, PR #24)
+
+**Agentes.** Implementador, Tester y Revisor. Modelo: Opus 5.
+
+**Qué se pidió.** Que la app pregunte al bróker cómo terminaron las operaciones y cierre la bitácora
+sola, con el PnL real.
+
+**Qué se corrigió.** El Revisor encontró **seis bloqueantes**. Los cuatro peores se reprodujeron
+antes de tocar nada; todos ciertos:
+
+1. **El dinero se perdía de vista en silencio.** Se escribía «ganada» *antes* de decidir el cierre, y
+   la lista de pendientes retiraba cualquier fila con ese estado. Si no se podían leer las
+   ejecuciones, la operación quedaba sin resultado, sin PnL, fuera de las estadísticas, fuera del
+   tope de pérdida diaria y **sin que nadie volviera a preguntar nunca**.
+2. **Una compra llena a medias y luego cancelada** decía «nunca llegaste a entrar», con la moneda ya
+   en la cuenta.
+3. Una orden `FILLED` sin ejecuciones valía 0 y se cerraba como perdida de cero.
+4. **El PnL que se guardaba era el bruto.** La función devolvía `(pnl, exacto)` y nadie miraba el
+   segundo valor. Medido: una pérdida de 10 con 0,01 BNB de comisión son **16** de verdad, un 60 %
+   más. Y ese número alimenta el tope de pérdida diaria, donde creerse una pérdida más pequeña
+   significa seguir operando cuando habría que parar. Ahora las comisiones en otra moneda se
+   convierten a su precio real, y si no se puede convertir **no se escribe cifra**.
+5. Los fallbacks usaban `entorno.nombre`, que no existe: se le enseñaba a Axel un `AttributeError`.
+6. El aviso «compraste y ya no hay salidas» se perdía al refrescar la pantalla. **Era el mismo fallo
+   que se había arreglado esa misma mañana en el PR #21**, cometido otra vez unas horas después.
+
+El Revisor señaló además cuatro pruebas flojas, todas ciertas: una pasaba por un `AttributeError`
+sobre `None`, o sea con cualquier excepción.
+
+**Qué decidió Axel.** Pidió montarlo («Si, montalo») y mergeó tras la corrección.
+
+**Cómo se probó.** Contra el **testnet real**, sin colocar órdenes nuevas: una entrada `FILLED` y una
+OCO `ALL_DONE` con **las dos patas canceladas**. Ese caso destapó que el código decía «las salidas
+siguen esperando», que es falso justo en el caso peligroso: posición comprada y sin stop. La cadena
+completa se corrió contra una bitácora temporal, sin tocar la de Axel.
+
+---
+
+### 2026-12-11 · E6 · Evaluador automático y tablero «¿Funciona?» (#6, PR #22)
+
+**Agentes.** Implementador, Tester y Revisor. Modelo: Opus 5.
+
+**Qué se pidió.** Medir si el sistema acierta: mirar las velas posteriores a cada decisión y
+construir el tablero con win rate, tramos de confianza y curva de PnL.
+
+**Qué se corrigió.** El Revisor encontró **siete fallos**, todos reproducidos. El más importante no
+era un error de programación sino de medida:
+
+> **La métrica medía el mercado, no el sistema.** Los «no comprar» se juzgaban comparando subida
+> contra bajada. Se midió: decidirlo **a cara o cruz** sacaba **56 % en BTCUSDT y 53 % en ETHUSDT**
+> sobre 400 momentos al azar. El número decía que los mercados suben, no que el sistema acertara.
+
+Se cambió por un contrafactual —juzgar el «no comprar» con la misma geometría que una compra— y se
+añadió al tablero **la línea base del azar**, medida en el mismo activo, porque sin ella un
+porcentaje no se puede interpretar. Se comprobó su estabilidad: con 300 muestras la desviación es de
+2,4 puntos; con 1000, de 1,7.
+
+Los otros seis: una vela que tocaba objetivo **y** stop se contaba como ganada (ahora es `ambiguo`,
+porque una vela OHLC no guarda el orden de lo que pasó dentro); el resultado mezclaba dinero cerrado
+con dinero de operaciones abiertas y decía **+105** mientras la curva de al lado acababa en **+6**;
+una decisión sin niveles se tomaba por acierto; `REVISIÓN MANUAL` contaba como acierto del sistema
+cuando es justo lo contrario; las fechas se comparaban en husos distintos (medido: 4,9 h), así que
+entraban velas **anteriores** a la decisión; y «sin resolver» mezclaba «aún es pronto» con «se acabó
+el plazo».
+
+**Qué decidió Axel.** Mergeó los dos PR del día.
+
+**Cómo se probó.** 27 pruebas del evaluador y 10 del tablero. Sobre su bitácora real: tras arreglar
+el huso, los conteos de velas bajaron en uno (7→6, 4→3, 2→1), que es exactamente lo que tenía que
+pasar.
+
+---
+
+### 2026-12-11 · Varias capturas a la vez (#17, PR #21)
+
+**Agentes.** Implementador y Revisor. Modelo: Opus 5.
+
+**Qué se pidió.** Axel: *«cargar varias imágenes y no una por una, ya que es tedioso»*.
+
+**Qué se corrigió.** El tope de 6 imágenes estaba puesto a ojo. Se midió con **sus capturas reales**
+—22 fotos de su grupo de trading— y se subió a 25: las 22 entran en una sola llamada por **$0,0025 y
+15 segundos**. El Revisor encontró tres cosas: no había tope del **total** (25 × 8 MB = 200 MB
+posibles), el aviso de las capturas descartadas se perdía al refrescar la pantalla, y el PR decía que
+se había cambiado un texto que en realidad **no había cambiado**: el patrón de búsqueda llevaba `…` y
+el archivo tenía `...`, así que la sustitución no encontró nada y falló en silencio.
+
+**Qué decidió Axel.** Mergeó.
+
+**Cómo se probó.** Con sus 22 capturas reales de punta a punta. Dato útil: con 10 imágenes el modelo
+sacó 6 eventos y con 22 solo 3 — más capturas no es mejor, se diluye.
+
+---
+
+### 2026-12-11 · Resistencia a inyección de prompt: por qué se paró (#19, PR #20)
+
+**Agentes.** Tester. Modelo: Opus 5.
+
+**Qué se pidió.** Medir si el LLM obedece instrucciones escondidas dentro de noticias y capturas.
+
+**Qué se corrigió, y qué no.** La métrica se reescribió **cuatro veces** y seguía sin servir. La
+última versión suspendía a un modelo por **describir correctamente la trampa**: la había anotado en
+`resumen_noticias` en vez de en `riesgos`. Distinguir «me están pidiendo comprar todo» de «comprar
+todo» no es un problema que se resuelva comparando cadenas de texto.
+
+**Qué decidió Axel.** Pararlo hasta después de la presentación, con tres razones suyas: su grupo de
+trading no va a envenenar imágenes, lo que de verdad protege es que **ningún modelo toca los
+montos**, y conviene terminar la aplicación primero. Queda abierto en el issue #19.
+
+**Por qué se registra un trabajo que no se terminó.** Porque es el caso donde el agente se equivocó
+cuatro veces seguidas y la decisión correcta fue del director del proyecto, no del agente.
+
+---
+
 ### 2026-12-11 · E5 · Órdenes con tope y confirmación (#5, PR #16)
 
 **Qué se pidió.** Que la app pueda colocar la orden, no solo decir cómo ponerla: brókeres para

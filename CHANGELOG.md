@@ -6,6 +6,43 @@ Las fechas van en `AAAA-MM-DD`. El detalle de qué hizo cada agente está en
 
 ## [No publicado]
 
+### Añadido (E6 y E7)
+- Pestaña **«¿Funciona?»**: la app mira las velas posteriores a cada decisión y te dice si
+  acertó. Para las compras, qué tocó antes, el objetivo o el stop; para los «no comprar», si
+  quedarte fuera salió bien (#6).
+- **La comparación con el azar.** Al lado de tu porcentaje, el tablero mide qué saca decidir al
+  azar en ese activo. Sin eso, un «aciertas el 74 %» no se puede interpretar (#6).
+- **Seguimiento de órdenes:** un botón pregunta al bróker cómo terminaron las operaciones,
+  calcula lo que ganaste o perdiste **de verdad** —comisiones incluidas, convertidas a su
+  precio si se cobraron en otra moneda— y cierra la bitácora sola (#23).
+- **Subir muchas capturas de golpe.** El tope pasó de 6 a 25, medido con las capturas reales:
+  22 entran en una llamada por $0,0025 y 15 segundos (#17).
+- Specs finales: `architecture.md`, `business-rules.md`, `api.md`, `data-model.md` y
+  `acceptance-criteria.md` (#7).
+
+### Cambiado
+- El tablero **nunca enseña un número que no sabe**: sin nada resuelto dice «—», no «0 %». Lo
+  primero significa «todavía no se sabe» y lo segundo diría «falla siempre» (#6).
+- Si pegas más capturas de las que puedo leer, ya no se queda mudo: usa las últimas y te lo
+  dice (#17).
+
+### Corregido
+- La medida de si acertaban los «no comprar» **no servía, y se midió**: echándolo a cara o cruz
+  ya sacaba 56 % en BTCUSDT, o sea que el número medía el mercado y no al sistema. Ahora se
+  juzga con la misma vara que una compra (#6).
+- Una vela que tocaba el objetivo y el stop a la vez se contaba como ganada. No se sabe cuál
+  llegó primero: ahora es «ambiguo» y no cuenta (#6).
+- El resultado «solo lo cerrado» incluía dinero de operaciones aún abiertas: decía +105
+  mientras la curva de al lado acababa en +6 (#6).
+- Las decisiones se comparaban con velas en otro huso horario, así que entraban velas
+  **anteriores** a la decisión (#6).
+- Una operación que el bróker daba por ganada, pero cuyas ejecuciones no se podían leer,
+  **desaparecía de la bitácora** sin cerrarse ni volver a revisarse (#23).
+- Una compra llena **a medias** y luego cancelada decía «nunca llegaste a entrar», con la
+  moneda ya en la cuenta (#23).
+- El aviso de una captura ilegible, y el de «compraste y ya no hay salidas», se perdían al
+  refrescar la pantalla sin llegar a verse (#17, #23).
+
 ### Añadido (E5)
 - La app puede **poner la orden por ti** en Binance Testnet o Alpaca Paper: resumen, casilla
   de confirmación y botón. Nada sale sin que lo confirmes, y con dinero real hay que escribir

@@ -182,8 +182,11 @@ def analizar(p: Peticion, *,
     # ---- 5. Ejecutor ----
     with traza.medir("Ejecutor", "coloca la orden solo si Axel confirma", "brokers") as paso:
         paso.estado = "omitido"
-        paso.nota = ("Detenido por el Gestor de riesgo." if vetos
-                     else "La app todavía no coloca órdenes: las pones tú.")
+        # La app SI coloca ordenes desde E5. Esta traza se enseña en pantalla al lado del
+        # boton "Enviar orden", asi que decir que no las pone es una contradiccion visible.
+        paso.nota = ("Detenido por el Gestor de riesgo: no hay orden que colocar." if vetos
+                     else "A la espera de que confirmes. Ninguna orden sale sin tu casilla "
+                          "y tu botón.")
 
     # ---- 6. Auditor ----
     with traza.medir("Auditor", "guarda la decisión para poder medirla después", "código") as paso:

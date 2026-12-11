@@ -49,6 +49,13 @@ RECV_WINDOW = 5000
 LARGO_ID = 24
 
 #: «Duplicate order sent.» / «The clOrdId is already in use.»
+#:
+#: Se mira el TEXTO y no el codigo -2010 a proposito. -2010 es NEW_ORDER_REJECTED, que
+#: Binance tambien devuelve por saldo insuficiente; meterlo aqui haria que una orden
+#: rechazada por falta de saldo saliera como `ok=True, "ya estaba puesta"`, o sea diciendole
+#: a Axel que su orden entro cuando no entro. Que esta lista no reconozca un duplicado es
+#: seguro: la orden se reporta como rechazada y no se manda otra. Lo que de verdad protege de
+#: comprar dos veces es la consulta al broker ANTES de mandar, no esta comparacion.
 DUPLICADA = ("duplicate order", "clordid is already in use")
 
 #: Cuántas veces se reintenta con un id nuevo cuando el anterior quedó quemado.
