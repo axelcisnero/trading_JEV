@@ -114,25 +114,53 @@ def test_cerrada_por_el_stop():
 # ------------------------------------------------------------------ el dinero
 
 def test_las_comisiones_en_la_moneda_del_dinero_se_restan():
-    pnl, exacto = sg.dinero_real(
+    pnl = sg.dinero_real(
         [{"cantidad": 1.0, "precio": 100.0, "comision": 0.1, "moneda_comision": "USDT"}],
         [{"cantidad": 1.0, "precio": 120.0, "comision": 0.12, "moneda_comision": "USDT"}],
         "USDT")
-    assert exacto
     assert pnl == pytest.approx(20.0 - 0.22)
 
 
-def test_una_comision_en_otra_moneda_se_marca_como_no_exacta():
-    """Binance puede cobrar en BNB o en el activo comprado.
+def test_una_comision_en_otra_moneda_se_convierte_a_dinero():
+    """Binance puede cobrar en BNB, y eso NO es gratis.
 
-    El bruto que sale es MEJOR de lo que fue, y este número alimenta el tope de pérdida
-    diaria: creerse el optimista es dejar operar cuando habría que parar.
+    Antes el bruto se escribía tal cual con una nota al lado, y la nota se perdía por el
+    camino: lo que acababa en la bitácora era mejor de lo que fue. Aquí una pérdida de 10
+    con 0,01 BNB de comisión a 600 son 16 de pérdida real, un 60 % más.
     """
-    _, exacto = sg.dinero_real(
-        [{"cantidad": 1.0, "precio": 100.0, "comision": 0.001, "moneda_comision": "BNB"}],
-        [{"cantidad": 1.0, "precio": 120.0, "comision": 0.0, "moneda_comision": "USDT"}],
-        "USDT")
-    assert not exacto
+    pnl = sg.dinero_real(
+        [{"cantidad": 1.0, "precio": 100.0, "comision": 0.01, "moneda_comision": "BNB"}],
+        [{"cantidad": 1.0, "precio": 90.0, "comision": 0.0, "moneda_comision": "USDT"}],
+        "USDT", convertir=lambda s: 600.0)
+    assert pnl == pytest.approx(-16.0)
+
+
+def test_sin_poder_convertir_la_comision_no_hay_cifra():
+    """Mejor sin número que con uno optimista: este PnL alimenta el tope de pérdida diaria,
+    y creerse una pérdida más pequeña es seguir operando cuando habría que parar."""
+    with pytest.raises(sg.DineroDesconocido):
+        sg.dinero_real(
+            [{"cantidad": 1.0, "precio": 100.0, "comision": 0.01, "moneda_comision": "BNB"}],
+            [{"cantidad": 1.0, "precio": 90.0, "comision": 0.0, "moneda_comision": "USDT"}],
+            "USDT", convertir=None)
+    with pytest.raises(sg.DineroDesconocido):
+        sg.dinero_real(
+            [{"cantidad": 1.0, "precio": 100.0, "comision": 0.01, "moneda_comision": "BNB"}],
+            [{"cantidad": 1.0, "precio": 90.0, "comision": 0.0, "moneda_comision": "USDT"}],
+            "USDT", convertir=lambda s: (_ for _ in ()).throw(RuntimeError("sin precio")))
+
+
+def test_una_orden_llena_sin_ejecuciones_no_vale_cero():
+    """Significa que la pregunta salió mal, no que no se moviera dinero.
+
+    Devolvía 0 y la cerraba como «perdida de cero»: la operación desaparecía de las cuentas
+    con el dinero real sin contar.
+    """
+    with pytest.raises(sg.DineroDesconocido):
+        sg.dinero_real([], [], "USDT")
+    with pytest.raises(sg.DineroDesconocido):
+        sg.dinero_real([{"cantidad": 1.0, "precio": 100.0, "comision": 0.0,
+                         "moneda_comision": "USDT"}], [], "USDT")
 
 
 def test_si_no_se_pueden_leer_las_ejecuciones_no_se_inventa_el_dinero():
@@ -213,10 +241,18 @@ def test_lo_ya_cerrado_no_se_vuelve_a_preguntar(bitacora):
 
 
 def test_una_fila_rara_no_para_la_pasada(bitacora):
-    _fila_con_orden()
-    _fila_con_orden()
-    hechos = sg.revisar(lambda _: BrokerFalso(entrada=None, lista=None))
-    assert len(hechos) == 2, "las dos se intentan"
+    """Antes esto pasaba por un AttributeError sobre None: habría pasado con cualquier
+    excepción y no comprobaba lo que importa, que es que no se escriba nada."""
+    a, b = _fila_con_orden(), _fila_con_orden()
+
+    def rompe(_):
+        raise RuntimeError("algo muy raro")
+
+    hechos = sg.revisar(rompe)
+    assert len(hechos) == 2 and all(h.estado == sg.NO_SE_SABE for h in hechos)
+    df = journal.listar().set_index("id")
+    assert not df.loc[a, "resultado"] and not df.loc[b, "resultado"]
+    assert len(journal.abiertas()) == 2, "las dos se reintentan"
 
 
 def test_cada_fila_se_pregunta_en_su_entorno(bitacora):
@@ -248,3 +284,55 @@ def test_una_oco_con_las_dos_patas_canceladas_avisa_de_que_no_hay_stop():
     assert s.estado == sg.EN_POSICION and not s.cerrada
     assert "sin stop" in s.detalle
     assert "esperando" not in s.detalle
+
+
+def test_una_ganada_sin_cifra_no_desaparece_de_la_lista(bitacora):
+    """El peor fallo que encontró la revisión, y el que mi test anterior no veía.
+
+    `anotar_seguimiento` escribía «ganada» antes de decidir el cierre, y `abiertas()` retiraba
+    cualquier fila con ese estado. Si no se podían leer las ejecuciones, la operación se
+    quedaba SIN resultado, SIN PnL, fuera de las estadísticas, fuera del tope de pérdida
+    diaria y sin que nadie volviera a preguntar por ella. El dinero se perdía de vista.
+    """
+    id_ = _fila_con_orden()
+    b = BrokerFalso(entrada=orden("FILLED"), lista=oco(),
+                    patas=[orden("FILLED", "201", "LIMIT_MAKER"), orden("EXPIRED", "202")],
+                    revienta="fills")
+    hechos = sg.revisar(lambda _: b)
+
+    assert hechos[0].estado == sg.GANADA and hechos[0].pnl is None
+    df = journal.listar().set_index("id")
+    assert not df.loc[id_, "resultado"], "no se cierra a medias"
+    assert any(f["id"] == id_ for f in journal.abiertas()), "y sigue para volver a mirarla"
+
+
+def test_una_compra_llena_a_medias_y_cancelada_no_dice_que_no_entraste():
+    """Axel tiene la moneda en la cuenta. Decirle que no entró es la peor equivocación:
+    ni la vigila ni la vende."""
+    b = BrokerFalso(entrada=Resultado(ok=True, id_broker="100", estado="CANCELED",
+                                      crudo={"status": "CANCELED", "executedQty": "0.5"}))
+    s = sg.revisar_fila(b, FILA)
+    assert s.estado == sg.EN_POSICION
+    assert "a medias" in s.detalle
+    assert s.estado != sg.CANCELADA
+
+
+def test_una_cancelada_de_verdad_si_se_cierra(bitacora):
+    id_ = _fila_con_orden()
+    sg.revisar(lambda _: BrokerFalso(entrada=Resultado(
+        ok=True, id_broker="100", estado="CANCELED",
+        crudo={"status": "CANCELED", "executedQty": "0"})))
+    df = journal.listar().set_index("id")
+    assert df.loc[id_, "resultado"] == "no ejecutada"
+    assert journal.abiertas() == [], "esta sí se retira: no hay nada que seguir"
+
+
+def test_un_broker_que_no_sabe_consultar_lo_dice_sin_reventar():
+    """Alpaca no implementa estas dos. El fallback de la base usaba `entorno.nombre`, que no
+    existe, así que lanzaba AttributeError en vez de decirlo."""
+    import brokers
+    from brokers.base import NoPudePreguntar
+    b = brokers.crear("alpaca_paper")
+    for fn in (lambda: b.get_order_list("AAPL", "1"), lambda: b.get_fills("AAPL", "1")):
+        with pytest.raises(NoPudePreguntar):
+            fn()

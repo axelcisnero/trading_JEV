@@ -225,7 +225,7 @@ class Broker(ABC):
         cerrada.
         """
         raise NoPudePreguntar(
-            f"{self.entorno.nombre} no sabe consultar el estado de unas salidas.")
+            f"{self.entorno.etiqueta} no sabe consultar el estado de unas salidas.")
 
     def get_fills(self, simbolo: str, id_broker: str) -> list[dict]:
         """Las ejecuciones de una orden: cantidad, precio y COMISIÓN de cada una.
@@ -236,4 +236,4 @@ class Broker(ABC):
         peligroso.
         """
         raise NoPudePreguntar(
-            f"{self.entorno.nombre} no sabe consultar las ejecuciones de una orden.")
+            f"{self.entorno.etiqueta} no sabe consultar las ejecuciones de una orden.")

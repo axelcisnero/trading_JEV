@@ -182,7 +182,11 @@ CERRADAS = ("ganada", "perdida", "cancelada")
 def abiertas() -> list[dict]:
     """Las operaciones con orden mandada que todavía pueden cambiar.
 
-    Una vez cerrada no se vuelve a preguntar: ni gasta llamadas ni puede reescribirse sola.
+    Una operación sale de aquí cuando el bróker dice que acabó **y además quedó anotada** con
+    su resultado. Antes bastaba lo primero, y eso abría un agujero feo: si el bróker decía
+    «ganada» pero no se podían leer las ejecuciones, la fila se retiraba SIN cerrarse —sin
+    resultado, sin PnL, fuera de las estadísticas, fuera de `perdido_hoy()` y sin que nadie
+    volviera a preguntar por ella nunca—. El dinero se perdía de vista en silencio.
     """
     with _conn() as c:
         c.row_factory = sqlite3.Row
@@ -192,7 +196,9 @@ def abiertas() -> list[dict]:
             " WHERE orden_id IS NOT NULL AND orden_id != '' ORDER BY id").fetchall()
     abiertas_ = []
     for f in filas:
-        if str(f["sig_estado"] or "") in CERRADAS:
+        acabada = str(f["sig_estado"] or "") in CERRADAS
+        anotada = bool(str(f["resultado"] or "").strip())
+        if acabada and anotada:
             continue
         d = dict(f)
         enviada = json.loads(f["orden_enviada"]) if f["orden_enviada"] else {}

@@ -250,6 +250,14 @@ class BinanceBroker(Broker):
         return Resultado(ok=True, id_broker=str(r.get("orderListId", "")),
                          estado=r.get("listOrderStatus", ""), crudo=r)
 
+    def precio_de(self, simbolo: str) -> float:
+        """El precio de un par, para convertir a dinero una comisión cobrada en otra moneda.
+
+        Endpoint público: no gasta la clave ni necesita firma.
+        """
+        from markets import fuente
+        return float(fuente("binance").get_price(simbolo))
+
     def get_fills(self, simbolo: str, id_broker: str) -> list[dict]:
         """Las ejecuciones de una orden, con su comisión."""
         try:

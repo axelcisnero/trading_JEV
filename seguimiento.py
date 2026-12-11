@@ -53,6 +53,14 @@ class Seguimiento:
         return self.estado in (GANADA, PERDIDA)
 
 
+def _ejecutado(crudo: dict) -> float:
+    """Cuánto se llegó a comprar de verdad, pase lo que pase con el estado de la orden."""
+    try:
+        return float((crudo or {}).get("executedQty") or 0)
+    except (TypeError, ValueError):
+        return 0.0
+
+
 def _lleno(estado: str) -> bool:
     return str(estado) in LLENA
 
@@ -61,17 +69,28 @@ def _muerta(estado: str) -> bool:
     return str(estado) in MUERTAS
 
 
-def dinero_real(fills_compra: list[dict], fills_venta: list[dict],
-                quote: str) -> tuple[float, bool]:
-    """El PnL de verdad: lo que entró menos lo que salió, comisiones incluidas.
+class DineroDesconocido(Exception):
+    """No se puede saber cuánto se ganó o perdió. Mejor sin cifra que con una inventada."""
 
-    Devuelve `(pnl, exacto)`. `exacto` es False cuando alguna comisión se cobró en una moneda
-    que no es la de la cotización (Binance puede cobrarla en BNB o en el activo comprado) y
-    aquí no se puede convertir sin pedir otro precio. En ese caso el PnL que sale es el bruto,
-    que es **mejor de lo que fue**, y por eso se marca: quien lo enseñe tiene que decirlo, y
-    `perdido_hoy()` no debe fiarse de él para abrir la mano.
+
+def dinero_real(fills_compra: list[dict], fills_venta: list[dict], quote: str,
+                convertir=None) -> float:
+    """El PnL de verdad: lo que salió menos lo que entró, comisiones incluidas.
+
+    **Lanza `DineroDesconocido` en vez de devolver un número flojo.** Antes devolvía
+    `(pnl, exacto)` y el `exacto` se perdía por el camino: acababa escribiéndose el PnL bruto,
+    que es MEJOR de lo que fue, y `perdido_hoy()` —el tope de pérdida diaria— no tenía forma
+    de saberlo. Un tope que se cree una pérdida más pequeña deja operar cuando habría que
+    parar, y ese es el lado en el que no se puede fallar.
+
+    Las comisiones en otra moneda (BNB, o el propio activo) se CONVIERTEN con `convertir`,
+    que recibe el símbolo y devuelve su precio. Si no se puede convertir, no hay cifra.
     """
-    exacto = True
+    if not fills_compra or not fills_venta:
+        # Una orden FILLED sin ejecuciones significa que la pregunta salió mal, no que no se
+        # moviera dinero. Devolver 0 la cerraba como perdida de cero.
+        raise DineroDesconocido("El bróker no devolvió las ejecuciones de la operación.")
+
     gastado = sum(f["cantidad"] * f["precio"] for f in fills_compra)
     recibido = sum(f["cantidad"] * f["precio"] for f in fills_venta)
     for f in (*fills_compra, *fills_venta):
@@ -80,10 +99,19 @@ def dinero_real(fills_compra: list[dict], fills_venta: list[dict],
         if not comision:
             continue
         if moneda == quote.upper():
-            recibido -= comision          # se cobró en la moneda del dinero: se resta y ya
-        else:
-            exacto = False                # en BNB o en el activo: no se puede convertir aquí
-    return recibido - gastado, exacto
+            recibido -= comision
+            continue
+        if convertir is None:
+            raise DineroDesconocido(f"Hay una comisión en {moneda} y no sé a cuánto está.")
+        try:
+            precio = float(convertir(f"{moneda}{quote.upper()}"))
+        except Exception:
+            raise DineroDesconocido(
+                f"Hay una comisión de {comision:g} {moneda} y no pude saber su precio.") from None
+        if precio <= 0:
+            raise DineroDesconocido(f"El precio de {moneda} vino en cero.")
+        recibido -= comision * precio
+    return recibido - gastado
 
 
 def _patas(broker, simbolo: str, salidas_crudo: dict, salidas_id: str):
@@ -117,10 +145,19 @@ def revisar_fila(broker, fila: dict) -> Seguimiento:
         raise NoPudePreguntar(entrada.mensaje or "El bróker no supo decir cómo va la compra.")
     estado_entrada = entrada.estado
 
-    if _muerta(estado_entrada):
+    comprado = _ejecutado(entrada.crudo)
+    if _muerta(estado_entrada) and not comprado:
         return Seguimiento(id_fila, CANCELADA, pnl=0.0, crudo=entrada.crudo,
                            detalle=f"La compra quedó en «{estado_entrada}»: nunca llegaste a "
                                    f"entrar, así que no ganaste ni perdiste nada.")
+    if _muerta(estado_entrada) and comprado:
+        # Se llenó A MEDIAS y luego se canceló. Decir «nunca llegaste a entrar» con la moneda
+        # ya en la cuenta es la peor forma de equivocarse: Axel la tiene y la app le dice
+        # que no, así que ni la vigila ni la vende.
+        return Seguimiento(id_fila, EN_POSICION, crudo=entrada.crudo,
+                           detalle=f"**La compra se llenó a medias** ({comprado:g}) y el "
+                                   f"resto se canceló. Tienes esa cantidad comprada: "
+                                   f"revísala en el bróker, porque las salidas no le cuadran.")
     if not _lleno(estado_entrada):
         return Seguimiento(id_fila, SIN_LLENAR, crudo=entrada.crudo,
                            detalle=f"La compra sigue puesta y sin llenarse "
@@ -162,12 +199,13 @@ def revisar_fila(broker, fila: dict) -> Seguimiento:
     try:
         compras = broker.get_fills(simbolo, str(fila["orden_id"]))
         ventas = broker.get_fills(simbolo, str(llena.id_broker))
-        pnl, exacto = dinero_real(compras, ventas, quote)
-        nota = "" if exacto else (" El cálculo no incluye alguna comisión cobrada en otra "
-                                  "moneda, así que el número real es un poco peor.")
-    except NoPudePreguntar:
-        pnl, nota = None, (" No pude leer las ejecuciones, así que no pongo el dinero: "
-                           "prefiero dejarlo vacío a apuntar una cifra que no es.")
+        pnl = dinero_real(compras, ventas, quote, convertir=getattr(broker, "precio_de", None))
+        nota = ""
+    except (NoPudePreguntar, DineroDesconocido) as e:
+        pnl = None
+        nota = (f" No pongo el dinero porque no lo sé con certeza ({config.redact(str(e))[:120]}). "
+                f"Prefiero dejarlo vacío a apuntar una cifra que no es, y la operación sigue "
+                f"en la lista para volver a mirarla.")
 
     estado = GANADA if gano else PERDIDA
     como = "llegó al objetivo" if gano else "saltó por el stop"
@@ -207,9 +245,17 @@ def revisar(crear_broker, filas=None) -> list[Seguimiento]:
             continue
 
         s.discrepancia = _discrepancia(fila, s)
-        journal.anotar_seguimiento(s.id_fila, s.estado, s.detalle, s.crudo)
-        # Solo se cierra si acabó, si hay cifra y si Axel no lo había anotado ya.
-        if s.cerrada and s.pnl is not None and not str(fila.get("resultado") or "").strip():
-            journal.actualizar_resultado(s.id_fila, s.estado, round(s.pnl, 8), s.detalle)
+        journal.anotar_seguimiento(s.id_fila, s.estado, s.detalle + (
+            f" {s.discrepancia}" if s.discrepancia else ""), s.crudo)
+
+        # Se cierra solo si acabó, si hay cifra y si Axel no lo había anotado ya. Si falta la
+        # cifra, la fila SIGUE abierta a propósito: `journal.abiertas()` solo retira lo que
+        # además quedó anotado, para que nada desaparezca a medio cerrar.
+        suyo = str(fila.get("resultado") or "").strip()
+        if not suyo:
+            if s.estado == CANCELADA:
+                journal.actualizar_resultado(s.id_fila, "no ejecutada", 0.0, s.detalle)
+            elif s.cerrada and s.pnl is not None:
+                journal.actualizar_resultado(s.id_fila, s.estado, round(s.pnl, 8), s.detalle)
         hechos.append(s)
     return hechos

@@ -888,3 +888,19 @@ def test_el_aviso_de_una_captura_ilegible_sobrevive_al_refresco(app_con_asistent
     pintados = [e.value for e in at.error]
     assert any("rota.png" in p for p in pintados), "el aviso tiene que verse tras el refresco"
     assert "capturas_rechazadas" not in at.session_state, "y no repetirse en cada refresco"
+
+
+def test_los_avisos_del_seguimiento_sobreviven_al_refresco(app):
+    """El mismo fallo del `st.error` antes de `st.rerun()`, cometido por segunda vez.
+
+    Aquí duele más: entre estos avisos está «compraste y ya no hay salidas», o sea una
+    posición abierta sin stop. Perderlo en el refresco es perder justo el que importa.
+    """
+    at, _ = app
+    at.session_state["avisos_seguimiento"] = [
+        ("warning", "Nº 3: compraste y ya no hay salidas"),
+    ]
+    at.run()
+
+    assert any("ya no hay salidas" in w.value for w in at.warning)
+    assert "avisos_seguimiento" not in at.session_state, "y no se repiten en cada refresco"
