@@ -1,0 +1,143 @@
+"""El tablero: ¿funciona esto? (RF9)
+
+Lo mira Axel para decidir si se fía del sistema, así que la regla de toda esta pantalla es
+**no aparentar saber más de lo que se sabe**. Con la bitácora casi vacía, la tentación es
+enseñar un 0 % o una curva plana, y las dos cosas mienten: dicen «falla» donde la verdad es
+«todavía no se sabe». Aquí eso se dice con palabras.
+
+Los números salen de `evaluator`, que es quien mira las velas posteriores. Esta pantalla solo
+cuenta y dibuja.
+"""
+from __future__ import annotations
+
+import pandas as pd
+import streamlit as st
+
+import evaluator as ev
+import journal
+
+#: Tramos de confianza de Jev. La confianza mide lo clara que fue la lectura del state, NO la
+#: probabilidad de ganar; si estos tramos no se parecen al acierto real, es justo el dato que
+#: hay que ver.
+TRAMOS = [(0.0, 0.4, "baja (0–0,4)"), (0.4, 0.7, "media (0,4–0,7)"), (0.7, 1.01, "alta (0,7–1)")]
+
+#: Cómo se pinta cada estado, para que se lea de un vistazo.
+COLORES = {ev.GANO: "🟢", ev.BIEN_FUERA: "🟢", ev.PERDIO: "🔴", ev.SE_ESCAPO: "🟠",
+           ev.AMBIGUO: "⚪", ev.SIN_RESOLVER: "⏳", ev.NO_SE_LLENO: "⚪", ev.SIN_DATOS: "⚪"}
+
+
+def _veredictos(df: pd.DataFrame) -> list[ev.Veredicto]:
+    return [ev.Veredicto(r.auto_estado, int(r.auto_velas or 0), float(r.auto_pnl or 0.0))
+            for r in df.itertuples()]
+
+
+def resumen_de(df: pd.DataFrame) -> ev.Resumen:
+    return ev.resumir(_veredictos(df))
+
+
+def por_grupo(df: pd.DataFrame, columna: str) -> pd.DataFrame:
+    """Win rate y PnL por activo, por entorno o por lo que sea.
+
+    Los grupos sin nada resuelto salen con «—», no con 0 %.
+    """
+    filas = []
+    for valor, trozo in df.groupby(df[columna].fillna("(sin dato)")):
+        r = resumen_de(trozo)
+        filas.append({columna: valor, "decisiones": r.total, "resueltas": r.resueltos,
+                      "aciertos": r.aciertos,
+                      "win rate": "—" if r.win_rate is None else f"{r.win_rate:.0f}%",
+                      "PnL": round(r.pnl, 2)})
+    return pd.DataFrame(filas)
+
+
+def por_confianza(df: pd.DataFrame) -> pd.DataFrame:
+    """Acierto por tramo de confianza de Jev. Es la pregunta que calibra el sistema."""
+    filas = []
+    for bajo, alto, nombre in TRAMOS:
+        trozo = df[(df.confianza >= bajo) & (df.confianza < alto)]
+        r = resumen_de(trozo)
+        filas.append({"confianza de Jev": nombre, "decisiones": r.total,
+                      "resueltas": r.resueltos,
+                      "acierto": "—" if r.win_rate is None else f"{r.win_rate:.0f}%"})
+    return pd.DataFrame(filas)
+
+
+def curva_pnl(df: pd.DataFrame) -> pd.DataFrame:
+    """PnL acumulado por fecha, solo con lo resuelto."""
+    hecho = df[df.auto_estado.isin(ev.RESUELTOS)].copy()
+    if hecho.empty:
+        return pd.DataFrame()
+    hecho["fecha"] = pd.to_datetime(hecho.fecha)
+    hecho = hecho.sort_values("fecha")
+    hecho["PnL acumulado"] = hecho.auto_pnl.fillna(0.0).cumsum()
+    return hecho.set_index("fecha")[["PnL acumulado"]]
+
+
+# ------------------------------------------------------------------ pantalla
+
+def pintar() -> None:
+    """La pestaña entera."""
+    st.subheader("¿Está funcionando esto?")
+    st.caption("Lo calcula el programa solo, mirando qué hizo el precio DESPUÉS de cada "
+               "decisión. No es lo que tú anotas a mano en «Mis operaciones».")
+
+    if st.button("Revisar qué pasó después de cada decisión", type="primary"):
+        with st.spinner("Comparando cada decisión con lo que hizo el precio…"):
+            hechos = ev.evaluar_pendientes()
+        st.success(f"Revisadas {len(hechos)} decisiones.")
+
+    df = journal.evaluadas()
+    if df.empty:
+        st.info("Todavía no hay ninguna decisión revisada. Dale al botón de arriba: miro "
+                "qué hizo el precio después de cada una y te digo si acertó.")
+        return
+
+    r = resumen_de(df)
+    c1, c2, c3, c4 = st.columns(4)
+    c1.metric("Decisiones", r.total)
+    c2.metric("Ya se sabe", r.resueltos)
+    c3.metric("Acertadas", "—" if r.win_rate is None else f"{r.win_rate:.0f}%")
+    c4.metric("PnL (solo lo cerrado)", f"{r.pnl:+.2f}")
+
+    if r.resueltos == 0:
+        st.warning(
+            f"**Ninguna de las {r.total} se puede juzgar todavía.** No significa que vayan "
+            f"mal: significa que aún no ha pasado el tiempo que tú mismo elegiste como "
+            f"horizonte. Un «no comprar» a días necesita días para saber si acertó.")
+    elif r.resueltos < 10:
+        st.warning(
+            f"Solo hay **{r.resueltos}** decisiones resueltas. Con tan pocas, el porcentaje "
+            f"sube y baja muchísimo con cada una y no dice casi nada. A partir de unas 30 "
+            f"empieza a significar algo.")
+
+    curva = curva_pnl(df)
+    if not curva.empty:
+        st.markdown("**Cómo va el dinero**")
+        st.line_chart(curva)
+
+    st.markdown("**Por activo**")
+    st.dataframe(por_grupo(df, "simbolo"), hide_index=True, use_container_width=True)
+
+    if df.entorno.notna().any():
+        st.markdown("**Por dónde se operó**")
+        st.dataframe(por_grupo(df, "entorno"), hide_index=True, use_container_width=True)
+
+    st.markdown("**¿Acierta más cuando Jev lo ve claro?**")
+    st.caption("La confianza de Jev mide lo clara que fue la lectura, no la probabilidad de "
+               "ganar. Si el acierto no sube con la confianza, es que hay que recalibrar.")
+    st.dataframe(por_confianza(df), hide_index=True, use_container_width=True)
+
+    st.markdown("**Una por una**")
+    estados = sorted(df.auto_estado.dropna().unique())
+    elegidos = st.multiselect("Enseñar solo", estados, default=estados)
+    activos = sorted(df.simbolo.dropna().unique())
+    cual = st.multiselect("Activo", activos, default=activos)
+
+    vista = df[df.auto_estado.isin(elegidos) & df.simbolo.isin(cual)].copy()
+    vista["qué pasó"] = vista.auto_estado.map(lambda e: f"{COLORES.get(e, '')} {e}")
+    st.dataframe(
+        vista[["id", "fecha", "simbolo", "accion", "confianza", "qué pasó", "auto_velas",
+               "auto_pnl", "auto_detalle"]].rename(
+            columns={"auto_velas": "velas", "auto_pnl": "PnL", "auto_detalle": "detalle"}
+        ).sort_values("id", ascending=False),
+        hide_index=True, use_container_width=True)

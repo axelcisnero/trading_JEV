@@ -33,6 +33,15 @@ COLUMNAS_NUEVAS = {
     # decisión de la pantalla, que se recalcula en cada rerun: proteger una cantidad distinta
     # de la que se compró deja parte de la posición al aire.
     "orden_enviada": "TEXT",
+    # El veredicto AUTOMÁTICO (E6) va en columnas propias y no toca `resultado` ni `pnl`,
+    # que son lo que Axel escribe a mano en «Mis operaciones». Si el evaluador pisara eso,
+    # una pasada automática borraría lo que él anotó, y es el mismo error que ya cometí una
+    # vez con `orden_id`.
+    "auto_estado": "TEXT",       # ganó | perdió | ambiguo | bien fuera | se escapó | ...
+    "auto_velas": "INTEGER",     # cuántas velas tardó en resolverse
+    "auto_pnl": "REAL",
+    "auto_detalle": "TEXT",      # la frase que se le enseña a Axel
+    "auto_fecha": "TEXT",        # cuándo se evaluó, para poder reevaluar lo que seguía vivo
 }
 
 
@@ -113,6 +122,50 @@ def guardar(simbolo: str, tf: str, decision: dict, answers: dict, state: dict) -
              json.dumps(answers, ensure_ascii=False), json.dumps(state, ensure_ascii=False)),
         )
         return cur.lastrowid
+
+
+def anotar_veredicto(id_: int, v) -> None:
+    """Guarda lo que dijo el evaluador. Nunca toca `resultado` ni `pnl`."""
+    with _conn() as c:
+        c.execute("UPDATE decisiones SET auto_estado=?, auto_velas=?, auto_pnl=?,"
+                  " auto_detalle=?, auto_fecha=? WHERE id=?",
+                  (v.estado, v.velas, v.pnl, v.detalle,
+                   datetime.now().isoformat(timespec="seconds"), id_))
+
+
+def para_evaluar(estados_vivos=()) -> list[dict]:
+    """Las decisiones que hay que evaluar: las que nunca se evaluaron y las que quedaron
+    sin resolver, porque esas pueden haberse resuelto desde entonces."""
+    with _conn() as c:
+        c.row_factory = sqlite3.Row
+        filas = c.execute(
+            "SELECT id, fecha, simbolo, timeframe, accion, entrada, stop, take_profit,"
+            " cantidad, state, auto_estado FROM decisiones ORDER BY id").fetchall()
+    pendientes = []
+    for f in filas:
+        if f["auto_estado"] and f["auto_estado"] not in estados_vivos:
+            continue
+        st = json.loads(f["state"]) if f["state"] else {}
+        ind = st.get("indicadores") or {}
+        pendientes.append({
+            "id": f["id"], "fecha": f["fecha"], "simbolo": f["simbolo"],
+            "timeframe": f["timeframe"], "accion": f["accion"],
+            "entrada": f["entrada"], "stop": f["stop"], "take_profit": f["take_profit"],
+            "cantidad": f["cantidad"], "horizonte": st.get("horizonte") or "",
+            "precio": ind.get("precio"), "atr": ind.get("atr14"),
+            # 'cripto' o 'accion': dice de qué fuente hay que pedir las velas.
+            "tipo_de_activo": st.get("tipo_de_activo") or "cripto",
+        })
+    return pendientes
+
+
+def evaluadas() -> pd.DataFrame:
+    """Todo lo evaluado, para el dashboard."""
+    with _conn() as c:
+        return pd.read_sql_query(
+            "SELECT id, fecha, simbolo, timeframe, accion, confianza, entorno, entrada, stop,"
+            " take_profit, cantidad, auto_estado, auto_velas, auto_pnl, auto_detalle,"
+            " resultado, pnl FROM decisiones WHERE auto_estado IS NOT NULL ORDER BY id", c)
 
 
 def listar() -> pd.DataFrame:

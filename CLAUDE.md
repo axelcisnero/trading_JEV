@@ -65,7 +65,9 @@ El **monto nunca lo decide un modelo**: `cantidad = capital × riesgo% / (entrad
 | `llm.py` | Resume noticias/redes a JSON vía OpenRouter (cliente `openai`). `LLM_MODEL` sin elegir aún |
 | `decision.py` | Reglas, zona gris → REVISIÓN MANUAL, tamaño por riesgo, pasos para una orden límite + OCO manual |
 | `journal.py` | Bitácora SQLite, win rate, PnL |
-| `app.py` | UI Streamlit con pestañas Analizar, Mis operaciones y Ayuda, pensada para uso no técnico |
+| `evaluator.py` | Mira las velas posteriores y dice qué pasó: tocó TP o SL, o si el «no comprar» acertó |
+| `dashboard.py` | Pestaña «¿Funciona?»: win rate por activo/entorno, acierto por confianza de Jev, curva de PnL |
+| `app.py` | UI Streamlit con pestañas Analizar, Mis operaciones, ¿Funciona? y Ayuda, pensada para uso no técnico |
 | `check_jev.py` | Verifica `JEV_API_KEY` y lista modelos |
 | `Jev Trader.bat` | Lanzador de un clic: crea el venv si falta, instala y abre la app |
 | `GUIA.md` | Manual corto para Axel, sin tecnicismos |
@@ -97,6 +99,13 @@ Alpaca, y las reglas del par se muestran como `0.00000001` en vez de `1E-8`.
   cual en pantalla. Si cambias uno, revisa la comparación de la zona gris, que compara por nombre.
 - La decisión se recalcula en cada rerun a partir de las respuestas guardadas, así cambiar dinero o
   estilo actualiza los números sin volver a llamar a Jev.
+- **El tablero nunca enseña un número que no sabe.** Sin nada resuelto, el win rate es «—», no
+  «0 %»: lo primero dice «todavía no se sabe» y lo segundo diría «falla siempre». Un evaluador
+  optimista es peor que ninguno, porque Axel va a decidir con esos números si opera con dinero
+  de verdad. Por lo mismo, una vela que toca el objetivo Y el stop es `ambiguo` y no cuenta: una
+  vela OHLC no guarda el orden de lo que pasó dentro, y suponerlo infla el win rate.
+- El veredicto automático vive en columnas `auto_*` y **no toca** `resultado` ni `pnl`, que son
+  lo que Axel escribe a mano en «Mis operaciones».
 
 ## Próximos pasos
 La lista vigente es el plan por etapas de `docs/PRD-fase3.md`. Lo de abajo queda como historial.
