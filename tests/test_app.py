@@ -134,18 +134,33 @@ def test_se_ofrecen_las_seis_temporalidades_del_prd(app):
     at, _ = app
     opciones = [o for s in at.selectbox for o in s.options if "Velas de" in o]
     assert opciones == ["Velas de 15 minutos — muy rápido",
-                        "Velas de 1 hora — rápido",
-                        "Velas de 4 horas — recomendado",
-                        "Velas de 1 día — tranquilo",
-                        "Velas de 1 semana — muy tranquilo",
+                        "Velas de 1 hora — recomendado",
+                        "Velas de 4 horas — tranquilo",
+                        "Velas de 1 día — muy tranquilo",
+                        "Velas de 1 semana — a largo plazo",
                         "Velas de 1 mes — panorama general"]
 
 
-def test_la_temporalidad_por_defecto_sigue_siendo_4h(app):
-    """Abrir más opciones no cambia con qué arranca la pantalla."""
+def test_arranca_en_intradia_con_velas_de_una_hora(app):
+    """Decisión de Axel, 11-12-2026, con un motivo que conviene no olvidar.
+
+    Antes arrancaba en 4h + swing. Con ese par, una decisión tarda CINCO DÍAS en resolverse,
+    así que la pestaña «¿Funciona?» no podía decir nada antes de la presentación del 16-12.
+    Con 1h + intradía el horizonte son 12 velas, o sea medio día, y da tiempo a juntar unas
+    diez decisiones ya juzgadas.
+
+    Si alguien devuelve el valor por defecto a swing, la demo se queda sin números que enseñar.
+    """
     at, _ = app
     tf = [s for s in at.selectbox if s.label == "Temporalidad"][0]
-    assert tf.value == "Velas de 4 horas — recomendado"
+    assert tf.value == "Velas de 1 hora — recomendado"
+
+    h = [s for s in at.selectbox if s.label.startswith("¿Cuánto aguantarías")][0]
+    assert h.value == "Unas horas (intradía)"
+
+    import evaluator
+    assert evaluator.cuantas_velas("horas (intradía)", "1h") == 12, \
+        "el horizonte tiene que caber en medio día para que dé tiempo a medirlo"
 
 
 def test_el_simbolo_se_puede_escribir_sin_estar_en_la_lista(app):
@@ -190,7 +205,7 @@ def test_analizar_muestra_la_senal_de_compra_con_sus_numeros(app):
     assert len(llamadas) == 1
     state = llamadas[0]
     assert state["activo"] == "BTCUSDT"
-    assert state["timeframe"] == "4h"
+    assert state["timeframe"] == "1h"
     assert "indicadores" in state
 
     pantalla = texto(at)

@@ -21,6 +21,14 @@ Las fechas van en `AAAA-MM-DD`. El detalle de qué hizo cada agente está en
   `acceptance-criteria.md` (#7).
 
 ### Cambiado
+- **La app arranca en intradía con velas de 1 hora**, en vez de swing con velas de 4 horas.
+  El motivo: con swing, cada decisión tarda **5 días** en resolverse, así que la pestaña
+  «¿Funciona?» no podía decir nada antes del 16-12. Con 1h el horizonte son 12 velas —medio
+  día—, y da tiempo a juntar unas diez decisiones ya juzgadas (#28).
+- Ojo con esto: con velas de 1h el stop queda **más estrecho** (−1,6 % en BTC frente a
+  −3,8 % con 4h), así que para el mismo riesgo la orden sale **más del doble de grande**.
+  Con 100 USD de capital ya pasa del tope de 50 USD por orden, y la app te lo avisa **antes**
+  de analizar (#28).
 - El tablero **nunca enseña un número que no sabe**: sin nada resuelto dice «—», no «0 %». Lo
   primero significa «todavía no se sabe» y lo segundo diría «falla siempre» (#6).
 - Si pegas más capturas de las que puedo leer, ya no se queda mudo: usa las últimas y te lo
