@@ -370,12 +370,16 @@ with tab_analizar:
     with st.expander("¿Está pasando algo? Cuéntaselo al asistente (opcional, pero mejora la "
                      "decisión)", expanded=bool(conv.mensajes)):
         if hay_asistente:
-            st.caption("Pega noticias, posts, rumores, lo que sea. Te digo qué entendí y te "
+            st.caption("Pega noticias, posts, rumores, lo que sea. También **capturas**: "
+                       "arrástralas al cuadro de abajo y las leo. Te digo qué entendí y te "
                        "pregunto lo que falte. Yo no decido ni calculo montos: eso son reglas.")
             for m in conv.mensajes:
                 with st.chat_message("user" if m["rol"] == "usuario" else "assistant"):
                     # También lo del usuario: lo que Axel pega viene de fuera, y se pinta igual.
-                    st.markdown(fuera(m["texto"]))
+                    if m["texto"]:
+                        st.markdown(fuera(m["texto"]))
+                    for captura_pegada in m.get("imagenes", []):
+                        st.image(captura_pegada, width=320)
             if conv.uso.dolares or conv.uso.tokens_entrada:
                 st.caption(f"Esta conversación lleva {coste(conv.uso)}.")
             if conv.mensajes and st.button("Empezar de nuevo", key="limpiar_chat"):
@@ -385,6 +389,9 @@ with tab_analizar:
             st.info("El asistente de texto está apagado: falta `OPENROUTER_API_KEY` o "
                     "`LLM_MODEL`. Puedes pegar el texto igual y va tal cual a Jev. "
                     "Te lo explico en la pestaña **Ayuda**.")
+            st.warning("Con el asistente apagado **no se pueden leer capturas de noticias**: "
+                       "tendrás que escribir el texto a mano. La captura del gráfico de aquí "
+                       "abajo sí funciona, porque esa la mira Jev y no el asistente.")
             noticias_sueltas = st.text_area(
                 "Noticias y comentarios", height=150,
                 placeholder="Pega titulares, resúmenes o lo que se dice en redes.")
@@ -394,9 +401,25 @@ with tab_analizar:
                                         "de las velas.")
 
     if hay_asistente:
-        if pegado := st.chat_input("Pega aquí lo que has leído, o responde a lo que te pregunté"):
-            conv.decir("usuario", pegado)
-            with st.spinner("Leyendo lo que me pasaste..."):
+        pegado = st.chat_input(
+            "Pega aquí lo que has leído, o arrastra una captura",
+            accept_file="multiple", file_type=["png", "jpg", "jpeg", "webp", "gif"])
+        if pegado:
+            # Con `accept_file`, lo que devuelve trae `.text` y `.files`.
+            escrito = (pegado.text or "").strip()
+            capturas = []
+            for f in (pegado.files or []):
+                try:
+                    datos = f.getvalue()
+                    asistente.llm.formato_de(datos)     # valida antes de gastar una llamada
+                    capturas.append(datos)
+                except asistente.llm.ImagenIlegible as e:
+                    st.error(f"**{f.name}**: {fuera(e)}")
+                except Exception as e:
+                    st.error(f"No pude leer **{f.name}**. " + fuera(e))
+            conv.decir("usuario", escrito, capturas)
+            with st.spinner("Leyendo las capturas..." if capturas
+                            else "Leyendo lo que me pasaste..."):
                 try:
                     # Los indicadores van cacheados, así que esto no es una llamada más al
                     # mercado. Sin ellos el asistente hablaría de las noticias sin saber si el

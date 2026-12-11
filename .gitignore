@@ -39,3 +39,6 @@ desktop.ini
 _to_delete/
 eval/resultados/
 eval_salida.txt
+
+# Las capturas de la evaluación se generan con eval/capturas.py
+eval/capturas/
