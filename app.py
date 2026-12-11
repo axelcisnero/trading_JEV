@@ -16,6 +16,7 @@ import decision as dec
 import indicators
 import dashboard
 import journal
+import seguimiento
 import llm
 from agents import orchestrator as orq
 import brokers
@@ -910,6 +911,32 @@ with tab_ops:
     c[0].metric("Operaciones cerradas", s["operaciones_cerradas"])
     c[1].metric("Acierto", f"{s['win_rate_pct']} %" if s["win_rate_pct"] is not None else "—")
     c[2].metric("Resultado total (USDT)", s["pnl_total"])
+
+    pendientes = journal.abiertas()
+    if pendientes:
+        st.caption(f"Tienes **{len(pendientes)}** "
+                   f"{'operación' if len(pendientes) == 1 else 'operaciones'} mandada"
+                   f"{'' if len(pendientes) == 1 else 's'} al bróker sin cerrar.")
+        if st.button("Preguntar al bróker cómo terminaron", type="primary"):
+            with st.spinner("Preguntando…"):
+                hechos = seguimiento.revisar(lambda e: brokers.crear(e))
+            cerradas = [h for h in hechos if h.cerrada]
+            mudas = [h for h in hechos if h.estado == seguimiento.NO_SE_SABE]
+            if cerradas:
+                st.success(f"Se cerraron {len(cerradas)}: " +
+                           ", ".join(f"Nº {h.id_fila} {h.estado}" for h in cerradas))
+            for h in hechos:
+                if h.discrepancia:
+                    # Lo suyo manda; aquí solo se avisa de que no cuadra.
+                    st.warning(f"**Nº {h.id_fila}**: {fuera(h.discrepancia)}")
+                elif h.estado == seguimiento.EN_POSICION:
+                    st.info(f"**Nº {h.id_fila}**: {fuera(h.detalle)}")
+            if mudas:
+                st.error(f"De {len(mudas)} no pude saber nada; se reintentan luego. "
+                         + fuera(mudas[0].detalle))
+            if not cerradas and not mudas:
+                st.info("Ninguna ha terminado todavía.")
+            st.rerun()
 
     df_ops = journal.listar()
     if not len(df_ops):

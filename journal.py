@@ -42,6 +42,12 @@ COLUMNAS_NUEVAS = {
     "auto_pnl": "REAL",
     "auto_detalle": "TEXT",      # la frase que se le enseña a Axel
     "auto_fecha": "TEXT",        # cuándo se evaluó, para poder reevaluar lo que seguía vivo
+    # El seguimiento contra el bróker (paso 6). Va aparte de `auto_*`, que es el evaluador
+    # mirando velas: esto es lo que dice el bróker que PASÓ DE VERDAD con el dinero.
+    "sig_estado": "TEXT",        # ganada | perdida | comprado, esperando salida | ...
+    "sig_detalle": "TEXT",
+    "sig_crudo": "TEXT",
+    "sig_fecha": "TEXT",
 }
 
 
@@ -157,6 +163,43 @@ def para_evaluar(estados_vivos=()) -> list[dict]:
             "tipo_de_activo": st.get("tipo_de_activo") or "cripto",
         })
     return pendientes
+
+
+def anotar_seguimiento(id_: int, estado: str, detalle: str, crudo: dict | None = None) -> None:
+    """Lo que dijo el bróker. No toca `resultado` ni `pnl`: de eso se encarga quien decida
+    cerrarla, y solo si Axel no lo había anotado ya a mano."""
+    with _conn() as c:
+        c.execute("UPDATE decisiones SET sig_estado=?, sig_detalle=?, sig_crudo=?,"
+                  " sig_fecha=? WHERE id=?",
+                  (estado, detalle, json.dumps(crudo or {}, ensure_ascii=False, default=str),
+                   datetime.now().isoformat(timespec="seconds"), id_))
+
+
+#: Lo que el seguimiento considera terminado. Lo demás se sigue mirando.
+CERRADAS = ("ganada", "perdida", "cancelada")
+
+
+def abiertas() -> list[dict]:
+    """Las operaciones con orden mandada que todavía pueden cambiar.
+
+    Una vez cerrada no se vuelve a preguntar: ni gasta llamadas ni puede reescribirse sola.
+    """
+    with _conn() as c:
+        c.row_factory = sqlite3.Row
+        filas = c.execute(
+            "SELECT id, simbolo, entorno, orden_id, orden_estado, salidas_id, salidas_estado,"
+            " salidas_crudo, orden_enviada, resultado, sig_estado FROM decisiones"
+            " WHERE orden_id IS NOT NULL AND orden_id != '' ORDER BY id").fetchall()
+    abiertas_ = []
+    for f in filas:
+        if str(f["sig_estado"] or "") in CERRADAS:
+            continue
+        d = dict(f)
+        enviada = json.loads(f["orden_enviada"]) if f["orden_enviada"] else {}
+        d["quote"] = enviada.get("quote") or "USDT"
+        d["salidas_crudo"] = json.loads(f["salidas_crudo"]) if f["salidas_crudo"] else {}
+        abiertas_.append(d)
+    return abiertas_
 
 
 def evaluadas() -> pd.DataFrame:
