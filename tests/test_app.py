@@ -636,6 +636,28 @@ def test_se_puede_empezar_la_conversacion_de_nuevo(app_con_asistente):
     assert not at.session_state["conv"].mensajes
 
 
+def test_si_no_se_sabe_el_precio_no_se_dice_que_fue_barato(app_con_asistente, monkeypatch):
+    """Cero dólares puede ser "no pude leer el precio". Decir "menos de un céntimo" ahí miente."""
+    import chat as asistente
+    import llm
+
+    def responder_sin_precio(conv, *a, **k):
+        conv.uso = conv.uso + llm.Uso(modelo="falso", tokens_entrada=800, tokens_salida=200,
+                                      precio_conocido=False)
+        conv.decir("asistente", "vale")
+        conv.contexto = {k2: v for k2, v in CONTEXTO_FALSO.items() if k2 != "mensaje"}
+        return conv
+
+    monkeypatch.setattr(asistente, "responder", responder_sin_precio)
+    at, _ = app_con_asistente
+    at.chat_input[0].set_value("algo").run()
+
+    captions = " ".join(str(c.value) for c in at.caption)
+    assert "no pude consultar el precio" in captions
+    assert "menos de un céntimo" not in captions
+    assert "gratis" not in captions, "no saberlo no es que sea gratis"
+
+
 # ================= Órdenes (E5) =================
 #
 # Lo que se prueba aquí no es que la orden salga: es que NO salga cuando no debe.
@@ -770,3 +792,4 @@ def test_una_orden_por_encima_del_tope_no_ofrece_el_boton(app_con_broker, monkey
     assert not [b for b in at.button if "Enviar orden" in b.label]
     assert any("tope" in str(e.value) for e in at.error)
     assert enviadas == []
+

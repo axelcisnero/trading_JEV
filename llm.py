@@ -84,13 +84,17 @@ class Uso:
     tokens_salida: int = 0
     dolares: float = 0.0
     segundos: float = 0.0
+    precio_conocido: bool = True   # False = no se pudo leer la tarifa, no «es gratis»
 
     def __add__(self, otro: "Uso") -> "Uso":
         return Uso(modelo=self.modelo or otro.modelo,
                    tokens_entrada=self.tokens_entrada + otro.tokens_entrada,
                    tokens_salida=self.tokens_salida + otro.tokens_salida,
                    dolares=self.dolares + otro.dolares,
-                   segundos=self.segundos + otro.segundos)
+                   segundos=self.segundos + otro.segundos,
+                   # Basta con que UNA llamada tuviera precio desconocido para que la suma
+                   # ya no sea el gasto real.
+                   precio_conocido=self.precio_conocido and otro.precio_conocido)
 
 
 @dataclass
@@ -109,8 +113,13 @@ def cliente():
     return OpenAI(api_key=config.get_secret("OPENROUTER_API_KEY"), base_url=config.LLM_BASE_URL)
 
 
-def precios(modelo: str) -> tuple[float, float]:
-    """(entrada, salida) en dólares por token. (0, 0) si no se pudo averiguar."""
+def precios(modelo: str) -> tuple[float, float] | None:
+    """(entrada, salida) en dólares por token, o `None` si no se pudo averiguar.
+
+    `None` y `(0, 0)` son cosas distintas: lo segundo es un modelo gratis de verdad, y hay
+    alguno en la lista. Decirle a Axel «no pude consultar el precio» cuando el modelo es
+    gratis es tan falso como decirle «gratis» cuando no se sabe.
+    """
     if modelo not in _PRECIOS:
         try:
             import requests
@@ -121,7 +130,8 @@ def precios(modelo: str) -> tuple[float, float]:
                 _PRECIOS[m["id"]] = (float(p.get("prompt") or 0), float(p.get("completion") or 0))
         except Exception:
             pass
-        _PRECIOS.setdefault(modelo, (0.0, 0.0))
+        if modelo not in _PRECIOS:
+            return None      # no se cachea el fallo: la próxima vez se vuelve a intentar
     return _PRECIOS[modelo]
 
 
@@ -129,9 +139,11 @@ def _uso_de(resp, modelo: str, segundos: float) -> Uso:
     u = getattr(resp, "usage", None)
     entrada = int(getattr(u, "prompt_tokens", 0) or 0)
     salida = int(getattr(u, "completion_tokens", 0) or 0)
-    pe, ps = precios(modelo)
+    tarifa = precios(modelo)
+    pe, ps = tarifa or (0.0, 0.0)
     return Uso(modelo=modelo, tokens_entrada=entrada, tokens_salida=salida,
-               dolares=entrada * pe + salida * ps, segundos=segundos)
+               dolares=entrada * pe + salida * ps, segundos=segundos,
+               precio_conocido=tarifa is not None)
 
 
 def _parse_json(texto: str) -> dict:
