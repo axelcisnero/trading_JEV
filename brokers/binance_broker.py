@@ -226,7 +226,7 @@ class BinanceBroker(Broker):
                          mensaje="Salidas puestas: take profit y stop loss, la que salte "
                                  "primero cancela la otra.")
 
-    def cancel_open(self, simbolo: str) -> Resultado:
+    def _cancelar_abiertas(self, simbolo: str) -> Resultado:
         """Cancela todo lo abierto del símbolo, listas OCO incluidas."""
         try:
             r = self._pedir("DELETE", "/v3/openOrders", {"symbol": simbolo})

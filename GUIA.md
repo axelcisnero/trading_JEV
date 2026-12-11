@@ -28,7 +28,7 @@ Los **ajustes avanzados** son para afinar umbrales. Si no sabes qué son, no los
 
 ## 3. Analizar
 
-1. Elige la **moneda** y la **temporalidad** (4 horas es un buen punto de partida).
+1. Elige la **moneda** y la **temporalidad** (1 hora es un buen punto de partida).
 2. Di cuánto aguantarías la operación: horas, días o semanas.
 3. Si leíste noticias o viste movimiento en redes, ábrelo y **pégalo**. Puedes subir también una
    captura de tu gráfico. Es opcional, pero cuanto más contexto, mejor decide Jev.
@@ -86,7 +86,7 @@ Hasta entonces, montos mínimos.
 |---|---|
 | «Falta la clave de Jev» | La clave no está puesta en esta computadora. En la pestaña **Ayuda** de la app está el comando para dejarla puesta. |
 | «No pude leer el mercado» | O no hay internet, o el par no existe. Se escribe junto y en mayúsculas: `BTCUSDT`. |
-| «Capital insuficiente para el mínimo de Binance» | Con ese dinero y ese stop no se llega al mínimo de 5 USDT. Sube el dinero o usa una temporalidad mayor. |
+| «Capital insuficiente para el mínimo de Binance» | Con ese dinero y ese stop no se llega al mínimo de 5 USDT. Sube el dinero, o baja la temporalidad: cuanto **más corta** es la vela, más cerca queda el stop y **mayor** sale la orden. Medido con 10 USDT en BTCUSDT: con velas de 1 hora salen 6,73 USDT y pasa; con las de 4 horas solo 2,59 y no llega. |
 | La ventana negra se cierra sola | Falta Python. Instálalo desde python.org marcando «Add python.exe to PATH» y vuelve a dar doble clic. |
 
 ## Lo que nunca hace la app

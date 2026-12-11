@@ -708,7 +708,9 @@ def app_con_broker(app, monkeypatch):
         def _enviar_salidas(self, orden):
             return Resultado(ok=True, mensaje="salidas puestas")
 
-        def cancel_open(self, simbolo):
+        def _cancelar_abiertas(self, simbolo):
+            # Se implementa el metodo de dentro, no `cancel_open`: asi el doble pasa por la
+            # misma puerta que los brokers de verdad en vez de saltarsela.
             return Resultado(ok=True, mensaje=f"Canceladas 0 órdenes de {simbolo}.")
 
         def get_order(self, simbolo, id_broker):
@@ -936,14 +938,36 @@ def _opciones_de_entorno(at):
     return []
 
 
-def test_con_el_dinero_real_apagado_no_aparece_en_la_pantalla(app, monkeypatch):
+def _app_con_interruptor(monkeypatch, tmp_path, encendido: bool):
+    """La app levantada con TRADING_ENABLED fijado, no el de la maquina.
+
+    Tiene que fijarse ANTES de correr la app, asi que no sirve el fixture `app`: cuando
+    llega al cuerpo del test, la pantalla ya se pinto. Sin esto la prueba leia el
+    interruptor del PC y se ponia roja en una maquina con el real encendido, sin que nada
+    estuviera mal. Y la GUIA le explica a Axel justo como encenderlo.
+    """
+    import streamlit as st
+    from streamlit.testing.v1 import AppTest
+
+    monkeypatch.setattr("config.JOURNAL_DB", str(tmp_path / "bitacora.db"))
+    monkeypatch.setattr("config.jev_key_available", lambda: True)
+    monkeypatch.setattr("config.trading_real_habilitado", lambda: encendido)
+    simular_mercados(monkeypatch)
+    monkeypatch.setattr("jev.ask", lambda state, *a, **k: (ANSWERS, DEBUG))
+    monkeypatch.setattr(st, "secrets", SecretosFalsos(falla=True))
+    monkeypatch.setattr("auth.login_obligatorio", lambda: False)
+    st.cache_data.clear()
+    return AppTest.from_file(APP, default_timeout=60).run()
+
+
+def test_con_el_dinero_real_apagado_no_aparece_en_la_pantalla(monkeypatch, tmp_path):
     """Axel pidió el 11-12-2026 que la app opere SOLO con dinero de mentira por ahora.
 
     El bróker ya rechaza una orden real con el interruptor apagado, pero eso es la segunda
     barrera. Esta prueba fija la primera: que el entorno real ni siquiera se pueda elegir, para
     que nadie lo seleccione por error delante de un salón lleno de gente.
     """
-    at, _ = app
+    at = _app_con_interruptor(monkeypatch, tmp_path, encendido=False)
     etiquetas = _opciones_de_entorno(at)
 
     assert etiquetas, "no se encontró el selector de entorno"
@@ -955,21 +979,9 @@ def test_el_real_vuelve_a_aparecer_solo_si_se_enciende_el_interruptor(monkeypatc
     """La otra mitad: que la prueba de arriba no pase por un motivo equivocado.
 
     Sin esto, borrar el filtro de la pantalla dejaria la primera verde igualmente si el real
-    hubiese desaparecido por cualquier otra razón.
+    hubiese desaparecido por cualquier otra razon.
     """
-    import streamlit as st
-    from streamlit.testing.v1 import AppTest
-
-    monkeypatch.setattr("config.JOURNAL_DB", str(tmp_path / "bitacora.db"))
-    monkeypatch.setattr("config.jev_key_available", lambda: True)
-    monkeypatch.setattr("config.trading_real_habilitado", lambda: True)
-    simular_mercados(monkeypatch)
-    monkeypatch.setattr("jev.ask", lambda state, *a, **k: (ANSWERS, DEBUG))
-    monkeypatch.setattr(st, "secrets", SecretosFalsos(falla=True))
-    monkeypatch.setattr("auth.login_obligatorio", lambda: False)
-
-    st.cache_data.clear()
-    at = AppTest.from_file(APP, default_timeout=60).run()
+    at = _app_con_interruptor(monkeypatch, tmp_path, encendido=True)
 
     assert any("REAL" in e for e in _opciones_de_entorno(at)), \
         "con TRADING_ENABLED encendido el real sí debe poder elegirse"

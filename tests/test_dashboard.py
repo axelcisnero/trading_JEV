@@ -109,3 +109,60 @@ def test_la_confianza_uno_entra_en_el_tramo_alto():
     """El borde: Jev devuelve 1.0 y con un tramo [0,7; 1) se caería de la tabla."""
     c = db.por_confianza(tabla([{"confianza": 1.0, "auto_estado": ev.GANO}]))
     assert c.set_index("confianza de Jev").loc["alta (0,7–1)", "decisiones"] == 1
+
+
+# ---------------- La vara con que se compara contra el azar ----------------
+
+def test_la_linea_base_usa_el_horizonte_de_la_decision_no_uno_fijo():
+    """El número que se proyecta en la presentación, y el que mas facil es falsear.
+
+    `días (swing)` y `cripto` estaban escritos a mano, y la temporalidad salia de la fila
+    mas vieja. Mientras todo arrancaba en 4h+swing coincidia de casualidad; desde que arranca
+    en 1h+intradia (#28), no. Medido en BTCUSDT: al azar sale ~85 % con 12 velas de 1h y
+    ~77 % con 30 de 4h. Ocho puntos, y hacia el lado que halaga.
+    """
+    t = tabla([{"simbolo": "BTCUSDT", "timeframe": "1h", "horizonte": "horas (intradía)",
+                "tipo_de_activo": "cripto", "auto_estado": ev.GANO, "auto_pnl": 1.0}] * 3)
+    assert db._vara(t) == ("1h", "horas (intradía)", "cripto")
+
+
+def test_con_temporalidades_mezcladas_no_se_inventa_una_referencia():
+    """Mezclar 1h y 4h y compararlas contra una sola linea base da un numero sin sentido.
+
+    Antes que enseñar ese numero, no se enseña ninguno: es la regla de siempre del tablero.
+    """
+    t = tabla([{"simbolo": "BTCUSDT", "timeframe": "1h", "horizonte": "horas (intradía)",
+                "tipo_de_activo": "cripto", "auto_estado": ev.GANO, "auto_pnl": 1.0},
+               {"simbolo": "BTCUSDT", "timeframe": "4h", "horizonte": "días (swing)",
+                "tipo_de_activo": "cripto", "auto_estado": ev.GANO, "auto_pnl": 1.0}])
+    assert db._vara(t) is None
+
+
+def test_una_accion_no_se_compara_contra_la_linea_base_de_una_cripto():
+    t = tabla([{"simbolo": "AAPL", "timeframe": "1h", "horizonte": "horas (intradía)",
+                "tipo_de_activo": "accion", "auto_estado": ev.GANO, "auto_pnl": 1.0}] * 2)
+    assert db._vara(t) == ("1h", "horas (intradía)", "accion")
+
+
+def test_el_tablero_recibe_el_horizonte_desde_la_bitacora(tmp_path, monkeypatch):
+    """`horizonte` y `tipo_de_activo` no son columnas: viven dentro del JSON de `state`.
+
+    Si `journal.evaluadas()` deja de traerlos, `_vara` devuelve None y la comparación
+    desaparece sin que nadie se entere. Esta prueba une las dos piezas.
+    """
+    import config, journal
+
+    monkeypatch.setattr(config, "JOURNAL_DB", str(tmp_path / "b.db"))
+    estado = {"horizonte": "horas (intradía)", "tipo_de_activo": "cripto"}
+    id_ = journal.guardar("BTCUSDT", "1h",
+                          {"accion": "COMPRAR", "entrada": 100.0, "stop": 90.0,
+                           "take_profit": 120.0, "cantidad": 1.0, "confianza": 0.8,
+                           "puntaje": 70.0},
+                          {}, estado)
+    journal.anotar_veredicto(id_, ev.Veredicto(ev.GANO, velas=5, pnl=20.0,
+                                               detalle="tocó el objetivo"))
+
+    df = journal.evaluadas()
+    assert list(df.horizonte) == ["horas (intradía)"]
+    assert list(df.tipo_de_activo) == ["cripto"]
+    assert db._vara(df) == ("1h", "horas (intradía)", "cripto")

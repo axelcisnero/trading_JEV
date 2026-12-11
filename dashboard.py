@@ -90,6 +90,29 @@ def curva_pnl(df: pd.DataFrame) -> pd.DataFrame:
 
 # ------------------------------------------------------------------ pantalla
 
+def _vara(trozo) -> tuple[str, str, str] | None:
+    """Con qué temporalidad, horizonte y tipo comparar, o None si no hay una sola.
+
+    Mezclar decisiones de 1h con otras de 4h y compararlas todas contra una única línea base
+    da un número que no significa nada. Antes que enseñar ese número, no se enseña ninguno:
+    es la misma regla de siempre, «el tablero nunca enseña un número que no sabe».
+    """
+    def _unico(columna, por_defecto=None):
+        if columna not in trozo:
+            return por_defecto
+        valores = {str(v) for v in trozo[columna].dropna() if str(v).strip()}
+        if len(valores) == 1:
+            return valores.pop()
+        return None if valores else por_defecto
+
+    tf = _unico("timeframe")
+    horizonte = _unico("horizonte")
+    tipo = _unico("tipo_de_activo", "cripto")
+    if not tf or not horizonte or not tipo:
+        return None
+    return tf, horizonte, tipo
+
+
 def pintar() -> None:
     """La pestaña entera."""
     st.subheader("¿Está funcionando esto?")
@@ -129,8 +152,22 @@ def pintar() -> None:
             rs = resumen_de(trozo)
             if rs.win_rate is None:
                 continue
-            tf = str(trozo.timeframe.dropna().iloc[0]) if trozo.timeframe.notna().any() else "4h"
-            base = _linea_base(simbolo, tf, "días (swing)", "cripto")
+            # La vara tiene que ser la MISMA con que se tomó la decisión. Antes el horizonte
+            # y el tipo estaban escritos a mano («días (swing)», «cripto») y la temporalidad
+            # salía de la fila más vieja. Mientras todo arrancaba en 4h+swing coincidía de
+            # casualidad; desde que arranca en 1h+intradía, no. Medido en BTCUSDT: al azar
+            # sale 85 % con 12 velas de 1h y 77 % con 30 de 4h. Ocho puntos de diferencia, y
+            # hacia el lado que halaga: enseñaría «le saca 5 puntos al azar» cuando la cuenta
+            # buena dice «3 por debajo».
+            vara = _vara(trozo)
+            if vara is None:
+                st.info(f"**{simbolo}: {rs.win_rate:.0f}%.** No se enseña la comparación con "
+                        f"el azar porque estas decisiones se tomaron con temporalidades u "
+                        f"horizontes distintos, y entonces no hay una sola referencia que "
+                        f"valga. Filtra por una temporalidad para verla.")
+                continue
+            tf, horizonte, tipo = vara
+            base = _linea_base(simbolo, tf, horizonte, tipo)
             if base is None:
                 continue
             margen = rs.win_rate - base

@@ -44,6 +44,19 @@ Las fechas van en `AAAA-MM-DD`. El detalle de qué hizo cada agente está en
   alguien quitara ese filtro, se pondrían rojas (#26).
 
 ### Corregido
+- **El tablero comparaba tu acierto contra la vara equivocada, y a tu favor.** El horizonte de
+  la «línea base del azar» estaba escrito a mano como «días (swing)». Desde que la app arranca
+  en intradía de 1h, eso dejó de coincidir: al azar sale **85 %** con 12 velas de 1h y **77 %**
+  con 30 de 4h. Con un acierto del 82 % te habría dicho «le saca 5 puntos al azar» cuando la
+  cuenta buena dice «3 por debajo» (#32).
+- Si mezclas decisiones de temporalidades distintas, ya no se inventa una referencia: no enseña
+  comparación y te dice por qué (#32).
+- **Cancelar órdenes abiertas no pasaba por el interruptor del dinero real.** Cancelar en una
+  posición viva le quita el stop y el objetivo, así que ahora se niega igual que al colocar
+  (#32).
+- El consejo de la GUIA para el mínimo de Binance estaba **al revés**: decía «usa una
+  temporalidad mayor» cuando con velas más cortas la orden sale mayor. Medido con 10 USDT en
+  BTCUSDT: 1h da 6,73 y pasa; 4h da 2,59 y no llega (#32).
 - La medida de si acertaban los «no comprar» **no servía, y se midió**: echándolo a cara o cruz
   ya sacaba 56 % en BTCUSDT, o sea que el número medía el mercado y no al sistema. Ahora se
   juzga con la misma vara que una compra (#6).
