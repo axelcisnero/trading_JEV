@@ -128,6 +128,9 @@ def decidir(a: dict, ind: dict, filtros: dict, perfil: Perfil, simbolo: str,
         "accion": "COMPRAR",
         "entrada": float(entrada), "stop": float(stop), "stop_limite": float(stop_limite),
         "take_profit": float(tp), "cantidad": float(qty), "notional": float(notional),
+        # Lo que quedará para vender tras la comisión. Ya se usaba en los pasos a mano; ahora
+        # también lo necesita la OCO automática, que si no vende más de lo que hay.
+        "cantidad_venta": float(qty_venta), "quote": quote,
         "perdida_max": float(perdida), "ganancia_obj": float(ganancia),
     })
     resultado = (f"Resultado: si salta el stop pierdes ≈ **{perdida:.2f} {quote}**; "

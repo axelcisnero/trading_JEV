@@ -63,6 +63,33 @@ Alpaca, de verdad: orden bracket de 3 acciones de Ford con las dos salidas colga
 reintento tras cancelar colocando una nueva, y `cancel_open` dejando la cuenta a cero. Todo con
 dinero de mentira, y la cuenta quedó limpia.
 
+**Lo que encontró la revisión, y que era peor que lo anterior.** Doce bloqueantes; los que
+podían costar dinero:
+
+- **`MAX_ORDER_USD=nan` desactivaba el tope en silencio**, porque `60 > nan` es `False`. Lo
+  mismo `inf`. Y se leía con `os.getenv`, que no mira el registro del usuario, que es como se
+  configuran las variables en el PC de Axel: un tope que no se aplica porque la consola es
+  vieja. Ahora se lee como los secretos y se valida; ante cualquier cosa rara, el valor por
+  defecto, que protege.
+- **La OCO vendía la cantidad comprada, no la que queda tras la comisión.** `decision.py` ya
+  calculaba `qty_venta` (un 0,1% menos) y lo enseñaba en los pasos a mano; la OCO automática
+  lo ignoraba. Resultado: «insufficient balance» y la posición abierta sin protección.
+- **Una consulta de estado fallida borraba el identificador de la orden en la bitácora**,
+  porque se anotaba el resultado sin mirar si había salido bien. Sin identificador, el panel
+  volvía a ofrecer «Enviar orden»: dos compras.
+- **`_buscar` devolvía `None` tanto para «no existe» como para «no pude preguntar»**, y el
+  código asumía lo primero y reintentaba con un id nuevo. Con un timeout o un límite de
+  peticiones, eso son dos compras. Ahora hay una excepción aparte y, ante la duda, no se manda
+  nada. Es la misma clase de error que yo mismo había descrito en esta entrada un rato antes,
+  cometido en la línea siguiente.
+- **El tope en dólares se comparaba con un importe en la moneda del par.** Con ETHBTC, «0.001
+  BTC» contra «50 USD» dejaba el tope inoperante por un factor de cien mil. Ahora, si el par no
+  cotiza contra un dólar, no se opera.
+- **La confirmación no estaba atada a los números.** Marcar la casilla, cambiar el dinero y
+  darle a enviar mandaba una cantidad que Axel no había leído.
+- **Cancelar se lleva también el stop loss**, y era un botón suelto. Ahora avisa y pide una
+  casilla aparte: es la única acción de la pantalla que puede dejar una posición sin red.
+
 **Qué NO está probado.** Nada de Binance. No hay claves de testnet en el PC de Axel, así que
 los dos brókeres de Binance están escritos contra la documentación y cubiertos con simuladores,
 pero no han hablado con la API. La OCO usa `POST /v3/orderList/oco`, la vigente; la vieja

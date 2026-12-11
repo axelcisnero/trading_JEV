@@ -97,15 +97,38 @@ def test_con_cualquier_capital_el_tope_aguanta(capital, riesgo, monkeypatch, tmp
         assert orden.notional <= 50
 
 
-def test_ningun_broker_puede_sortear_la_comprobacion():
-    """`place_entry` es concreto: lo que se implementa es `_enviar_entrada`.
+def test_ninguna_subclase_sobrescribe_las_puertas():
+    """`place_entry` y `place_exits` son concretos en la base y nadie los pisa.
 
-    Si algún día alguien escribe un bróker nuevo, no tiene dónde saltarse el tope sin
-    sobrescribir `place_entry` a propósito, que es un cambio que se ve en la revisión.
+    Se recorren TODAS las subclases, no una lista escrita a mano, para que un bróker nuevo
+    no pueda colarse sin que este test se entere.
     """
-    assert "place_entry" not in BinanceBroker.__dict__
-    assert "place_entry" not in AlpacaBroker.__dict__
-    assert "_comprobar" in Broker.place_entry.__code__.co_names
+    def todas(cls):
+        for sub in cls.__subclasses__():
+            yield sub
+            yield from todas(sub)
+
+    subclases = list(todas(Broker))
+    assert len(subclases) >= 2, "si no hay subclases, este test no prueba nada"
+    for sub in subclases:
+        for puerta in ("place_entry", "place_exits", "_comprobar", "revisar"):
+            assert puerta not in sub.__dict__, f"{sub.__name__} sobrescribe {puerta}"
+
+
+def test_las_dos_puertas_comprueban_de_verdad():
+    """No se mira el código: se cuenta si `_comprobar` corrió."""
+    corridas = []
+
+    class Espia(BinanceBroker):
+        def _comprobar(self, orden):
+            corridas.append(orden)
+            super()._comprobar(orden)
+
+    b = Espia(ENTORNOS["binance_testnet"])
+    b._sesion = Transporte(Respuesta({"orderId": 1}), Respuesta({"orderListId": 2}))
+    b.place_entry(PEQUENA)
+    b.place_exits(PEQUENA)
+    assert len(corridas) == 2
 
 
 def test_el_real_esta_apagado_por_defecto():
@@ -459,3 +482,88 @@ def test_alpaca_reintenta_si_la_anterior_estaba_cancelada():
 
     assert r.ok and r.id_broker == "nueva"
     assert t.llamadas[-1]["json"]["client_order_id"] != t.llamadas[0]["json"]["client_order_id"]
+
+
+# ---------------- Ante la duda, no se manda otra ----------------
+#
+# `_buscar` devolviendo None significaba a la vez «no existe» y «no pude preguntar». El
+# código asumía lo primero y reintentaba con un id nuevo: con un timeout o un límite de
+# peticiones, eso son DOS compras.
+
+@pytest.mark.parametrize("fallo", [
+    Respuesta({"code": -1003, "msg": "Too many requests."}, 429),
+    Respuesta({"code": -2015, "msg": "Invalid API-key, IP, or permissions."}, 401),
+    Respuesta({"msg": "gateway timeout"}, 504),
+])
+def test_si_no_se_puede_comprobar_no_se_manda_otra(fallo):
+    t = Transporte(Respuesta({"code": -2010, "msg": "Duplicate order sent."}, 400), fallo)
+    r = binance(t).place_entry(PEQUENA)
+
+    assert not r.ok
+    assert r.estado == "en_duda"
+    assert "NO he mandado otra" in r.mensaje
+    assert len(t.llamadas) == 2, "no hubo un tercer intento"
+
+
+def test_si_la_red_se_cae_al_comprobar_tampoco():
+    class Caido(Transporte):
+        def request(self, metodo, url, **kw):
+            self.llamadas.append({"metodo": metodo, "url": url, **kw})
+            if len(self.llamadas) == 1:
+                return Respuesta({"code": -2010, "msg": "Duplicate order sent."}, 400)
+            raise OSError("la red se fue")
+
+    t = Caido()
+    r = binance(t).place_entry(PEQUENA)
+    assert not r.ok and r.estado == "en_duda"
+    assert len(t.llamadas) == 2
+
+
+def test_alpaca_solo_toma_el_404_como_no_existe():
+    t = Transporte(Respuesta({"message": "client_order_id must be unique"}, 422),
+                   Respuesta({"message": "forbidden"}, 403))
+    entera = Orden(**{**PEQUENA.__dict__, "cantidad": 2.0, "precio": 20.0, "notional": 40.0,
+                      "stop": 18.0, "stop_limite": 17.9, "take_profit": 25.0})
+    r = alpaca(t).place_entry(entera)
+
+    assert not r.ok and r.estado == "en_duda"
+
+
+# ---------------- Números que no cuadran ----------------
+
+def test_la_oco_vende_lo_que_quedara_tras_la_comision():
+    """`decision.py` calcula una cantidad de venta menor. Venderla entera deja la OCO sin saldo."""
+    import urllib.parse
+
+    t = Transporte(Respuesta({"orderListId": 1, "listOrderStatus": "EXECUTING"}))
+    orden = Orden(**{**PEQUENA.__dict__, "cantidad": 0.001, "cantidad_venta": 0.00099})
+    binance(t).place_exits(orden)
+
+    p = dict(urllib.parse.parse_qsl(t.llamadas[0]["url"].split("?", 1)[1]))
+    assert float(p["quantity"]) == 0.00099, "lo que habrá, no lo que se compró"
+
+
+def test_el_objetivo_tiene_que_estar_por_encima_de_la_entrada():
+    with pytest.raises(OrdenRechazada, match="nace perdiendo"):
+        binance().place_entry(Orden(**{**PEQUENA.__dict__, "take_profit": 55_000.0}))
+
+
+def test_el_limite_del_stop_no_puede_estar_por_encima_del_disparo():
+    with pytest.raises(OrdenRechazada, match="no se ejecutaría"):
+        binance().place_entry(Orden(**{**PEQUENA.__dict__, "stop_limite": 54_500.0}))
+
+
+@pytest.mark.parametrize("quote", ["BTC", "ETH", "BNB"])
+def test_un_par_que_no_cotiza_en_dolares_no_se_opera(quote):
+    """El tope está en dólares. Con ETHBTC, «0.001 BTC» vs «50 USD» lo deja inoperante."""
+    with pytest.raises(OrdenRechazada, match="no en dólares"):
+        binance().place_entry(Orden(**{**PEQUENA.__dict__, "quote": quote}))
+
+
+def test_el_tope_se_lee_cada_vez_y_la_basura_no_lo_anula(monkeypatch):
+    """`60 > nan` es False: un nan en la variable desactivaba el tope en silencio."""
+    import config
+
+    for basura in ("nan", "inf", "-5", "0", "abc"):
+        monkeypatch.setattr(config, "_leer_variable", lambda n, v=basura: v)
+        assert config._tope_por_orden() == config.TOPE_POR_DEFECTO, basura

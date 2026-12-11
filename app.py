@@ -308,10 +308,19 @@ def panel_de_la_orden(d: dict, r: dict, entorno, divisa: str) -> None:
     no es `brokers.base.Broker._comprobar`.
     """
     id_bitacora = r.get("journal_id")
-    ya = journal.orden_de(id_bitacora) if id_bitacora else None
 
     with st.container(border=True):
         st.markdown(f"#### Poner la orden en {entorno.etiqueta}")
+
+        if not id_bitacora:
+            # Sin fila en la bitácora no hay dónde anotar la orden, y sin eso recargar la
+            # página volvería a ofrecer mandarla. Sin la protección no se ofrece el botón.
+            st.warning("No pude guardar esta operación en la bitácora, y sin eso no puedo "
+                       "garantizar que no se mande dos veces. Abajo tienes los pasos para "
+                       "ponerla a mano.")
+            return
+
+        ya = journal.orden_de(id_bitacora)
 
         if ya:
             st.success(f"Ya mandaste esta operación a **{brokers.ENTORNOS[ya['entorno']].etiqueta}**. "
@@ -325,9 +334,15 @@ def panel_de_la_orden(d: dict, r: dict, entorno, divisa: str) -> None:
             st.warning("Faltan las claves de este entorno, así que la orden no se puede "
                        "mandar desde aquí. Abajo tienes los pasos para ponerla a mano.")
             return
+        es_cripto = r.get("tipo_activo", "cripto") == "cripto"
+        if es_cripto != entorno.clave.startswith("binance"):
+            st.error(f"**{r['simbolo']}** es {'cripto' if es_cripto else 'una acción'} y "
+                     f"{entorno.etiqueta.split('—')[0].strip()} no opera eso. Cambia el "
+                     f"entorno en la barra lateral.")
+            return
         # Se le pregunta al bróker por qué no, sin mandar nada: así el motivo sale antes de
         # que Axel confirme, y es exactamente el mismo que saldría al mandarla.
-        orden = brokers.Orden.desde_decision(r["simbolo"], d)
+        orden = brokers.Orden.desde_decision(r["simbolo"], d, r.get("filtros"))
         try:
             pega = brokers.crear(entorno.clave).revisar(orden)
         except Exception as e:
@@ -350,16 +365,20 @@ def panel_de_la_orden(d: dict, r: dict, entorno, divisa: str) -> None:
         else:
             coincide = True
 
-        confirmado = st.checkbox("Confirmo esta orden", key=f"confirmo_{id_bitacora}")
+        # La casilla va atada a ESTOS números y a ESTE entorno. Cambiar el dinero recalcula
+        # la decisión en el rerun, y una confirmación que sobrevive a eso estaría
+        # confirmando algo que Axel no leyó.
+        sello = f"{id_bitacora}_{entorno.clave}_{hash(_huella(d))}"
+        confirmado = st.checkbox("Confirmo esta orden", key=f"confirmo_{sello}")
         puede = confirmado and coincide
         if st.button("Enviar orden", type="primary", disabled=not puede,
-                     key=f"enviar_{id_bitacora}"):
+                     key=f"enviar_{sello}"):
             _enviar(d, r, entorno, id_bitacora)
             st.rerun()
         if confirmado and not coincide:
             st.caption("Falta escribir el símbolo.")
 
-        _boton_de_cancelar(r["simbolo"], entorno)
+        _boton_de_cancelar(r["simbolo"], entorno, hay_posicion=False)
 
 
 def _segundo_paso(d: dict, r: dict, entorno, ya: dict) -> None:
@@ -380,6 +399,11 @@ def _segundo_paso(d: dict, r: dict, entorno, ya: dict) -> None:
         except Exception as e:
             st.error("No pude preguntarle al bróker: " + config.redact(str(e)))
             return
+        if not res.ok:
+            # Una consulta fallida NO puede borrar el id de la orden: si lo borrara,
+            # `orden_de` devolvería None y el panel ofrecería comprar otra vez.
+            st.error("No pude comprobar el estado: " + fuera(res.mensaje))
+            return
         journal.anotar_orden(r["journal_id"], entorno.clave, res, ya.get("orden_cliente_id", ""))
         st.rerun()
 
@@ -389,11 +413,15 @@ def _segundo_paso(d: dict, r: dict, entorno, ya: dict) -> None:
         return
 
     st.markdown(f"La compra ya se llenó. Falta protegerla: take profit en "
-                f"**{d['take_profit']:g}** y stop loss en **{d['stop']:g}**.")
-    if st.button("Poner las dos salidas (OCO)", type="primary", key=f"oco_{ya['orden_id']}"):
+                f"**{d['take_profit']:g}** y stop loss en **{d['stop']:g}**, sobre "
+                f"**{d.get('cantidad_venta') or d['cantidad']:g}** (un pelo menos de lo "
+                f"comprado, por la comisión).")
+    confirmada = st.checkbox("Confirmo estas salidas", key=f"confirmo_oco_{ya['orden_id']}")
+    if st.button("Poner las dos salidas (OCO)", type="primary", disabled=not confirmada,
+                 key=f"oco_{ya['orden_id']}"):
         from brokers.binance_broker import id_de_orden
 
-        orden = brokers.Orden.desde_decision(r["simbolo"], d)
+        orden = brokers.Orden.desde_decision(r["simbolo"], d, r.get("filtros"))
         orden = brokers.Orden(**{**orden.__dict__, "cliente_id": id_de_orden(orden, "oco")})
         try:
             with st.spinner("Poniendo las salidas…"):
@@ -404,14 +432,17 @@ def _segundo_paso(d: dict, r: dict, entorno, ya: dict) -> None:
         except Exception as e:
             st.error("No pude hablar con el bróker: " + config.redact(str(e)))
             return
-        (st.success if res.ok else st.error)(res.mensaje)
+        if res.ok and res.id_broker:
+            journal.anotar_orden(r["journal_id"], entorno.clave, res,
+                                 ya.get("orden_cliente_id", ""))
+        (st.success if res.ok else st.error)(fuera(res.mensaje))
 
 
 def _enviar(d: dict, r: dict, entorno, id_bitacora) -> None:
     """Manda la entrada y anota lo que contestó el bróker."""
     from brokers.binance_broker import id_de_orden
 
-    orden = brokers.Orden.desde_decision(r["simbolo"], d)
+    orden = brokers.Orden.desde_decision(r["simbolo"], d, r.get("filtros"))
     cliente_id = id_de_orden(orden)
     orden = brokers.Orden(**{**orden.__dict__, "cliente_id": cliente_id})
     try:
@@ -419,22 +450,38 @@ def _enviar(d: dict, r: dict, entorno, id_bitacora) -> None:
         with st.spinner("Mandando la orden…"):
             res = broker.place_entry(orden)
     except brokers.OrdenRechazada as e:
-        st.error(str(e))
+        ss[f"resultado_orden_{id_bitacora}"] = {"ok": False, "mensaje": str(e),
+                                                "estado": "rechazada"}
         return
     except Exception as e:
-        st.error("No pude hablar con el bróker: " + config.redact(str(e)))
+        # Se guarda en vez de pintarse: el `st.rerun()` de quien llama borraría un `st.error`
+        # de aquí, y una pantalla idéntica tras un fallo invita a volver a pulsar.
+        ss[f"resultado_orden_{id_bitacora}"] = {
+            "ok": False, "estado": "error",
+            "mensaje": "No pude hablar con el bróker: " + config.redact(str(e))}
         return
 
-    if id_bitacora:
+    if res.ok and res.id_broker:
+        # Solo si de verdad hay una orden. Anotar un fallo borraría el identificador de una
+        # orden anterior que sí existe, y el panel volvería a ofrecer mandarla: dos compras.
         journal.anotar_orden(id_bitacora, entorno.clave, res, cliente_id)
     ss[f"resultado_orden_{id_bitacora}"] = {"ok": res.ok, "mensaje": res.mensaje,
                                             "estado": res.estado}
 
 
-def _boton_de_cancelar(simbolo: str, entorno) -> None:
+def _boton_de_cancelar(simbolo: str, entorno, hay_posicion: bool = False) -> None:
+    """Cancelar también se lleva el stop loss y el take profit, que es lo que protege.
+
+    Por eso lleva su propia casilla: es la única acción de esta pantalla que puede dejar una
+    posición abierta sin red.
+    """
     if not entorno.disponible:
         return
-    if st.button(f"Cancelar órdenes abiertas de {simbolo}", key=f"cancelar_{simbolo}"):
+    st.caption("Cancelar se lleva también el take profit y el stop loss. Si ya compraste, la "
+               "posición se queda sin protección hasta que pongas otra.")
+    seguro = st.checkbox("Sé que esto quita la protección", key=f"seguro_cancelar_{simbolo}")
+    if st.button(f"Cancelar órdenes abiertas de {simbolo}", disabled=not seguro,
+                 key=f"cancelar_{simbolo}"):
         try:
             res = brokers.crear(entorno.clave).cancel_open(simbolo)
         except Exception as e:
@@ -481,17 +528,17 @@ with st.sidebar:
     perfil = dec.Perfil(capital=capital, **cfg)
     st.info(f"Si salta el stop pierdes como mucho "
             f"**{capital * cfg['riesgo_pct'] / 100:.2f} {divisa}**.")
-    if capital > config.MAX_ORDER_USD:
+    if capital > config._tope_por_orden():
         # Se dice aquí y no después de analizar: enterarse al final de que la orden no se
         # puede mandar, con los números ya delante, es la peor forma de enterarse.
         st.warning(f"Con {capital:.0f} {divisa} la orden puede pasar del tope de "
-                   f"{config.MAX_ORDER_USD:.0f} USD por orden, y entonces habrá que ponerla "
+                   f"{config._tope_por_orden():.0f} USD por orden, y entonces habrá que ponerla "
                    f"a mano. El tope se sube con la variable MAX_ORDER_USD.")
 
     st.divider()
     st.markdown("**Dónde van las órdenes**")
     entornos_posibles = [c for c, e in brokers.ENTORNOS.items()
-                         if not e.es_real or config.TRADING_ENABLED]
+                         if not e.es_real or config.trading_real_habilitado()]
     entorno_clave = st.radio(
         "Entorno", entornos_posibles, key="entorno", label_visibility="collapsed",
         format_func=lambda c: brokers.ENTORNOS[c].etiqueta,
@@ -502,8 +549,8 @@ with st.sidebar:
                  "dinero.", icon="🔴")
     if not entorno.disponible:
         st.warning(f"Faltan las claves de este entorno. Mira la pestaña Ayuda.")
-    st.caption(f"Tope por orden: {config.MAX_ORDER_USD:.0f} USD."
-               + ("" if config.TRADING_ENABLED
+    st.caption(f"Tope por orden: {config._tope_por_orden():.0f} USD."
+               + ("" if config.trading_real_habilitado()
                   else " El dinero real está apagado (TRADING_ENABLED)."))
 
     st.divider()

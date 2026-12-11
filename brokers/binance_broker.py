@@ -39,7 +39,8 @@ import urllib.parse
 import requests
 
 import config
-from brokers.base import Broker, Entorno, Orden, OrdenRechazada, Resultado
+from brokers.base import (Broker, Entorno, NoPudePreguntar, Orden,
+                          OrdenRechazada, Resultado)
 
 TIEMPO_LIMITE = 15
 RECV_WINDOW = 5000
@@ -119,7 +120,18 @@ class BinanceBroker(Broker):
             except _ErrorDeBinance as e:
                 if not e.es_duplicada:
                     return e.como_resultado(cliente_id)
-                previa = self._buscar(orden.simbolo, cliente_id)
+                try:
+                    previa = self._buscar(orden.simbolo, cliente_id)
+                except NoPudePreguntar as motivo:
+                    # No saberlo NO es «no existe». Mandar otra aquí es como se
+                    # acaba con dos compras.
+                    return Resultado(
+                        ok=False, estado="en_duda",
+                        crudo={"motivo": str(motivo)},
+                        mensaje="Binance dice que esa orden ya existe, pero no pude "
+                                "comprobar si sigue viva. NO he mandado otra, para no comprar "
+                                "dos veces. Mira tus órdenes abiertas antes de volver a "
+                                "intentarlo.")
                 if previa is not None and str(previa.get("status")) in VIVAS:
                     return Resultado(ok=True, id_broker=str(previa.get("orderId", "")),
                                      estado="ya_estaba", crudo=previa,
@@ -135,12 +147,21 @@ class BinanceBroker(Broker):
                                  "con números nuevos.")
 
     def _buscar(self, simbolo: str, cliente_id: str) -> dict | None:
-        """La orden que ya usó ese id, si Binance todavía la conoce."""
+        """La orden que ya usó ese id.
+
+        `None` significa «Binance dice que no existe», y solo eso. Si no se pudo preguntar
+        —red, permisos, límite de peticiones— se lanza `NoPudePreguntar`, porque tratar eso
+        como «no existe» y reintentar con un id nuevo es como se acaba con dos compras.
+        """
         try:
             return self._pedir("GET", "/v3/order",
                                {"symbol": simbolo, "origClientOrderId": cliente_id})
-        except _ErrorDeBinance:
-            return None
+        except _ErrorDeBinance as e:
+            if e.no_habia_nada:
+                return None
+            raise NoPudePreguntar(e.msg) from e
+        except Exception as e:                      # red: ni siquiera llegó la pregunta
+            raise NoPudePreguntar(str(e)) from e
 
     def _enviar_salidas(self, orden: Orden) -> Resultado:
         cliente_id = orden.cliente_id or id_de_orden(orden, "oco")
@@ -148,7 +169,8 @@ class BinanceBroker(Broker):
             r = self._pedir("POST", "/v3/orderList/oco", {
                 "symbol": orden.simbolo,
                 "side": "SELL",
-                "quantity": _texto(orden.cantidad),
+                # Lo que se podrá vender tras la comisión, no lo que se compró.
+                "quantity": _texto(orden.cantidad_venta or orden.cantidad),
                 "aboveType": "LIMIT_MAKER",
                 "abovePrice": _texto(orden.take_profit),
                 "belowType": "STOP_LOSS_LIMIT",

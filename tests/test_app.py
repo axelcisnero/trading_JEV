@@ -675,29 +675,32 @@ def app_con_broker(app, monkeypatch):
     monkeypatch.setattr(config, "get_secret", lambda n, **kw: f"falsa-{n}")
     # El tope de verdad (50) bloquea el escenario de estos tests, que son 99.64 USDT.
     # Eso lo prueba `test_una_orden_por_encima_del_tope_no_ofrece_el_boton`; aquí estorba.
-    monkeypatch.setattr(config, "MAX_ORDER_USD", 500.0)
+    monkeypatch.setattr(config, "_tope_por_orden", lambda: 500.0)
     enviadas = []
 
-    class BrokerFalso:
-        def __init__(self, clave):
-            self.clave = clave
+    class BrokerFalso(brokers.Broker):
+        """Hereda del Broker de verdad: así `revisar` y el tope son los reales, no una copia.
 
-        def revisar(self, orden):
-            tope = config.MAX_ORDER_USD
-            return (None if orden.notional <= tope else
-                    f"La orden son {orden.notional:.2f} USD y el tope por orden está en "
-                    f"{tope:.2f} USD.")
+        Lo único simulado es lo que habla con la API.
+        """
 
-        def place_entry(self, orden):
+        def _enviar_entrada(self, orden):
             enviadas.append(orden)
             return Resultado(ok=True, id_broker="12345", estado="NEW",
                              mensaje="Orden de compra puesta. Id 12345.",
                              crudo={"orderId": 12345})
 
+        def _enviar_salidas(self, orden):
+            return Resultado(ok=True, mensaje="salidas puestas")
+
         def cancel_open(self, simbolo):
             return Resultado(ok=True, mensaje=f"Canceladas 0 órdenes de {simbolo}.")
 
-    monkeypatch.setattr(brokers, "crear", lambda clave, **kw: BrokerFalso(clave))
+        def get_order(self, simbolo, id_broker):
+            return Resultado(ok=True, id_broker=id_broker, estado="NEW")
+
+    monkeypatch.setattr(brokers, "crear",
+                        lambda clave, **kw: BrokerFalso(brokers.ENTORNOS[clave], **kw))
     at, llamadas = app
     return at, enviadas
 
@@ -747,7 +750,7 @@ def test_despues_de_mandarla_no_se_puede_volver_a_mandar(app_con_broker):
 def test_el_entorno_real_no_aparece_si_esta_apagado(app_con_broker, monkeypatch):
     import config
 
-    monkeypatch.setattr(config, "TRADING_ENABLED", False)
+    monkeypatch.setattr(config, "trading_real_habilitado", lambda: False)
     at, _ = app_con_broker
     at = at.run()
 
@@ -758,7 +761,7 @@ def test_el_entorno_real_no_aparece_si_esta_apagado(app_con_broker, monkeypatch)
 def test_con_el_real_encendido_si_aparece_y_avisa(app_con_broker, monkeypatch):
     import config
 
-    monkeypatch.setattr(config, "TRADING_ENABLED", True)
+    monkeypatch.setattr(config, "trading_real_habilitado", lambda: True)
     at, _ = app_con_broker
     at = at.run()
 
@@ -772,7 +775,7 @@ def test_con_el_real_encendido_si_aparece_y_avisa(app_con_broker, monkeypatch):
 def test_en_real_hace_falta_escribir_el_simbolo(app_con_broker, monkeypatch):
     import config
 
-    monkeypatch.setattr(config, "TRADING_ENABLED", True)
+    monkeypatch.setattr(config, "trading_real_habilitado", lambda: True)
     at, enviadas = app_con_broker
     at = at.run()
     at = next(r for r in at.radio if r.key == "entorno").set_value("binance_real").run()
@@ -791,7 +794,7 @@ def test_en_real_hace_falta_escribir_el_simbolo(app_con_broker, monkeypatch):
 def test_una_orden_por_encima_del_tope_no_ofrece_el_boton(app_con_broker, monkeypatch):
     import config
 
-    monkeypatch.setattr(config, "MAX_ORDER_USD", 1.0)
+    monkeypatch.setattr(config, "_tope_por_orden", lambda: 1.0)
     at, enviadas = app_con_broker
     at = analizar(at.run())
 
@@ -799,3 +802,73 @@ def test_una_orden_por_encima_del_tope_no_ofrece_el_boton(app_con_broker, monkey
     assert any("tope" in str(e.value) for e in at.error)
     assert enviadas == []
 
+
+
+def test_sin_numero_de_bitacora_no_se_ofrece_mandar(app_con_broker, monkeypatch):
+    """Sin fila en la bitácora no hay dónde anotar la orden, y sin eso se podría duplicar."""
+    import journal
+
+    monkeypatch.setattr(journal, "guardar", lambda *a, **k: None)
+    at, enviadas = app_con_broker
+    at = analizar(at.run())
+
+    assert not [b for b in at.button if "Enviar orden" in b.label]
+    assert any("bitácora" in str(w.value) for w in at.warning)
+    assert enviadas == []
+
+
+def test_cambiar_el_dinero_despues_de_confirmar_desmarca_la_casilla(app_con_broker):
+    """La confirmación va atada a estos números: si cambian, Axel no los ha leído."""
+    at, enviadas = app_con_broker
+    at = analizar(at.run())
+    at = next(c for c in at.checkbox if "Confirmo esta orden" in c.label).check().run()
+    assert not next(b for b in at.button if "Enviar orden" in b.label).disabled
+
+    at = next(n for n in at.number_input if n.key == "capital").set_value(250.0).run()
+
+    casilla = next(c for c in at.checkbox if "Confirmo esta orden" in c.label)
+    assert not casilla.value, "la confirmación anterior ya no vale"
+    assert next(b for b in at.button if "Enviar orden" in b.label).disabled
+    assert enviadas == []
+
+
+def test_una_consulta_fallida_no_borra_la_orden_de_la_bitacora(app_con_broker, monkeypatch):
+    """Si la borrara, el panel volvería a ofrecer comprar: dos compras."""
+    import journal
+    from brokers.base import Resultado
+
+    at, enviadas = app_con_broker
+    at = analizar(at.run())
+    at = next(c for c in at.checkbox if "Confirmo esta orden" in c.label).check().run()
+    at = next(b for b in at.button if "Enviar orden" in b.label).click().run()
+    assert len(enviadas) == 1
+
+    import brokers
+    monkeypatch.setattr(brokers, "crear", lambda clave, **kw: type("B", (), {
+        "get_order": lambda self, s, i: Resultado(ok=False, mensaje="no pude preguntar"),
+        "cancel_open": lambda self, s: Resultado(ok=True, mensaje=""),
+    })())
+    at = next(b for b in at.button if "ya se llenó" in b.label).click().run()
+
+    assert journal.orden_de(1)["orden_id"] == "12345", "el id sigue ahí"
+    assert not [b for b in at.button if "Enviar orden" in b.label], "y no se ofrece otra"
+
+
+def test_cancelar_avisa_de_que_quita_la_proteccion(app_con_broker):
+    at, _ = app_con_broker
+    at = analizar(at.run())
+
+    boton = next(b for b in at.button if "Cancelar órdenes abiertas" in b.label)
+    assert boton.disabled, "hace falta marcar que se sabe lo que hace"
+    assert any("sin protección" in str(c.value) for c in at.caption)
+
+
+def test_una_accion_no_se_manda_a_binance(app_con_broker):
+    at, enviadas = app_con_broker
+    at = at.run()
+    at = next(s for s in at.segmented_control if "Cripto" in str(s.options)) \
+        .set_value("Acciones de EE. UU.").run()
+    at = analizar(at)
+
+    assert not [b for b in at.button if "Enviar orden" in b.label]
+    assert any("no opera eso" in str(e.value) for e in at.error)

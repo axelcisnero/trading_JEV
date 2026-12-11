@@ -3,6 +3,7 @@
 La API key de Jev NO se guarda en ningún archivo del proyecto: se lee de la variable de
 entorno de usuario de Windows JEV_API_KEY. Nunca se imprime ni se registra.
 """
+import math
 import os
 
 from dotenv import load_dotenv
@@ -24,20 +25,17 @@ LLM_BASE_URL = os.getenv("LLM_BASE_URL", "https://openrouter.ai/api/v1")
 #: Se puede cambiar con la variable LLM_MODEL sin tocar código.
 LLM_MODEL = os.getenv("LLM_MODEL", "anthropic/claude-haiku-5.5")
 
+#: Tope duro por orden, en USD (RF7). Ninguna orden lo supera, calcule lo que calcule la
+#: regla de riesgo. Se comprueba dentro del bróker, no en la pantalla, para que no haya
+#: ningún camino que se lo salte. El valor vivo se lee con `_tope_por_orden()`.
+TOPE_POR_DEFECTO = 50.0
+
 # --- Bitácora ---
 JOURNAL_DB = os.getenv("JOURNAL_DB", "bitacora.db")
 
 
 #: Todos los secretos del proyecto. Al agregar uno nuevo hay que ponerlo aquí
 #: para que redact() lo oculte en cualquier error que se muestre en pantalla.
-#: Tope duro por orden, en USD (RF7). Ninguna orden lo supera, calcule lo que calcule la
-#: regla de riesgo. Se comprueba dentro del bróker, no en la pantalla, para que no haya
-#: ningún camino que se lo salte.
-MAX_ORDER_USD = float(os.getenv("MAX_ORDER_USD", "50"))
-
-#: Interruptor general del dinero de verdad (RF8). Apagado por defecto: testnet primero.
-TRADING_ENABLED = os.getenv("TRADING_ENABLED", "").strip().lower() in ("1", "true", "si", "sí")
-
 SECRET_NAMES = ("JEV_API_KEY", "OPENROUTER_API_KEY",
                 "ALPACA_API_KEY", "ALPACA_API_SECRET",
                 "BINANCE_TESTNET_API_KEY", "BINANCE_TESTNET_API_SECRET",
@@ -61,6 +59,36 @@ def _leer_variable(name: str) -> str | None:
         except OSError:
             val = None
     return val.strip() if val else None
+
+
+def _tope_por_orden() -> float:
+    """El tope duro por orden, en USD (RF7), leído con cuidado.
+
+    Dos cosas que no son paranoia:
+
+    - Se lee con `_leer_variable`, no con `os.getenv`, porque en el PC de Axel las variables
+      se crean como variables de usuario y la consola abierta antes no las ve. Un tope que
+      «no se aplica porque la consola es vieja» es peor que no tenerlo.
+    - Se valida. `float("nan")` no lanza, y `60 > nan` es **False**, así que un `nan` en la
+      variable desactivaba el tope en silencio: la peor forma de fallar que tiene una
+      protección. Lo mismo `inf`, un negativo o un cero. Ante cualquier cosa rara se usa el
+      valor por defecto, que protege.
+    """
+    crudo = (_leer_variable("MAX_ORDER_USD") or "").strip()
+    if not crudo:
+        return TOPE_POR_DEFECTO
+    try:
+        valor = float(crudo)
+    except ValueError:
+        return TOPE_POR_DEFECTO
+    if not math.isfinite(valor) or valor <= 0:
+        return TOPE_POR_DEFECTO
+    return valor
+
+
+def trading_real_habilitado() -> bool:
+    """El interruptor del dinero de verdad (RF8). Apagado salvo que diga que sí, claramente."""
+    return (_leer_variable("TRADING_ENABLED") or "").strip().lower() in ("1", "true", "si", "sí")
 
 
 def get_secret(name: str, required: bool = True) -> str | None:

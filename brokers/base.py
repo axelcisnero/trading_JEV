@@ -28,6 +28,15 @@ class OrdenRechazada(Exception):
     """La orden no se envía. El mensaje se le enseña a Axel tal cual."""
 
 
+class NoPudePreguntar(Exception):
+    """No se pudo averiguar si la orden anterior existe.
+
+    Es distinto de «no existe», y la diferencia vale dinero: si el bróker dice que el
+    identificador está repetido y no se puede comprobar por qué, mandar otra con un id nuevo
+    puede dejar dos compras. Ante la duda, no se manda nada y se le dice a Axel que mire.
+    """
+
+
 @dataclass(frozen=True)
 class Entorno:
     """Dónde van las órdenes. El de verdad se pinta en rojo en toda la pantalla."""
@@ -57,6 +66,11 @@ ENTORNOS: dict[str, Entorno] = {
 }
 
 
+#: Monedas en las que `notional` ya es, a efectos prácticos, dólares. Si el par cotiza en
+#: otra cosa (ETHBTC cotiza en BTC), el número no se puede comparar con un tope en USD.
+QUOTES_EN_DOLARES = {"USDT", "USDC", "BUSD", "FDUSD", "TUSD", "DAI", "USD"}
+
+
 @dataclass(frozen=True)
 class Orden:
     """Lo que se manda. Sale entero de `decision.py`."""
@@ -68,14 +82,23 @@ class Orden:
     stop_limite: float
     take_profit: float
     notional: float
+    #: Lo que se puede VENDER después de comprar. En cripto es un pelo menos que `cantidad`,
+    #: porque la comisión se cobra en el activo comprado: vender `cantidad` entera deja la
+    #: OCO en «insufficient balance» y la posición sin proteger.
+    cantidad_venta: float = 0.0
+    quote: str = "USDT"          # en qué cotiza el par, para saber si el tope es comparable
     cliente_id: str = ""         # idempotencia: el mismo id no se ejecuta dos veces
 
     @classmethod
-    def desde_decision(cls, simbolo: str, d: dict, cliente_id: str = "") -> "Orden":
+    def desde_decision(cls, simbolo: str, d: dict, filtros: dict | None = None,
+                       cliente_id: str = "") -> "Orden":
+        filtros = filtros or {}
         return cls(simbolo=simbolo, lado="COMPRAR", cantidad=d["cantidad"],
                    precio=d["entrada"], stop=d["stop"],
                    stop_limite=d.get("stop_limite", d["stop"]),
                    take_profit=d["take_profit"], notional=d["notional"],
+                   cantidad_venta=d.get("cantidad_venta") or d["cantidad"],
+                   quote=str(filtros.get("quote") or d.get("quote") or "USDT").upper(),
                    cliente_id=cliente_id)
 
 
@@ -98,9 +121,9 @@ class Broker(ABC):
     def __init__(self, entorno: Entorno, *, max_order_usd: float | None = None,
                  trading_enabled: bool | None = None):
         self.entorno = entorno
-        self.max_order_usd = (config.MAX_ORDER_USD if max_order_usd is None
+        self.max_order_usd = (config._tope_por_orden() if max_order_usd is None
                               else float(max_order_usd))
-        self.trading_enabled = (config.TRADING_ENABLED if trading_enabled is None
+        self.trading_enabled = (config.trading_real_habilitado() if trading_enabled is None
                                 else bool(trading_enabled))
 
     # ---- la puerta ----
@@ -136,6 +159,21 @@ class Broker(ABC):
             raise OrdenRechazada(
                 f"El stop ({orden.stop}) no puede estar en o por encima de la entrada "
                 f"({orden.precio}) en una compra: no protegería nada.")
+        if orden.take_profit <= orden.precio:
+            raise OrdenRechazada(
+                f"El objetivo ({orden.take_profit}) tiene que estar por encima de la entrada "
+                f"({orden.precio}): si no, la operación nace perdiendo.")
+        if orden.stop_limite > orden.stop:
+            raise OrdenRechazada(
+                f"El precio límite del stop ({orden.stop_limite}) no puede estar por encima "
+                f"del precio de activación ({orden.stop}): la venta no se ejecutaría.")
+        if orden.quote not in QUOTES_EN_DOLARES:
+            # El tope está en dólares y `notional` está en la moneda del par. Con ETHBTC,
+            # «0.001 BTC» comparado con «50 USD» deja el tope inoperante por un factor de
+            # cien mil. Antes que aplicar mal una protección, no operar.
+            raise OrdenRechazada(
+                f"Este par cotiza en {orden.quote}, no en dólares, así que el tope por orden "
+                f"no se puede aplicar bien. Elige un par contra USDT o uno de sus hermanos.")
         if orden.notional > self.max_order_usd:
             raise OrdenRechazada(
                 f"La orden son {orden.notional:.2f} USD y el tope por orden está en "

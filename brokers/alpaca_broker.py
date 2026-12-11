@@ -38,7 +38,8 @@ del símbolo y cancela una por una.
 import requests
 
 import config
-from brokers.base import Broker, Entorno, Orden, OrdenRechazada, Resultado
+from brokers.base import (Broker, Entorno, NoPudePreguntar, Orden,
+                          OrdenRechazada, Resultado)
 
 TIEMPO_LIMITE = 15
 
@@ -86,10 +87,13 @@ class AlpacaBroker(Broker):
             raise OrdenRechazada(
                 f"Alpaca no deja poner stop loss ni take profit a una fracción de acción, y "
                 f"con este dinero sale {orden.cantidad:g} de {orden.simbolo}. Entrar sin stop "
-                f"no es una opción. Sube el dinero hasta que alcance para "
-                f"{int(orden.cantidad) + 1} {'acción' if int(orden.cantidad) + 1 == 1 else 'acciones'} "
-                f"(unos {orden.precio * (int(orden.cantidad) + 1):.0f} USD), o elige una acción "
-                f"más barata.")
+                f"no es una opción. Una acción entera son unos "
+                f"{orden.precio * (int(orden.cantidad) + 1):.0f} USD"
+                + (f", por encima del tope de {self.max_order_usd:.0f} USD por orden, así que "
+                   f"con este tope esta acción no se puede operar desde aquí: elige una más "
+                   f"barata."
+                   if orden.precio * (int(orden.cantidad) + 1) > self.max_order_usd
+                   else ": sube el dinero hasta ahí, o elige una acción más barata."))
 
     def _enviar_entrada(self, orden: Orden) -> Resultado:
         """Entrada límite + take profit + stop loss, en una sola petición."""
@@ -113,7 +117,18 @@ class AlpacaBroker(Broker):
             except _ErrorDeAlpaca as e:
                 if not e.es_duplicada:
                     return e.como_resultado(cliente_id)
-                previa = self._buscar(cliente_id)
+                try:
+                    previa = self._buscar(cliente_id)
+                except NoPudePreguntar as motivo:
+                    # No saberlo NO es «no existe». Mandar otra aquí es como se
+                    # acaba con dos compras.
+                    return Resultado(
+                        ok=False, estado="en_duda",
+                        crudo={"motivo": str(motivo)},
+                        mensaje="Alpaca dice que esa orden ya existe, pero no pude "
+                                "comprobar si sigue viva. NO he mandado otra, para no comprar "
+                                "dos veces. Mira tus órdenes abiertas antes de volver a "
+                                "intentarlo.")
                 if previa is not None and str(previa.get("status")) in VIVAS:
                     return Resultado(ok=True, id_broker=str(previa.get("id", "")),
                                      estado="ya_estaba", crudo=previa,
@@ -131,12 +146,21 @@ class AlpacaBroker(Broker):
                                  "con números nuevos.")
 
     def _buscar(self, cliente_id: str) -> dict | None:
-        """La orden que ya usó ese id, si existe."""
+        """La orden que ya usó ese id.
+
+        `None` solo cuando Alpaca responde que no existe (404). Cualquier otro fallo es
+        `NoPudePreguntar`: no saberlo y reintentar con un id nuevo es como se acaba con dos
+        compras.
+        """
         try:
             return self._pedir("GET", "/v2/orders:by_client_order_id",
                                params={"client_order_id": cliente_id})
-        except _ErrorDeAlpaca:
-            return None
+        except _ErrorDeAlpaca as e:
+            if e.codigo_http == 404:
+                return None
+            raise NoPudePreguntar(e.mensaje) from e
+        except Exception as e:
+            raise NoPudePreguntar(str(e)) from e
 
     def _enviar_salidas(self, orden: Orden) -> Resultado:
         """No manda nada: en Alpaca las salidas ya se fueron con la entrada."""
