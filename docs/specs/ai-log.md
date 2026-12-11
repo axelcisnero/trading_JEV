@@ -14,6 +14,108 @@ Arquitecto, Implementador, Tester, Revisor y DevOps.
 
 ---
 
+### 2026-12-11 · E5 · Órdenes con tope y confirmación (#5, PR #16)
+
+**Qué se pidió.** Que la app pueda colocar la orden, no solo decir cómo ponerla: brókeres para
+Binance (testnet y real) y Alpaca Paper, tope duro, interruptor del dinero real, confirmación
+por orden e idempotencia.
+
+**La decisión de diseño.** Las protecciones viven en `brokers/base.py`, no en la pantalla.
+`Broker.place_entry` es concreto y no se sobrescribe; lo que cada bróker implementa es
+`_enviar_entrada`. Así no hay ningún camino —ni una pantalla con un fallo, ni un bróker nuevo,
+ni un test— por el que una orden llegue a una API sin pasar por `_comprobar`. El tope de RF7,
+el interruptor de RF8 y la coherencia de los números se comprueban ahí.
+
+Probado con cuatro capitales: con 100 USD la orden son 46 y pasa; con 1.000, 100.000 y un
+millón, la regla de riesgo pide 932, 99.999 y 999.999 USD y el tope los corta antes de llamar
+a la API.
+
+**Lo que destapó probar contra la API de verdad, y que ninguna lectura de la documentación
+habría dado.** Las dos son fallos míos encontrados antes de que llegaran a Axel:
+
+1. **Una fracción de acción no puede llevar stop loss ni take profit.** La documentación de
+   Alpaca dice que las fracciones van con `day`, y que los brackets admiten `day` o `gtc`; de
+   ahí no se deduce lo que contesta la API:
+
+       fracción + bracket + gtc  ->  "fractional orders must be DAY orders"
+       fracción + bracket + day  ->  "fractional orders must have order_class=simple"
+       fracción + simple  + day  ->  aceptada
+       entera   + bracket + gtc  ->  aceptada
+
+   Con el tope en 50 USD y las acciones caras, casi toda orden de acciones es una fracción, y
+   mi código las habría mandado **sin proteger**. Ahora se rechazan, diciendo cuánto dinero
+   haría falta para una acción entera. Todo el programa se basa en no entrar sin stop; colocar
+   una posición desnuda habría sido contradecirlo en el único sitio donde importa.
+
+2. **Un `client_order_id` usado no se libera nunca, ni cancelando la orden.** El id se deriva
+   del contenido de la orden —eso es lo que impide que un doble clic la duplique—, así que una
+   orden cancelada bloqueaba esa misma orden para siempre, y la app le habría dicho a Axel «ya
+   estaba puesta» cuando no había ninguna: peor que el duplicado que se quería evitar. Lo vi
+   porque el *primer* envío de la prueba de idempotencia falló, no el segundo. Ahora, ante un
+   id repetido, se pregunta por la orden anterior: si sigue viva es un doble clic de verdad; si
+   está cancelada o rechazada, Axel está reintentando y se manda con un id nuevo. Además, mi
+   detector de duplicados buscaba la palabra «exist» y el mensaje real es «client_order_id must
+   be unique», así que ni siquiera lo reconocía.
+
+**Cómo se probó.** `python -m pytest` → 508 pasaron (eran 440). Y contra la cuenta paper de
+Alpaca, de verdad: orden bracket de 3 acciones de Ford con las dos salidas colgando como
+`held`, el doble clic devolviendo «ya estaba puesta» con una sola orden en la cuenta, el
+reintento tras cancelar colocando una nueva, y `cancel_open` dejando la cuenta a cero. Todo con
+dinero de mentira, y la cuenta quedó limpia.
+
+**Lo que encontró la revisión, y que era peor que lo anterior.** Doce bloqueantes; los que
+podían costar dinero:
+
+- **`MAX_ORDER_USD=nan` desactivaba el tope en silencio**, porque `60 > nan` es `False`. Lo
+  mismo `inf`. Y se leía con `os.getenv`, que no mira el registro del usuario, que es como se
+  configuran las variables en el PC de Axel: un tope que no se aplica porque la consola es
+  vieja. Ahora se lee como los secretos y se valida; ante cualquier cosa rara, el valor por
+  defecto, que protege.
+- **La OCO vendía la cantidad comprada, no la que queda tras la comisión.** `decision.py` ya
+  calculaba `qty_venta` (un 0,1% menos) y lo enseñaba en los pasos a mano; la OCO automática
+  lo ignoraba. Resultado: «insufficient balance» y la posición abierta sin protección.
+- **Una consulta de estado fallida borraba el identificador de la orden en la bitácora**,
+  porque se anotaba el resultado sin mirar si había salido bien. Sin identificador, el panel
+  volvía a ofrecer «Enviar orden»: dos compras.
+- **`_buscar` devolvía `None` tanto para «no existe» como para «no pude preguntar»**, y el
+  código asumía lo primero y reintentaba con un id nuevo. Con un timeout o un límite de
+  peticiones, eso son dos compras. Ahora hay una excepción aparte y, ante la duda, no se manda
+  nada. Es la misma clase de error que yo mismo había descrito en esta entrada un rato antes,
+  cometido en la línea siguiente.
+- **El tope en dólares se comparaba con un importe en la moneda del par.** Con ETHBTC, «0.001
+  BTC» contra «50 USD» dejaba el tope inoperante por un factor de cien mil. Ahora, si el par no
+  cotiza contra un dólar, no se opera.
+- **La confirmación no estaba atada a los números.** Marcar la casilla, cambiar el dinero y
+  darle a enviar mandaba una cantidad que Axel no había leído.
+- **Cancelar se lleva también el stop loss**, y era un botón suelto. Ahora avisa y pide una
+  casilla aparte: es la única acción de la pantalla que puede dejar una posición sin red.
+
+**Binance testnet, 11-12-2026.** Axel creó las claves y probé de punta a punta. Casi todo
+funcionó a la primera: la firma HMAC, la entrada límite, la OCO con sus dos patas, el tope
+rechazando antes de salir a la red, la cancelación. El Revisor había apostado a que el primer
+fallo sería `PERCENT_PRICE` y no la firma; se equivocó en los dos.
+
+El fallo estaba en otro sitio, y era el peor posible. La documentación de Binance dice que un
+`newClientOrderId` repetido se acepta **«solo cuando el anterior ya se llenó»**. Yo lo leí como
+una protección: repite el id y no se duplica. Significa justo lo contrario — en cuanto la compra
+se ejecuta, el id queda libre. Tres clics me dieron **dos compras de 0,00104 BTC** donde debía
+haber una, 95 USDT en vez de 47.
+
+Es exactamente el mismo error que ya había cometido dos veces en este proyecto y que había
+escrito aquí arriba: suponer que la documentación describe lo que pasa. La diferencia es que
+esta vez el criterio de aceptación del issue decía «doble clic o recargar no duplican» y mis
+tests lo daban por bueno, porque simulaban un bróker que se quejaba. El bróter real no se queja.
+
+El arreglo es dejar de confiar en el candado ajeno: antes de mandar nada se pregunta si ese id
+ya se usó, y si existe en cualquier estado vivo, no se manda. Cuesta una petición más por orden.
+Reprobado contra testnet: tres clics, una compra.
+
+**Qué NO está probado.** La ruta de la captura del gráfico. No hay claves de testnet en el PC de Axel, así que
+los dos brókeres de Binance están escritos contra la documentación y cubiertos con simuladores,
+pero no han hablado con la API. La OCO usa `POST /v3/orderList/oco`, la vigente; la vieja
+`/v3/order/oco` está marcada como deprecated. Y la orden real mínima la hace Axel, como dice
+el PRD.
+
 ### 2026-12-10 · E4 (parte 2) · Chat, evaluación de modelos y `LLM_MODEL` (#4, PR #14)
 
 **Qué se pidió.** Lo que faltaba de E4 y necesitaba la clave de OpenRouter, que Axel creó esa

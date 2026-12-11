@@ -6,6 +6,21 @@ Las fechas van en `AAAA-MM-DD`. El detalle de qué hizo cada agente está en
 
 ## [No publicado]
 
+### Añadido (E5)
+- La app puede **poner la orden por ti** en Binance Testnet o Alpaca Paper: resumen, casilla
+  de confirmación y botón. Nada sale sin que lo confirmes, y con dinero real hay que escribir
+  además el símbolo (#5).
+- **Tope duro por orden** (`MAX_ORDER_USD`, 50 USD por defecto) e **interruptor del dinero
+  real** (`TRADING_ENABLED`, apagado). El tope se comprueba dentro del bróker, así que no hay
+  pantalla ni atajo que pueda saltárselo (#5).
+- Mandar la misma orden dos veces no la duplica: el identificador sale del contenido de la
+  orden, y además queda anotada en la bitácora, así que recargar la página no vuelve a
+  ofrecerla (#5).
+- Botón para **cancelar las órdenes abiertas** del símbolo (#5).
+- Si con tu dinero solo sale una **fracción de acción**, la app no manda la orden: Alpaca no
+  deja ponerle stop loss ni take profit a una fracción, y entrar sin stop no es una opción.
+  Te dice cuánto haría falta para una acción entera (#5).
+
 ### Añadido
 - **Chat con el asistente**: le pegas noticias, posts o rumores y te dice qué entendió, te
   pregunta lo que falta y, después de analizar, te explica el resultado en cristiano. Debajo
