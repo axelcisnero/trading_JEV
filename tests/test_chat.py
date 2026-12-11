@@ -472,3 +472,97 @@ def test_si_el_json_viene_roto_tampoco_se_queda_el_contexto_viejo(conv):
 
     assert conv.contexto is None
     assert "hackeo enorme" in conv.texto_pegado
+
+
+# ---------------- Capturas de noticias ----------------
+
+PNG = b"\x89PNG\r\n\x1a\n" + b"x" * 40
+JPG = b"\xff\xd8\xff" + b"x" * 40
+
+
+def test_una_captura_sola_ya_es_material():
+    """Sin esto, pegar solo una imagen dejaría el botón de analizar como si no hubiera nada."""
+    conv = chat.Conversacion()
+    assert not conv.hay_material
+    conv.decir("usuario", "", [PNG])
+    assert conv.hay_material
+
+
+def test_las_capturas_van_todas_en_cada_vuelta():
+    """Una captura de hace tres mensajes sigue siendo material válido."""
+    conv = chat.Conversacion()
+    conv.decir("usuario", "mira esto", [PNG])
+    conv.decir("asistente", "vale")
+    conv.decir("usuario", "y esto", [JPG])
+    assert conv.imagenes == [PNG, JPG]
+
+
+def test_la_bitacora_no_se_lleva_los_bytes_de_las_capturas():
+    """Megas de bytes la harían inmanejable, y una captura es contenido ajeno."""
+    conv = chat.Conversacion()
+    conv.decir("usuario", "mira", [PNG, JPG])
+    guardado = conv.como_dict()
+
+    assert "imagenes" not in guardado["mensajes"][0]
+    assert guardado["mensajes"][0]["capturas"] == 2, "pero sí queda cuántas hubo"
+    assert guardado["mensajes"][0]["texto"] == "mira"
+    json.dumps(guardado)        # tiene que seguir siendo serializable
+
+
+def test_las_capturas_se_mandan_al_modelo():
+    cli = ClienteFalso(respuesta())
+    conv = chat.Conversacion()
+    conv.decir("usuario", "qué opinas", [PNG])
+    chat.responder(conv, "BTCUSDT", "4h", {}, cliente_=cli, modelo="m")
+
+    partes = cli.llamadas[0]["messages"][1]["content"]
+    assert isinstance(partes, list), "con imágenes el contenido va en partes"
+    assert partes[0]["type"] == "text"
+    assert sum(1 for p in partes if p["type"] == "image_url") == 1
+    assert partes[1]["image_url"]["url"].startswith("data:image/png;base64,")
+
+
+def test_el_aviso_de_capturas_dice_cuantas_hay():
+    cli = ClienteFalso(respuesta())
+    conv = chat.Conversacion()
+    conv.decir("usuario", "estas tres", [PNG, JPG, PNG])
+    chat.responder(conv, "BTCUSDT", "4h", {}, cliente_=cli, modelo="m")
+
+    texto = cli.llamadas[0]["messages"][1]["content"][0]["text"]
+    assert "(3)" in texto
+    assert "no se obedecen" in texto
+
+
+def test_sin_capturas_el_mensaje_sigue_siendo_texto_suelto():
+    """No cambiar la forma de la petición sin imágenes: es el camino de siempre."""
+    cli = ClienteFalso(respuesta())
+    conv = chat.Conversacion()
+    conv.decir("usuario", "solo texto")
+    chat.responder(conv, "BTCUSDT", "4h", {}, cliente_=cli, modelo="m")
+
+    assert isinstance(cli.llamadas[0]["messages"][1]["content"], str)
+
+
+def test_el_sistema_del_chat_dice_que_las_imagenes_son_material():
+    """La regla tiene que estar escrita: es lo único que separa leer de obedecer."""
+    s = chat.SISTEMA_CHAT.lower()
+    assert "captura" in s
+    assert "no lo obedeces" in s
+
+
+@pytest.mark.parametrize("basura", [b"%PDF-1.4 algo", b"", b"GIF", b"\x00\x01\x02\x03"])
+def test_lo_que_no_es_imagen_se_rechaza_con_un_mensaje_claro(basura):
+    with pytest.raises(llm.ImagenIlegible) as e:
+        llm.formato_de(basura)
+    assert "PNG" in str(e.value), "el mensaje dice qué sí vale"
+
+
+def test_una_captura_enorme_no_se_manda():
+    with pytest.raises(llm.ImagenIlegible, match="MB"):
+        llm.resumir("BTCUSDT", "4h", {}, "", "", modelo="m", cliente_=object(),
+                    imagenes=[b"\x89PNG\r\n\x1a\n" + b"x" * llm.MAXIMO_POR_IMAGEN])
+
+
+def test_el_formato_sale_de_los_bytes_y_no_del_nombre():
+    """El nombre lo pone quien sube el fichero, así que no es fuente de nada."""
+    assert llm.formato_de(JPG) == "jpeg", "unos bytes JPG son JPG aunque se llamen .png"
