@@ -16,6 +16,7 @@ import decision as dec
 import indicators
 import dashboard
 import journal
+import seguimiento
 import llm
 from agents import orchestrator as orq
 import brokers
@@ -910,6 +911,40 @@ with tab_ops:
     c[0].metric("Operaciones cerradas", s["operaciones_cerradas"])
     c[1].metric("Acierto", f"{s['win_rate_pct']} %" if s["win_rate_pct"] is not None else "—")
     c[2].metric("Resultado total (USDT)", s["pnl_total"])
+
+    pendientes = journal.abiertas()
+    if pendientes:
+        st.caption(f"Tienes **{len(pendientes)}** "
+                   f"{'operación' if len(pendientes) == 1 else 'operaciones'} mandada"
+                   f"{'' if len(pendientes) == 1 else 's'} al bróker sin cerrar.")
+        if st.button("Preguntar al bróker cómo terminaron", type="primary"):
+            with st.spinner("Preguntando…"):
+                hechos = seguimiento.revisar(lambda e: brokers.crear(e))
+            # Se guardan ANTES del refresco. Pintarlos aquí y llamar a `st.rerun()` los borra
+            # sin que lleguen a verse: es la lección que ya está escrita en este mismo
+            # archivo, y la volví a cometer. Aquí duele más, porque entre estos avisos está
+            # «tienes una posición sin stop».
+            cerradas = [h for h in hechos if h.cerrada]
+            avisos = []
+            if cerradas:
+                avisos.append(("success", "Se cerraron {}: {}".format(
+                    len(cerradas),
+                    ", ".join(f"Nº {h.id_fila} {h.estado}" for h in cerradas))))
+            for h in hechos:
+                if h.discrepancia:
+                    avisos.append(("warning", f"Nº {h.id_fila}: {h.discrepancia}"))
+                elif h.estado == seguimiento.EN_POSICION:
+                    avisos.append(("warning", f"Nº {h.id_fila}: {h.detalle}"))
+                elif h.estado == seguimiento.NO_SE_SABE:
+                    avisos.append(("error", f"Nº {h.id_fila}: no pude saber nada, se "
+                                            f"reintenta luego. {h.detalle}"))
+            if not avisos:
+                avisos.append(("info", "Ninguna ha terminado todavía."))
+            st.session_state["avisos_seguimiento"] = avisos
+            st.rerun()
+
+    for tipo, texto in st.session_state.pop("avisos_seguimiento", []):
+        getattr(st, tipo)(fuera(texto))
 
     df_ops = journal.listar()
     if not len(df_ops):

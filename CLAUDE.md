@@ -66,6 +66,7 @@ El **monto nunca lo decide un modelo**: `cantidad = capital × riesgo% / (entrad
 | `decision.py` | Reglas, zona gris → REVISIÓN MANUAL, tamaño por riesgo, pasos para una orden límite + OCO manual |
 | `journal.py` | Bitácora SQLite, win rate, PnL |
 | `evaluator.py` | Mira las velas posteriores y dice qué pasó: tocó TP o SL, o si el «no comprar» acertó |
+| `seguimiento.py` | Pregunta al bróker cómo terminaron las órdenes y cierra la bitácora sola, con el PnL real |
 | `dashboard.py` | Pestaña «¿Funciona?»: win rate por activo/entorno, acierto por confianza de Jev, curva de PnL |
 | `app.py` | UI Streamlit con pestañas Analizar, Mis operaciones, ¿Funciona? y Ayuda, pensada para uso no técnico |
 | `check_jev.py` | Verifica `JEV_API_KEY` y lista modelos |
@@ -117,7 +118,12 @@ La lista vigente es el plan por etapas de `docs/PRD-fase3.md`. Lo de abajo queda
 3. **Chat:** reemplazar los text areas sueltos por un chat (`st.chat_input` / `st.chat_message`). El LLM conversa, extrae el state con **structured outputs**, pregunta lo que falte y, cuando el state está completo, la app llama a Jev. Después el LLM explica el resultado. El LLM no puede cambiar la decisión ni los montos.
 4. **Tests:** pytest para `decision.py` (casos long, noticia negativa, short, capital bajo, zona gris, límite por capital) y para la caché de `jev.py` con mocks.
 5. **Binance autenticado en testnet:** saldo real de USDT para el capital, envío de orden límite y OCO con confirmación. Usar el SDK oficial o firmar con HMAC.
-6. **Seguimiento:** consultar órdenes abiertas o llenadas y cerrar la entrada en la bitácora automáticamente.
+6. ~~**Seguimiento**~~ hecho el 11-12-2026: `seguimiento.py` pregunta al bróker por la entrada
+   y por las dos patas de la OCO, saca el PnL real de las ejecuciones con sus comisiones y
+   cierra la bitácora. Tres reglas: lo que Axel anota a mano no se pisa (se avisa si no
+   cuadra); «no pude preguntar» nunca se trata como «no pasó nada»; y si la comisión se cobró
+   en otra moneda, el PnL se marca como no exacto, porque alimenta `perdido_hoy()` y ahí
+   equivocarse por optimismo es el lado peligroso. Probado contra el testnet real.
 7. **Calibración:** con más de 30 operaciones en bitácora, revisar umbrales y pesos de preguntas; considerar fijar `jev-1.14.0`.
 
 ## Evaluación del LLM (OpenRouter)

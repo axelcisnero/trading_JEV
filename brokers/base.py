@@ -216,3 +216,24 @@ class Broker(ABC):
 
     @abstractmethod
     def get_order(self, simbolo: str, id_broker: str) -> Resultado: ...
+
+    def get_order_list(self, simbolo: str, id_lista: str) -> Resultado:
+        """El estado de la pareja de salidas (OCO en Binance, bracket en Alpaca).
+
+        Por defecto dice que no sabe, en vez de inventarse que está viva o muerta: un bróker
+        que no sepa contestar esto NO puede hacer que el seguimiento dé una operación por
+        cerrada.
+        """
+        raise NoPudePreguntar(
+            f"{self.entorno.etiqueta} no sabe consultar el estado de unas salidas.")
+
+    def get_fills(self, simbolo: str, id_broker: str) -> list[dict]:
+        """Las ejecuciones de una orden: cantidad, precio y COMISIÓN de cada una.
+
+        Hace falta para el dinero de verdad. El `cummulativeQuoteQty` de la orden es bruto,
+        así que usarlo tal cual deja la pérdida más pequeña de lo que fue — y ese número
+        alimenta el tope de pérdida diaria, donde equivocarse por optimismo es justo el lado
+        peligroso.
+        """
+        raise NoPudePreguntar(
+            f"{self.entorno.etiqueta} no sabe consultar las ejecuciones de una orden.")

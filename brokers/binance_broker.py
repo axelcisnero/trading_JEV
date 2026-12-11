@@ -239,6 +239,39 @@ class BinanceBroker(Broker):
         return Resultado(ok=True, id_broker=str(r.get("orderId", "")),
                          estado=r.get("status", ""), crudo=r)
 
+    def get_order_list(self, simbolo: str, id_lista: str) -> Resultado:
+        """El estado de la OCO: `listOrderStatus` y las dos patas con su `orderId`."""
+        try:
+            r = self._pedir("GET", "/v3/orderList", {"orderListId": id_lista})
+        except _ErrorDeBinance as e:
+            if e.no_habia_nada:
+                return Resultado(ok=False, estado="no_existe", mensaje=str(e))
+            raise NoPudePreguntar(str(e)) from None
+        return Resultado(ok=True, id_broker=str(r.get("orderListId", "")),
+                         estado=r.get("listOrderStatus", ""), crudo=r)
+
+    def precio_de(self, simbolo: str) -> float:
+        """El precio de un par, para convertir a dinero una comisión cobrada en otra moneda.
+
+        Endpoint público: no gasta la clave ni necesita firma.
+        """
+        from markets import fuente
+        return float(fuente("binance").get_price(simbolo))
+
+    def get_fills(self, simbolo: str, id_broker: str) -> list[dict]:
+        """Las ejecuciones de una orden, con su comisión."""
+        try:
+            trades = self._pedir("GET", "/v3/myTrades",
+                                 {"symbol": simbolo, "orderId": id_broker})
+        except _ErrorDeBinance as e:
+            raise NoPudePreguntar(str(e)) from None
+        return [{"cantidad": float(t.get("qty", 0)),
+                 "precio": float(t.get("price", 0)),
+                 "comision": float(t.get("commission", 0)),
+                 "moneda_comision": str(t.get("commissionAsset", "")),
+                 "compra": bool(t.get("isBuyer"))}
+                for t in (trades or [])]
+
 
 def _texto(n: float) -> str:
     """Sin notación científica: Binance rechaza '1E-8'."""
