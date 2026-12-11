@@ -86,7 +86,10 @@ class Orden:
     #: porque la comisión se cobra en el activo comprado: vender `cantidad` entera deja la
     #: OCO en «insufficient balance» y la posición sin proteger.
     cantidad_venta: float = 0.0
-    quote: str = "USDT"          # en qué cotiza el par, para saber si el tope es comparable
+    #: En qué cotiza el par. Vacío a propósito: un valor por defecto aquí sería un defecto
+    #: que ABRE (con `ETHBTC` sin filtros, «USDT» dejaría pasar el tope). Si no se sabe, no
+    #: se opera.
+    quote: str = ""
     cliente_id: str = ""         # idempotencia: el mismo id no se ejecuta dos veces
 
     @classmethod
@@ -98,7 +101,7 @@ class Orden:
                    stop_limite=d.get("stop_limite", d["stop"]),
                    take_profit=d["take_profit"], notional=d["notional"],
                    cantidad_venta=d.get("cantidad_venta") or d["cantidad"],
-                   quote=str(filtros.get("quote") or d.get("quote") or "USDT").upper(),
+                   quote=str(filtros.get("quote") or d.get("quote") or "").upper(),
                    cliente_id=cliente_id)
 
 
@@ -167,6 +170,10 @@ class Broker(ABC):
             raise OrdenRechazada(
                 f"El precio límite del stop ({orden.stop_limite}) no puede estar por encima "
                 f"del precio de activación ({orden.stop}): la venta no se ejecutaría.")
+        if not orden.quote:
+            raise OrdenRechazada(
+                "No sé en qué moneda cotiza este par, así que no puedo comprobar el tope "
+                "por orden. Vuelve a analizar.")
         if orden.quote not in QUOTES_EN_DOLARES:
             # El tope está en dólares y `notional` está en la moneda del par. Con ETHBTC,
             # «0.001 BTC» comparado con «50 USD» deja el tope inoperante por un factor de

@@ -13,7 +13,8 @@ from brokers.base import ENTORNOS, Broker, Orden, OrdenRechazada, Resultado
 from brokers.binance_broker import BinanceBroker, id_de_orden
 
 ORDEN = Orden(simbolo="BTCUSDT", lado="COMPRAR", cantidad=0.001, precio=56000.0,
-              stop=54000.0, stop_limite=53900.0, take_profit=60000.0, notional=56.0)
+              stop=54000.0, stop_limite=53900.0, take_profit=60000.0, notional=56.0,
+              quote="USDT")
 PEQUENA = Orden(**{**ORDEN.__dict__, "cantidad": 0.0005, "notional": 28.0})
 
 
@@ -33,17 +34,42 @@ class Respuesta:
         return self._cuerpo
 
 
+def NO_EXISTE():
+    """Lo que contesta Binance por una orden que no existe: el caso normal antes de mandar."""
+    return Respuesta({"code": -2013, "msg": "Order does not exist."}, 400)
+
+
 class Transporte:
     """Se queda con lo que se mandó, para poder mirarlo."""
 
-    def __init__(self, *respuestas):
+    def __init__(self, *respuestas, previa=None):
+        """`previa` contesta la comprobación de «¿ya mandé esta orden?».
+
+        Va aparte de la cola porque esa consulta ocurre ANTES de todo lo demás, y meterla en
+        la cola obligaba a cada test a saber en qué posición cae. Por defecto dice «no
+        existe», que es el caso normal de una orden que todavía no se ha mandado.
+        """
         self.respuestas = list(respuestas)
+        self.previa = previa if previa is not None else NO_EXISTE()
         self.llamadas = []
+        self._pregunto = False
 
     def request(self, metodo, url, **kw):
         self.llamadas.append({"metodo": metodo, "url": url, **kw})
-        r = self.respuestas.pop(0) if self.respuestas else Respuesta({"orderId": 1})
-        return r
+        if metodo == "GET" and "origClientOrderId=" in url and not self._pregunto:
+            self._pregunto = True
+            return self.previa
+        return self.respuestas.pop(0) if self.respuestas else Respuesta({"orderId": 1})
+
+
+def envio(t, n=0):
+    """La n-ésima llamada que MANDA algo, saltándose la comprobación previa.
+
+    Los tests miran lo que se envió; que antes haya una consulta es un detalle de cómo se
+    evita comprar dos veces, no algo que cada test deba contar.
+    """
+    envios = [ll for ll in t.llamadas if ll["metodo"] != "GET"]
+    return envios[n]
 
 
 def binance(transporte=None, **kw):
@@ -108,7 +134,9 @@ def test_ninguna_subclase_sobrescribe_las_puertas():
             yield sub
             yield from todas(sub)
 
-    subclases = list(todas(Broker))
+    # Solo las del paquete: las que definen otros tests (espías, dobles) no cuentan, y si se
+    # cuelan hacen que este test pase o falle según el orden del archivo, que fue lo que pasó.
+    subclases = [c for c in todas(Broker) if c.__module__.startswith("brokers")]
     assert len(subclases) >= 2, "si no hay subclases, este test no prueba nada"
     for sub in subclases:
         for puerta in ("place_entry", "place_exits", "_comprobar", "revisar"):
@@ -180,20 +208,34 @@ def test_una_orden_distinta_lleva_otro_id():
     assert id_de_orden(ORDEN) != id_de_orden(otra)
 
 
-def test_el_doble_clic_manda_el_mismo_id():
-    """El segundo envío lleva el id del primero, choca, y se resuelve preguntando."""
-    t = Transporte(Respuesta({"orderId": 7, "status": "NEW"}),
-                   Respuesta({"code": -2010, "msg": "Duplicate order sent."}, 400),
-                   Respuesta({"orderId": 7, "status": "NEW"}))
+def test_el_doble_clic_no_manda_una_segunda_orden():
+    """Dos clics seguidos: el primero compra, el segundo se para en la comprobación previa.
+
+    El id es el mismo porque sale de los números de la orden, y ese id es justo lo que
+    permite reconocer el segundo clic antes de mandar nada.
+    """
+    class DosClics(Transporte):
+        """Después de la primera compra, preguntar por ese id devuelve la orden."""
+
+        puesta = None
+
+        def request(self, metodo, url, **kw):
+            self.llamadas.append({"metodo": metodo, "url": url, **kw})
+            if metodo == "GET" and "origClientOrderId=" in url:
+                return (Respuesta(self.puesta) if self.puesta else NO_EXISTE())
+            self.puesta = {"orderId": 7, "status": "FILLED"}
+            return Respuesta(self.puesta)
+
+    t = DosClics()
     b = binance(t)
-    b.place_entry(PEQUENA)
+    primero = b.place_entry(PEQUENA)
     segundo = b.place_entry(PEQUENA)
 
     ids = [l["url"].split("newClientOrderId=")[1].split("&")[0]
            for l in t.llamadas if "newClientOrderId=" in l["url"]]
-    assert ids[0] == ids[1], "el segundo envío lleva el id del primero"
-    assert segundo.ok, "y no se trata como un fallo"
-    assert segundo.estado == "ya_estaba"
+    assert len(ids) == 1, "solo salió una orden"
+    assert primero.ok and primero.id_broker == "7"
+    assert segundo.ok and segundo.estado == "ya_estaba"
     assert segundo.id_broker == "7", "es la misma orden, no otra"
     assert "no se ha duplicado" in segundo.mensaje
 
@@ -215,7 +257,7 @@ def test_se_firma_exactamente_la_cadena_que_se_manda():
     t = Transporte(Respuesta({"orderId": 1, "status": "NEW"}))
     binance(t).place_entry(PEQUENA)
 
-    url = t.llamadas[0]["url"]
+    url = envio(t)["url"]
     cadena, firma = url.split("?", 1)[1].rsplit("&signature=", 1)
     esperada = hmac.new(b"falsa-BINANCE_TESTNET_API_SECRET", cadena.encode(),
                         hashlib.sha256).hexdigest()
@@ -229,7 +271,7 @@ def test_se_firma_exactamente_la_cadena_que_se_manda():
 def test_la_clave_viaja_en_la_cabecera_y_no_en_la_url():
     t = Transporte(Respuesta({"orderId": 1}))
     binance(t).place_entry(PEQUENA)
-    llamada = t.llamadas[0]
+    llamada = envio(t)
     assert llamada["headers"]["X-MBX-APIKEY"] == "falsa-BINANCE_TESTNET_API_KEY"
     assert "falsa-BINANCE_TESTNET_API_KEY" not in llamada["url"]
     assert "falsa-BINANCE_TESTNET_API_SECRET" not in llamada["url"]
@@ -251,7 +293,7 @@ def test_la_entrada_es_una_limite_de_compra():
 
     t = Transporte(Respuesta({"orderId": 9, "status": "NEW"}))
     binance(t).place_entry(PEQUENA)
-    p = dict(urllib.parse.parse_qsl(t.llamadas[0]["url"].split("?", 1)[1]))
+    p = dict(urllib.parse.parse_qsl(envio(t)["url"].split("?", 1)[1]))
 
     assert (p["symbol"], p["side"], p["type"], p["timeInForce"]) == \
            ("BTCUSDT", "BUY", "LIMIT", "GTC")
@@ -264,9 +306,9 @@ def test_la_oco_pone_el_take_profit_arriba_y_el_stop_abajo():
 
     t = Transporte(Respuesta({"orderListId": 3, "listOrderStatus": "EXECUTING"}))
     binance(t).place_exits(PEQUENA)
-    p = dict(urllib.parse.parse_qsl(t.llamadas[0]["url"].split("?", 1)[1]))
+    p = dict(urllib.parse.parse_qsl(envio(t)["url"].split("?", 1)[1]))
 
-    assert "/v3/orderList/oco" in t.llamadas[0]["url"], "el endpoint vigente, no el deprecated"
+    assert "/v3/orderList/oco" in envio(t)["url"], "el endpoint vigente, no el deprecated"
     assert p["side"] == "SELL"
     assert p["aboveType"] == "LIMIT_MAKER"
     assert float(p["abovePrice"]) == PEQUENA.take_profit
@@ -283,7 +325,7 @@ def test_los_numeros_van_sin_notacion_cientifica():
     t = Transporte(Respuesta({"orderId": 1}))
     minuscula = Orden(**{**PEQUENA.__dict__, "cantidad": 0.00000001})
     binance(t).place_entry(minuscula)
-    p = dict(urllib.parse.parse_qsl(t.llamadas[0]["url"].split("?", 1)[1]))
+    p = dict(urllib.parse.parse_qsl(envio(t)["url"].split("?", 1)[1]))
     assert p["quantity"] == "0.00000001"
     assert "e" not in p["quantity"].lower()
 
@@ -296,7 +338,7 @@ def test_alpaca_manda_entrada_y_salidas_de_una_vez():
     entera = Orden(**{**PEQUENA.__dict__, "cantidad": 2.0, "precio": 20.0, "notional": 40.0,
                       "stop": 18.0, "stop_limite": 17.9, "take_profit": 25.0})
     alpaca(t).place_entry(entera)
-    cuerpo = t.llamadas[0]["json"]
+    cuerpo = envio(t)["json"]
 
     assert cuerpo["order_class"] == "bracket"
     assert cuerpo["side"] == "buy" and cuerpo["type"] == "limit"
@@ -370,9 +412,9 @@ def test_en_binance_la_oco_es_un_segundo_paso():
     b.place_entry(PEQUENA)
     b.place_exits(PEQUENA)
 
-    assert len(t.llamadas) == 2
-    assert "/v3/order?" in t.llamadas[0]["url"]
-    assert "/v3/orderList/oco" in t.llamadas[1]["url"]
+    assert len([ll for ll in t.llamadas if ll["metodo"] != "GET"]) == 2
+    assert "/v3/order?" in envio(t)["url"], "primero la entrada"
+    assert "/v3/orderList/oco" in envio(t, 1)["url"], "y después las salidas"
 
 
 def test_la_entrada_y_la_oco_llevan_ids_distintos():
@@ -389,7 +431,7 @@ def test_la_entrada_y_la_oco_llevan_ids_distintos():
 @pytest.mark.parametrize("cantidad", [0.117, 0.5, 1.5, 2.001])
 def test_alpaca_no_manda_una_fraccion_sin_proteger(cantidad):
     t = Transporte()
-    orden = Orden(**{**PEQUENA.__dict__, "cantidad": cantidad, "precio": 340.0,
+    orden = Orden(**{**PEQUENA.__dict__, "quote": "USD", "cantidad": cantidad, "precio": 340.0,
                      "notional": cantidad * 340.0, "stop": 320.0, "stop_limite": 319.0,
                      "take_profit": 380.0})
     with pytest.raises(OrdenRechazada, match="fracción de acción"):
@@ -412,7 +454,7 @@ def test_con_acciones_enteras_si_va_y_lleva_las_dos_salidas():
                      "stop": 18.0, "stop_limite": 17.9, "take_profit": 25.0})
     alpaca(t, max_order_usd=10_000).place_entry(orden)
 
-    cuerpo = t.llamadas[0]["json"]
+    cuerpo = envio(t)["json"]
     assert cuerpo["qty"] == "2", "entera, sin decimales que Alpaca rechace"
     assert cuerpo["order_class"] == "bracket" and cuerpo["time_in_force"] == "gtc"
 
@@ -425,13 +467,12 @@ def test_con_acciones_enteras_si_va_y_lleva_las_dos_salidas():
 # repetido se pregunta por la anterior y se decide con la respuesta.
 
 def test_si_la_anterior_sigue_viva_es_un_doble_clic():
-    t = Transporte(Respuesta({"code": -2010, "msg": "Duplicate order sent."}, 400),
-                   Respuesta({"orderId": 55, "status": "NEW"}))
+    t = Transporte(previa=Respuesta({"orderId": 55, "status": "NEW"}))
     r = binance(t).place_entry(PEQUENA)
 
     assert r.ok and r.estado == "ya_estaba"
     assert r.id_broker == "55", "se devuelve la orden que ya estaba"
-    assert len(t.llamadas) == 2, "no se intenta una tercera vez"
+    assert len(t.llamadas) == 1, "preguntó y no mandó nada"
 
 
 @pytest.mark.parametrize("estado", ["CANCELED", "EXPIRED", "REJECTED"])
@@ -439,21 +480,25 @@ def test_si_la_anterior_esta_muerta_se_reintenta_con_otro_id(estado):
     """Axel cancela y vuelve a intentar: tiene que poder."""
     import urllib.parse
 
-    t = Transporte(Respuesta({"code": -2010, "msg": "Duplicate order sent."}, 400),
-                   Respuesta({"orderId": 55, "status": estado}),
-                   Respuesta({"orderId": 56, "status": "NEW"}))
+    # La comprobación previa encuentra la orden muerta; después sale la nueva.
+    t = Transporte(Respuesta({"orderId": 56, "status": "NEW"}),
+                   previa=Respuesta({"orderId": 55, "status": estado}))
     r = binance(t).place_entry(PEQUENA)
 
     assert r.ok and r.id_broker == "56", "se colocó una nueva"
-    ids = [dict(urllib.parse.parse_qsl(l["url"].split("?", 1)[1])).get("newClientOrderId")
-           for l in t.llamadas]
-    assert ids[0] != ids[2], "con un id distinto del quemado"
+    quemado = dict(urllib.parse.parse_qsl(
+        t.llamadas[0]["url"].split("?", 1)[1])).get("origClientOrderId")
+    puesto = dict(urllib.parse.parse_qsl(
+        envio(t)["url"].split("?", 1)[1])).get("newClientOrderId")
+    assert quemado and puesto and quemado != puesto, "con un id distinto del quemado"
 
 
 def test_si_el_id_sigue_repitiendose_se_rinde_y_lo_dice():
-    duplicada = Respuesta({"code": -2010, "msg": "Duplicate order sent."}, 400)
+    # La comprobación previa ve una muerta (así que toca reintentar), y después Binance
+    # sigue diciendo «repetido» a cada POST: una carrera con otra pestaña, por ejemplo.
     muerta = Respuesta({"orderId": 1, "status": "CANCELED"})
-    t = Transporte(*([duplicada, muerta] * 4))
+    duplicada = Respuesta({"code": -2010, "msg": "Duplicate order sent."}, 400)
+    t = Transporte(*([duplicada, muerta] * 4), previa=muerta)
     r = binance(t).place_entry(PEQUENA)
 
     assert not r.ok
@@ -481,7 +526,7 @@ def test_alpaca_reintenta_si_la_anterior_estaba_cancelada():
     r = alpaca(t).place_entry(entera)
 
     assert r.ok and r.id_broker == "nueva"
-    assert t.llamadas[-1]["json"]["client_order_id"] != t.llamadas[0]["json"]["client_order_id"]
+    assert envio(t, -1)["json"]["client_order_id"] != envio(t)["json"]["client_order_id"]
 
 
 # ---------------- Ante la duda, no se manda otra ----------------
@@ -496,27 +541,26 @@ def test_alpaca_reintenta_si_la_anterior_estaba_cancelada():
     Respuesta({"msg": "gateway timeout"}, 504),
 ])
 def test_si_no_se_puede_comprobar_no_se_manda_otra(fallo):
-    t = Transporte(Respuesta({"code": -2010, "msg": "Duplicate order sent."}, 400), fallo)
+    t = Transporte(previa=fallo)
     r = binance(t).place_entry(PEQUENA)
 
     assert not r.ok
     assert r.estado == "en_duda"
-    assert "NO he mandado otra" in r.mensaje
-    assert len(t.llamadas) == 2, "no hubo un tercer intento"
+    assert "no la he mandado" in r.mensaje
+    assert len(t.llamadas) == 1, "no se mandó nada después de no poder preguntar"
+    assert all(ll["metodo"] == "GET" for ll in t.llamadas), "ninguna fue un POST"
 
 
 def test_si_la_red_se_cae_al_comprobar_tampoco():
     class Caido(Transporte):
         def request(self, metodo, url, **kw):
             self.llamadas.append({"metodo": metodo, "url": url, **kw})
-            if len(self.llamadas) == 1:
-                return Respuesta({"code": -2010, "msg": "Duplicate order sent."}, 400)
             raise OSError("la red se fue")
 
     t = Caido()
     r = binance(t).place_entry(PEQUENA)
     assert not r.ok and r.estado == "en_duda"
-    assert len(t.llamadas) == 2
+    assert len(t.llamadas) == 1, "no se mandó la orden a ciegas"
 
 
 def test_alpaca_solo_toma_el_404_como_no_existe():
@@ -539,7 +583,7 @@ def test_la_oco_vende_lo_que_quedara_tras_la_comision():
     orden = Orden(**{**PEQUENA.__dict__, "cantidad": 0.001, "cantidad_venta": 0.00099})
     binance(t).place_exits(orden)
 
-    p = dict(urllib.parse.parse_qsl(t.llamadas[0]["url"].split("?", 1)[1]))
+    p = dict(urllib.parse.parse_qsl(envio(t)["url"].split("?", 1)[1]))
     assert float(p["quantity"]) == 0.00099, "lo que habrá, no lo que se compró"
 
 
@@ -567,3 +611,94 @@ def test_el_tope_se_lee_cada_vez_y_la_basura_no_lo_anula(monkeypatch):
     for basura in ("nan", "inf", "-5", "0", "abc"):
         monkeypatch.setattr(config, "_leer_variable", lambda n, v=basura: v)
         assert config._tope_por_orden() == config.TOPE_POR_DEFECTO, basura
+
+
+def test_el_tope_lee_de_verdad_la_variable():
+    """Que el tope se LEA, no solo que exista la función.
+
+    Sin esto, sustituir `_tope_por_orden` por `lambda: 50.0` —una función que ignora su
+    variable, que es exactamente el fallo original— dejaba la suite entera en verde.
+    """
+    import os
+    from unittest import mock
+
+    import config
+
+    with mock.patch.dict(os.environ, {"MAX_ORDER_USD": "137.5"}):
+        assert config._tope_por_orden() == 137.5
+    with mock.patch.dict(os.environ, {"MAX_ORDER_USD": "12"}):
+        assert config._tope_por_orden() == 12.0
+
+
+def test_el_interruptor_del_real_lee_de_verdad_la_variable():
+    import os
+    from unittest import mock
+
+    import config
+
+    with mock.patch.dict(os.environ, {"TRADING_ENABLED": "true"}):
+        assert config.trading_real_habilitado() is True
+    for apagado in ("false", "0", "no", ""):
+        with mock.patch.dict(os.environ, {"TRADING_ENABLED": apagado}):
+            assert config.trading_real_habilitado() is False, apagado
+
+
+def test_el_tope_llega_desde_la_variable_hasta_el_rechazo():
+    """El camino entero: variable -> bróker -> orden rechazada."""
+    import os
+    from unittest import mock
+
+    with mock.patch.dict(os.environ, {"MAX_ORDER_USD": "20"}):
+        b = BinanceBroker(ENTORNOS["binance_testnet"])
+        b._sesion = Transporte()
+        with pytest.raises(OrdenRechazada, match="20.00 USD"):
+            b.place_entry(PEQUENA)        # son 28 USD
+        assert b._sesion.llamadas == []
+
+
+def test_sin_saber_en_que_cotiza_el_par_no_se_opera():
+    """Un `quote` por defecto sería un defecto que ABRE: con ETHBTC dejaría pasar el tope."""
+    with pytest.raises(OrdenRechazada, match="No sé en qué moneda cotiza"):
+        binance().place_entry(Orden(**{**PEQUENA.__dict__, "quote": ""}))
+
+
+def test_desde_decision_sin_filtros_no_inventa_la_moneda():
+    """Con ETHBTC y sin filtros, un «USDT» por defecto dejaría pasar el tope."""
+    d = {"cantidad": 1.0, "entrada": 10.0, "stop": 9.0, "take_profit": 12.0, "notional": 10.0}
+    assert Orden.desde_decision("ETHBTC", d).quote == ""
+
+
+def test_una_orden_ya_llena_no_se_vuelve_a_comprar():
+    """El fallo que solo salió hablando con testnet el 11-12-2026.
+
+    La documentación de Binance dice que un `newClientOrderId` repetido se acepta «solo
+    cuando el anterior ya se llenó». Leído como protección, parece que repetir el id impide
+    duplicar; lo que de verdad significa es lo contrario: en cuanto la compra se ejecuta, el
+    id queda libre y la misma orden entra otra vez sin una queja. Me salieron dos compras.
+    """
+    t = Transporte(previa=Respuesta({"orderId": 3194982, "status": "FILLED",
+                                     "clientOrderId": "jevX", "executedQty": "0.00104"}))
+    r = binance(t).place_entry(PEQUENA)
+
+    assert r.ok and r.estado == "ya_estaba"
+    assert "FILLED" in r.mensaje
+    assert len(t.llamadas) == 1, "preguntó y se detuvo"
+    assert t.llamadas[0]["metodo"] == "GET", "no mandó ningún POST"
+
+
+@pytest.mark.parametrize("estado", ["NEW", "PARTIALLY_FILLED", "FILLED"])
+def test_ningun_estado_de_una_orden_previa_deja_comprar_otra_vez(estado):
+    t = Transporte(previa=Respuesta({"orderId": 7, "status": estado}))
+    r = binance(t).place_entry(PEQUENA)
+
+    assert r.estado == "ya_estaba", f"con {estado} se mandó una segunda compra"
+    assert not any(ll["metodo"] == "POST" for ll in t.llamadas)
+
+
+def test_si_no_hay_nada_previo_la_orden_sale():
+    """La otra mitad: la comprobación no puede bloquear las órdenes legítimas."""
+    t = Transporte(Respuesta({"orderId": 55, "status": "NEW"}))
+    r = binance(t).place_entry(PEQUENA)
+
+    assert r.ok and r.estado == "NEW" and r.id_broker == "55"
+    assert [ll["metodo"] for ll in t.llamadas] == ["GET", "POST"]

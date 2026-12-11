@@ -76,8 +76,13 @@ Verificado en el PC de Axel con Python 3.11 y las APIs reales: velas y filtros d
 el tamaño de posición con varios capitales y la bitácora. La pantalla de COMPRAR se verificó con
 `streamlit.testing.v1.AppTest` y respuestas simuladas, porque el mercado estaba bajista.
 
-Falta por probar en real: la ruta con captura de gráfico (assets/imagen) y todo lo del LLM,
-porque aún no hay `OPENROUTER_API_KEY` ni `LLM_MODEL`. Las claves de Alpaca Paper ya están en el PC (01-12-2026).
+Falta por probar en real: la ruta con captura de gráfico (assets/imagen).
+
+**Binance testnet verificado el 11-12-2026**, con las claves ya en el PC: firma HMAC a la
+primera, entrada límite que se llena, OCO con sus dos patas (`/v3/orderList/oco`), el tope
+rechazando antes de salir a la red, y la cancelación. La prueba destapó que el
+`newClientOrderId` NO protege de comprar dos veces una vez que la orden se llenó: hubo dos
+compras donde debía haber una. Desde entonces se pregunta ANTES de mandar.
 
 **E1 cerrada (01-12-2026):** repo iniciado y subido a `github.com/axelcisnero/trading_JEV` (privado),
 `market.py` partido en `markets/` (adaptador por fuente) + `indicators.py`, sin cambiar lo que ve

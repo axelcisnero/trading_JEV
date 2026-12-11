@@ -326,8 +326,15 @@ def panel_de_la_orden(d: dict, r: dict, entorno, divisa: str) -> None:
             st.success(f"Ya mandaste esta operación a **{brokers.ENTORNOS[ya['entorno']].etiqueta}**. "
                        f"Número de orden **{ya['orden_id']}** (estado: {ya['orden_estado'] or '—'}).")
             st.caption("No se vuelve a mandar aunque recargues la página.")
-            _segundo_paso(d, r, brokers.ENTORNOS[ya["entorno"]], ya)
-            _boton_de_cancelar(r["simbolo"], entorno)
+            # El entorno es el DE LA ORDEN, no el del selector: cancelar con el selector
+            # cambiado dispararía contra otra cuenta.
+            suyo = brokers.ENTORNOS.get(ya["entorno"])
+            if suyo is None:
+                st.warning(f"Esta orden se mandó a «{ya['entorno']}», que ya no existe en "
+                           f"la app. Míralo directamente en el bróker.")
+                return
+            _segundo_paso(d, r, suyo, ya)
+            _boton_de_cancelar(r["simbolo"], suyo, hay_posicion=True)
             return
 
         if not entorno.disponible:
@@ -387,9 +394,22 @@ def _segundo_paso(d: dict, r: dict, entorno, ya: dict) -> None:
     No es un capricho de la pantalla: para vender hay que tener antes lo que se vende, así
     que la OCO se rechaza si la compra todavía no se ejecutó. En Alpaca no hay segundo paso
     porque la orden bracket ya las dejó puestas.
+
+    **Los números salen de lo que se mandó, no de la pantalla.** La decisión se recalcula en
+    cada rerun, así que cambiar el dinero entre la compra y la OCO protegería una cantidad
+    distinta de la que hay. Se usan los de la bitácora, que son los que se enviaron.
+
+    **Y se protege lo que de verdad se compró.** Si la orden se llenó a medias, la OCO va
+    sobre lo ejecutado: lo contrario es pedirle al bróker que venda lo que no hay, que es
+    como se queda media posición al aire.
     """
     if entorno.clave.startswith("alpaca"):
         st.caption("Las salidas (take profit y stop loss) se pusieron con la entrada.")
+        return
+
+    if journal.salidas_de(r["journal_id"]):
+        st.caption("Las salidas ya están puestas: take profit y stop loss, la que salte "
+                   "primero cancela la otra.")
         return
 
     estado = ya.get("orden_estado") or ""
@@ -397,45 +417,69 @@ def _segundo_paso(d: dict, r: dict, entorno, ya: dict) -> None:
         try:
             res = brokers.crear(entorno.clave).get_order(r["simbolo"], ya["orden_id"])
         except Exception as e:
-            st.error("No pude preguntarle al bróker: " + config.redact(str(e)))
+            st.error("No pude preguntarle al bróker: " + fuera(e))
             return
         if not res.ok:
             # Una consulta fallida NO puede borrar el id de la orden: si lo borrara,
             # `orden_de` devolvería None y el panel ofrecería comprar otra vez.
             st.error("No pude comprobar el estado: " + fuera(res.mensaje))
             return
-        journal.anotar_orden(r["journal_id"], entorno.clave, res, ya.get("orden_cliente_id", ""))
+        journal.anotar_orden(r["journal_id"], entorno.clave, res,
+                             ya.get("orden_cliente_id", ""))
         st.rerun()
 
-    if estado != "FILLED":
+    comprado = _cuanto_se_compro(ya)
+    if estado not in ("FILLED", "PARTIALLY_FILLED") or not comprado:
         st.caption(f"Estado de la compra: **{estado or 'sin comprobar'}**. Las salidas se "
-                   f"ponen cuando esté **FILLED**: hasta entonces no tienes qué vender.")
+                   f"ponen cuando se haya llenado, del todo o en parte: hasta entonces no "
+                   f"tienes qué vender.")
         return
 
-    st.markdown(f"La compra ya se llenó. Falta protegerla: take profit en "
-                f"**{d['take_profit']:g}** y stop loss en **{d['stop']:g}**, sobre "
-                f"**{d.get('cantidad_venta') or d['cantidad']:g}** (un pelo menos de lo "
-                f"comprado, por la comisión).")
-    confirmada = st.checkbox("Confirmo estas salidas", key=f"confirmo_oco_{ya['orden_id']}")
+    enviada = ya.get("enviada") or {}
+    if not enviada:
+        st.warning("No tengo guardados los números con los que se mandó la compra, así que "
+                   "no puedo poner las salidas sin arriesgarme a proteger otra cantidad. "
+                   "Ponlas a mano en Binance: take profit y stop loss, tipo OCO.")
+        return
+
+    # Se vende lo comprado menos la comisión, igual que hace `decision.py`.
+    a_vender = comprado * 0.999
+    orden = brokers.Orden(**{**enviada, "cantidad": comprado, "cantidad_venta": a_vender,
+                             "cliente_id": ""})
+    parcial = (" (la compra se llenó solo en parte, así que esto protege lo que sí entró)"
+               if estado == "PARTIALLY_FILLED" else "")
+    st.markdown(f"La compra ya se llenó{parcial}. Falta protegerla: take profit en "
+                f"**{orden.take_profit:g}** y stop loss en **{orden.stop:g}**, sobre "
+                f"**{a_vender:g}** (un pelo menos de lo comprado, por la comisión).")
+
+    sello_oco = f"{r['journal_id']}_{ya['orden_id']}_{comprado}"
+    confirmada = st.checkbox("Confirmo estas salidas", key=f"confirmo_oco_{sello_oco}")
     if st.button("Poner las dos salidas (OCO)", type="primary", disabled=not confirmada,
-                 key=f"oco_{ya['orden_id']}"):
+                 key=f"oco_{sello_oco}"):
         from brokers.binance_broker import id_de_orden
 
-        orden = brokers.Orden.desde_decision(r["simbolo"], d, r.get("filtros"))
         orden = brokers.Orden(**{**orden.__dict__, "cliente_id": id_de_orden(orden, "oco")})
         try:
             with st.spinner("Poniendo las salidas…"):
                 res = brokers.crear(entorno.clave).place_exits(orden)
         except brokers.OrdenRechazada as e:
-            st.error(str(e))
+            st.error(fuera(e))
             return
         except Exception as e:
-            st.error("No pude hablar con el bróker: " + config.redact(str(e)))
+            st.error("No pude hablar con el bróker: " + fuera(e))
             return
         if res.ok and res.id_broker:
-            journal.anotar_orden(r["journal_id"], entorno.clave, res,
-                                 ya.get("orden_cliente_id", ""))
+            journal.anotar_salidas(r["journal_id"], res)
         (st.success if res.ok else st.error)(fuera(res.mensaje))
+
+
+def _cuanto_se_compro(ya: dict) -> float:
+    """Lo que de verdad entró, según lo último que contestó el bróker."""
+    crudo = ya.get("crudo") or {}
+    try:
+        return float(crudo.get("executedQty") or 0)
+    except (TypeError, ValueError):
+        return 0.0
 
 
 def _enviar(d: dict, r: dict, entorno, id_bitacora) -> None:
@@ -464,7 +508,8 @@ def _enviar(d: dict, r: dict, entorno, id_bitacora) -> None:
     if res.ok and res.id_broker:
         # Solo si de verdad hay una orden. Anotar un fallo borraría el identificador de una
         # orden anterior que sí existe, y el panel volvería a ofrecer mandarla: dos compras.
-        journal.anotar_orden(id_bitacora, entorno.clave, res, cliente_id)
+        journal.anotar_orden(id_bitacora, entorno.clave, res, cliente_id,
+                             enviada=dict(orden.__dict__))
     ss[f"resultado_orden_{id_bitacora}"] = {"ok": res.ok, "mensaje": res.mensaje,
                                             "estado": res.estado}
 
@@ -479,9 +524,13 @@ def _boton_de_cancelar(simbolo: str, entorno, hay_posicion: bool = False) -> Non
         return
     st.caption("Cancelar se lleva también el take profit y el stop loss. Si ya compraste, la "
                "posición se queda sin protección hasta que pongas otra.")
-    seguro = st.checkbox("Sé que esto quita la protección", key=f"seguro_cancelar_{simbolo}")
-    if st.button(f"Cancelar órdenes abiertas de {simbolo}", disabled=not seguro,
-                 key=f"cancelar_{simbolo}"):
+    # La clave lleva el entorno: si Axel cambia de cuenta, la casilla vuelve a cero en vez
+    # de quedar marcada apuntando a otro sitio.
+    sello = f"{simbolo}_{entorno.clave}"
+    seguro = st.checkbox("Sé que esto quita la protección", key=f"seguro_cancelar_{sello}")
+    if st.button(f"Cancelar órdenes abiertas de {simbolo} en "
+                 f"{entorno.etiqueta.split('—')[0].strip()}", disabled=not seguro,
+                 key=f"cancelar_{sello}"):
         try:
             res = brokers.crear(entorno.clave).cancel_open(simbolo)
         except Exception as e:

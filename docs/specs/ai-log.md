@@ -90,7 +90,27 @@ podían costar dinero:
 - **Cancelar se lleva también el stop loss**, y era un botón suelto. Ahora avisa y pide una
   casilla aparte: es la única acción de la pantalla que puede dejar una posición sin red.
 
-**Qué NO está probado.** Nada de Binance. No hay claves de testnet en el PC de Axel, así que
+**Binance testnet, 11-12-2026.** Axel creó las claves y probé de punta a punta. Casi todo
+funcionó a la primera: la firma HMAC, la entrada límite, la OCO con sus dos patas, el tope
+rechazando antes de salir a la red, la cancelación. El Revisor había apostado a que el primer
+fallo sería `PERCENT_PRICE` y no la firma; se equivocó en los dos.
+
+El fallo estaba en otro sitio, y era el peor posible. La documentación de Binance dice que un
+`newClientOrderId` repetido se acepta **«solo cuando el anterior ya se llenó»**. Yo lo leí como
+una protección: repite el id y no se duplica. Significa justo lo contrario — en cuanto la compra
+se ejecuta, el id queda libre. Tres clics me dieron **dos compras de 0,00104 BTC** donde debía
+haber una, 95 USDT en vez de 47.
+
+Es exactamente el mismo error que ya había cometido dos veces en este proyecto y que había
+escrito aquí arriba: suponer que la documentación describe lo que pasa. La diferencia es que
+esta vez el criterio de aceptación del issue decía «doble clic o recargar no duplican» y mis
+tests lo daban por bueno, porque simulaban un bróker que se quejaba. El bróter real no se queja.
+
+El arreglo es dejar de confiar en el candado ajeno: antes de mandar nada se pregunta si ese id
+ya se usó, y si existe en cualquier estado vivo, no se manda. Cuesta una petición más por orden.
+Reprobado contra testnet: tres clics, una compra.
+
+**Qué NO está probado.** La ruta de la captura del gráfico. No hay claves de testnet en el PC de Axel, así que
 los dos brókeres de Binance están escritos contra la documentación y cubiertos con simuladores,
 pero no han hablado con la API. La OCO usa `POST /v3/orderList/oco`, la vigente; la vieja
 `/v3/order/oco` está marcada como deprecated. Y la orden real mínima la hace Axel, como dice

@@ -104,7 +104,38 @@ class BinanceBroker(Broker):
     # ---- lo que pide la interfaz ----
 
     def _enviar_entrada(self, orden: Orden) -> Resultado:
+        """Comprar, una sola vez.
+
+        **Se pregunta ANTES de mandar.** La documentación de Binance dice que un
+        `newClientOrderId` repetido se acepta «solo cuando el anterior ya se llenó», y eso se
+        lee como una protección hasta que se prueba: una vez que la compra se ejecuta, el
+        identificador queda LIBRE y la misma orden entra otra vez sin una sola queja. Lo
+        verifiqué contra testnet el 11-12-2026 y me salieron dos compras de 0,00104 BTC
+        donde debía haber una.
+
+        Así que el identificador no basta como candado. Antes de mandar nada se pregunta si
+        ese id ya se usó, y si existe —viva, llena o a medias— no se manda. Cuesta una
+        petición más por orden; comprar dos veces cuesta bastante más.
+        """
         cliente_id = orden.cliente_id or id_de_orden(orden)
+
+        try:
+            previa = self._buscar(orden.simbolo, cliente_id)
+        except NoPudePreguntar as motivo:
+            return Resultado(
+                ok=False, estado="en_duda", crudo={"motivo": str(motivo)},
+                mensaje="No pude comprobar si esta orden ya estaba puesta, así que no la he "
+                        "mandado: prefiero no arriesgarme a comprar dos veces. Mira tus "
+                        "órdenes en Binance y vuelve a intentarlo.")
+        if previa is not None:
+            if str(previa.get("status")) in VIVAS:
+                return Resultado(ok=True, id_broker=str(previa.get("orderId", "")),
+                                 estado="ya_estaba", crudo=previa,
+                                 mensaje=f"Esa orden ya estaba puesta "
+                                         f"({previa.get('status')}): no se ha duplicado.")
+            # Cancelada, caducada o rechazada: no se compró nada, así que reintentar es lo
+            # correcto. Con un id nuevo, porque el viejo ya tiene dueño.
+            cliente_id = id_de_orden(orden, "reintento1")
         cuerpo = {
             "symbol": orden.simbolo,
             "side": "BUY" if orden.lado == "COMPRAR" else "SELL",
@@ -229,7 +260,12 @@ class _ErrorDeBinance(Exception):
 
     @property
     def no_habia_nada(self) -> bool:
-        return self.codigo == -2011 or "unknown order sent" in self.msg.lower()
+        # -2011 CANCEL_REJECTED y -2013 NO_SUCH_ORDER: el segundo es el «no existe» que
+        # devuelve GET /v3/order, y sin él una consulta de una orden inexistente se tomaba
+        # por «no pude preguntar».
+        return (self.codigo in (-2011, -2013)
+                or "unknown order sent" in self.msg.lower()
+                or "order does not exist" in self.msg.lower())
 
     def como_resultado(self, cliente_id: str) -> Resultado:
         if self.es_duplicada:
