@@ -59,6 +59,14 @@ sale nada. Con dinero real, además, tienes que escribir el símbolo a mano.
 Si prefieres hacerlo tú, los pasos salen igualmente en pantalla: primero una orden límite de compra,
 y cuando se llene, una OCO de venta con el objetivo y el stop.
 
+> **Ahora mismo solo se opera con dinero de mentira.** En la barra lateral puedes elegir entre
+> **Binance Testnet** y **Alpaca Paper**, y nada más: el entorno de dinero real **no aparece**, y
+> aunque apareciera la app se negaría a mandar nada. Es una decisión tomada el 11-12-2026, para
+> poder practicar y llenar la bitácora sin arriesgar un céntimo.
+>
+> Para que vuelva a aparecer hay que encender a mano el interruptor `TRADING_ENABLED`. No se
+> enciende solo, ni lo puede encender el programa.
+
 Dos reglas que no conviene romper:
 
 - Nunca muevas el stop hacia abajo.

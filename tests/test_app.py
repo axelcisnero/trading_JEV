@@ -919,3 +919,57 @@ def test_los_avisos_del_seguimiento_sobreviven_al_refresco(app):
 
     assert any("ya no hay salidas" in w.value for w in at.warning)
     assert "avisos_seguimiento" not in at.session_state, "y no se repiten en cada refresco"
+
+
+# ---------------- El dinero real no se puede elegir desde la pantalla ----------------
+
+def _opciones_de_entorno(at):
+    """Las etiquetas del selector de entorno, tal y como se leen en pantalla.
+
+    AppTest ya aplica el `format_func` del radio, asi que `options` trae las etiquetas y no
+    las claves (`binance_testnet`...). El radio esta en la barra lateral y su etiqueta esta
+    oculta con `label_visibility="collapsed"`, pero `label` sigue siendo "Entorno".
+    """
+    for r in at.sidebar.radio:
+        if r.label == "Entorno":
+            return [str(o) for o in r.options]
+    return []
+
+
+def test_con_el_dinero_real_apagado_no_aparece_en_la_pantalla(app, monkeypatch):
+    """Axel pidió el 11-12-2026 que la app opere SOLO con dinero de mentira por ahora.
+
+    El bróker ya rechaza una orden real con el interruptor apagado, pero eso es la segunda
+    barrera. Esta prueba fija la primera: que el entorno real ni siquiera se pueda elegir, para
+    que nadie lo seleccione por error delante de un salón lleno de gente.
+    """
+    at, _ = app
+    etiquetas = _opciones_de_entorno(at)
+
+    assert etiquetas, "no se encontró el selector de entorno"
+    assert not any("REAL" in e for e in etiquetas), f"el real no debería estar: {etiquetas}"
+    assert any("Testnet" in e for e in etiquetas), f"falta testnet: {etiquetas}"
+
+
+def test_el_real_vuelve_a_aparecer_solo_si_se_enciende_el_interruptor(monkeypatch, tmp_path):
+    """La otra mitad: que la prueba de arriba no pase por un motivo equivocado.
+
+    Sin esto, borrar el filtro de la pantalla dejaria la primera verde igualmente si el real
+    hubiese desaparecido por cualquier otra razón.
+    """
+    import streamlit as st
+    from streamlit.testing.v1 import AppTest
+
+    monkeypatch.setattr("config.JOURNAL_DB", str(tmp_path / "bitacora.db"))
+    monkeypatch.setattr("config.jev_key_available", lambda: True)
+    monkeypatch.setattr("config.trading_real_habilitado", lambda: True)
+    simular_mercados(monkeypatch)
+    monkeypatch.setattr("jev.ask", lambda state, *a, **k: (ANSWERS, DEBUG))
+    monkeypatch.setattr(st, "secrets", SecretosFalsos(falla=True))
+    monkeypatch.setattr("auth.login_obligatorio", lambda: False)
+
+    st.cache_data.clear()
+    at = AppTest.from_file(APP, default_timeout=60).run()
+
+    assert any("REAL" in e for e in _opciones_de_entorno(at)), \
+        "con TRADING_ENABLED encendido el real sí debe poder elegirse"
