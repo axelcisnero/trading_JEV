@@ -14,6 +14,7 @@ import chat as asistente
 import config
 import decision as dec
 import indicators
+import dashboard
 import journal
 import llm
 from agents import orchestrator as orq
@@ -610,7 +611,8 @@ with st.sidebar:
 
     auth.barra_de_sesion()
 
-tab_analizar, tab_ops, tab_ayuda = st.tabs(["Analizar", "Mis operaciones", "Ayuda"])
+tab_analizar, tab_ops, tab_tablero, tab_ayuda = st.tabs(
+    ["Analizar", "Mis operaciones", "¿Funciona?", "Ayuda"])
 
 
 # ================= ANALIZAR =================
@@ -943,6 +945,9 @@ with tab_ops:
 
 
 # ================= AYUDA =================
+
+with tab_tablero:
+    dashboard.pintar()
 
 with tab_ayuda:
     st.title("Ayuda")
