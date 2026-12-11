@@ -872,3 +872,19 @@ def test_una_accion_no_se_manda_a_binance(app_con_broker):
 
     assert not [b for b in at.button if "Enviar orden" in b.label]
     assert any("no opera eso" in str(e.value) for e in at.error)
+
+
+def test_el_aviso_de_una_captura_ilegible_sobrevive_al_refresco(app_con_asistente):
+    """El fallo que encontró la revisión: `st.error` justo antes de `st.rerun()` no se ve.
+
+    Axel subía una captura que no se podía leer y se quedaba sin enterarse: ni la imagen
+    entraba ni él sabía por qué. Con 25 capturas de golpe pasa mucho más. El aviso se guarda
+    antes del refresco y se pinta después.
+    """
+    at, _ = app_con_asistente
+    at.session_state["capturas_rechazadas"] = ["**rota.png**: no la pude leer"]
+    at.run()
+
+    pintados = [e.value for e in at.error]
+    assert any("rota.png" in p for p in pintados), "el aviso tiene que verse tras el refresco"
+    assert "capturas_rechazadas" not in at.session_state, "y no repetirse en cada refresco"

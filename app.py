@@ -647,9 +647,10 @@ with tab_analizar:
     with st.expander("¿Está pasando algo? Cuéntaselo al asistente (opcional, pero mejora la "
                      "decisión)", expanded=bool(conv.mensajes)):
         if hay_asistente:
-            st.caption("Pega noticias, posts, rumores, lo que sea. También **capturas**: "
-                       "arrástralas al cuadro de abajo y las leo. Te digo qué entendí y te "
-                       "pregunto lo que falte. Yo no decido ni calculo montos: eso son reglas.")
+            st.caption("Pega noticias, posts, rumores, lo que sea. También **capturas, y "
+                       "varias a la vez**: arrástralas todas al cuadro de abajo o selecciónalas "
+                       "juntas con el clip. Te digo qué entendí y te pregunto lo que falte. "
+                       "Yo no decido ni calculo montos: eso son reglas.")
             for m in conv.mensajes:
                 with st.chat_message("user" if m["rol"] == "usuario" else "assistant"):
                     # También lo del usuario: lo que Axel pega viene de fuera, y se pinta igual.
@@ -657,6 +658,11 @@ with tab_analizar:
                         st.markdown(fuera(m["texto"]))
                     for captura_pegada in m.get("imagenes", []):
                         st.image(captura_pegada, width=320)
+            # Las capturas que no se pudieron leer. Se guardaron antes del `st.rerun()`
+            # porque un `st.error` pintado justo antes del refresco no llega a verse nunca:
+            # Axel subía algo ilegible y se quedaba sin saberlo.
+            for rechazada in st.session_state.pop("capturas_rechazadas", []):
+                st.error(rechazada)
             if conv.uso.dolares or conv.uso.tokens_entrada:
                 st.caption(f"Esta conversación lleva {coste(conv.uso)}.")
             if conv.mensajes and st.button("Empezar de nuevo", key="limpiar_chat"):
@@ -684,7 +690,7 @@ with tab_analizar:
         if pegado:
             # Con `accept_file`, lo que devuelve trae `.text` y `.files`.
             escrito = (pegado.text or "").strip()
-            capturas = []
+            capturas, rechazadas = [], []
             for f in (pegado.files or []):
                 try:
                     datos = f.getvalue()
@@ -692,13 +698,15 @@ with tab_analizar:
                     capturas.append(datos)
                 except asistente.llm.ImagenIlegible as e:
                     # El nombre del fichero lo pone quien sube la imagen: contenido de fuera,
-                    # y `st.error` renderiza markdown. Es el agujero del #15 otra vez.
-                    st.error(f"**{fuera(f.name)}**: {fuera(e)}")
+                    # y lo que se pinta renderiza markdown. Es el agujero del #15 otra vez.
+                    rechazadas.append(f"**{fuera(f.name)}**: {fuera(e)}")
                 except Exception as e:
-                    st.error(f"No pude leer **{fuera(f.name)}**. " + fuera(e))
+                    rechazadas.append(f"No pude leer **{fuera(f.name)}**. " + fuera(e))
             conv.decir("usuario", escrito, capturas)
-            with st.spinner("Leyendo las capturas..." if capturas
-                            else "Leyendo lo que me pasaste..."):
+            with st.spinner(
+                    f"Leyendo {len(capturas)} capturas… (unos {max(5, len(capturas))} segundos)"
+                    if len(capturas) > 1 else
+                    "Leyendo la captura..." if capturas else "Leyendo lo que me pasaste..."):
                 try:
                     # Los indicadores van cacheados, así que esto no es una llamada más al
                     # mercado. Sin ellos el asistente hablaría de las noticias sin saber si el
@@ -711,6 +719,8 @@ with tab_analizar:
                 except Exception as e:
                     conv.decir("asistente", "No pude procesarlo. "
                                + fuera(mensaje_error(e, simbolo)))
+            if rechazadas:
+                st.session_state["capturas_rechazadas"] = rechazadas
             st.rerun()
         noticias, redes = conv.texto_pegado, ""
         usar_llm = conv.contexto is not None

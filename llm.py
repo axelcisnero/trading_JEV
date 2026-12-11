@@ -227,10 +227,22 @@ def preparar_imagenes(imagenes: list[bytes] | None) -> tuple[list[bytes], str]:
                   else f"Las {fuera} primeras se quedaron fuera")
         aviso = (f"Me pasaste {len(utiles)} capturas y leo {MAXIMO_IMAGENES} a la vez, así "
                  f"que he usado las {MAXIMO_IMAGENES} últimas. {cuales}: si te importaban, "
-                 f"empieza de nuevo y pégalas primero.")
+                 f"empieza de nuevo y pega solo las que de verdad cuenten.")
         utiles = utiles[-MAXIMO_IMAGENES:]
     for i in utiles:
         validar_imagen(i)                 # valida antes de gastar una llamada
+
+    # El peso total, que es distinto del peso de cada una: veinticinco capturas legales de
+    # medio mega cada una pasan todas las comprobaciones de arriba y hunden la llamada.
+    # Se sueltan las más viejas, igual que con el número, hasta que cabe.
+    soltadas = 0
+    while len(utiles) > 1 and sum(len(i) for i in utiles) > MAXIMO_TOTAL:
+        utiles.pop(0)
+        soltadas += 1
+    if soltadas:
+        aviso = (f"{aviso} " if aviso else "") + (
+            f"Además pesaban demasiado juntas, así que he dejado fuera "
+            f"{'la más vieja' if soltadas == 1 else f'las {soltadas} más viejas'}.")
     return utiles, aviso
 
 
@@ -266,13 +278,22 @@ class ImagenIlegible(ValueError):
     """La imagen no se puede mandar. Se dice en pantalla, no se ignora en silencio."""
 
 
-#: Lo que OpenRouter acepta por petición. Por encima, la llamada falla entera.
+#: Por imagen. Ojo: este tope es POR IMAGEN, no por petición, aunque el comentario decía
+#: lo contrario. Con 25 capturas permitidas eso dejaba pasar 200 MB en una sola llamada.
 MAXIMO_POR_IMAGEN = 8 * 1024 * 1024
+#: Y este es el de la petición entera, que es el que de verdad la tumba. El base64 infla un
+#: tercio, así que 12 MB de imágenes viajan como ~16 MB. Las 22 capturas de Axel suman 2,3 MB:
+#: esto no le estorba, está para el día que pegue capturas de escritorio de 2 MB cada una.
+MAXIMO_TOTAL = 12 * 1024 * 1024
 #: Píxeles. Un PNG de 20000x20000 pesa 1 MB —pasa cualquier tope de bytes— y revienta al
 #: decodificarlo. El peso del fichero no dice nada del trabajo que cuesta abrirlo.
 MAXIMO_PIXELES = 40_000_000
-#: Por conversación. Cada vuelta reenvía todas, así que esto acota el coste y la espera.
-MAXIMO_IMAGENES = 6
+#: Por conversación. Cada vuelta las reenvía todas, así que esto acota el coste y la espera.
+#: El número sale de medirlo con las capturas de verdad de Axel (pantallazos de móvil de
+#: ~190 KB), no de una estimación: 3 → 6.400 tokens, 10 → 10.800, 22 → 18.000 tokens,
+#: $0,0025 y 15 s. O sea que el coste no es el problema; lo que se nota es la espera. 25 cubre
+#: una mañana entera de su grupo de trading con margen.
+MAXIMO_IMAGENES = 25
 
 
 def validar_imagen(imagen: bytes) -> str:
