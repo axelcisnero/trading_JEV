@@ -22,8 +22,23 @@ import journal
 TRAMOS = [(0.0, 0.4, "baja (0–0,4)"), (0.4, 0.7, "media (0,4–0,7)"), (0.7, 1.01, "alta (0,7–1)")]
 
 #: Cómo se pinta cada estado, para que se lea de un vistazo.
-COLORES = {ev.GANO: "🟢", ev.BIEN_FUERA: "🟢", ev.PERDIO: "🔴", ev.SE_ESCAPO: "🟠",
-           ev.AMBIGUO: "⚪", ev.SIN_RESOLVER: "⏳", ev.NO_SE_LLENO: "⚪", ev.SIN_DATOS: "⚪"}
+COLORES = {ev.GANO: "🟢", ev.BIEN_FUERA: "🟢", ev.PERDIO: "🔴", ev.SE_ESCAPO: "🔴",
+           ev.AMBIGUO: "⚪", ev.SIN_RESOLVER: "⏳", ev.NO_SE_LLENO: "⚪", ev.SIN_DATOS: "⚪",
+           ev.SIN_DESENLACE: "⚪", ev.NO_DECIDIO: "⚪"}
+
+
+def fuera_de(texto: str) -> str:
+    """Lo que venga de un error, sin markdown que pueda cambiar lo que se lee."""
+    return str(texto).replace("*", "").replace("_", "").replace("`", "")[:300]
+
+
+@st.cache_data(ttl=3600, show_spinner=False)
+def _linea_base(simbolo: str, timeframe: str, horizonte: str, tipo: str) -> float | None:
+    """Cacheada: una petición de velas por activo y hora, no una por rerun."""
+    try:
+        return ev.linea_base(simbolo, timeframe, horizonte, tipo)
+    except Exception:
+        return None
 
 
 def _veredictos(df: pd.DataFrame) -> list[ev.Veredicto]:
@@ -83,8 +98,12 @@ def pintar() -> None:
 
     if st.button("Revisar qué pasó después de cada decisión", type="primary"):
         with st.spinner("Comparando cada decisión con lo que hizo el precio…"):
-            hechos = ev.evaluar_pendientes()
+            hechos, fallos = ev.evaluar_pendientes()
         st.success(f"Revisadas {len(hechos)} decisiones.")
+        if fallos:
+            # Antes estas se contaban como «revisadas» aunque no se hubiera guardado nada.
+            st.warning(f"De {len(fallos)} no pude traer las velas; se reintentan la próxima "
+                       f"vez. " + fuera_de(fallos[0][1].detalle))
 
     df = journal.evaluadas()
     if df.empty:
@@ -97,7 +116,34 @@ def pintar() -> None:
     c1.metric("Decisiones", r.total)
     c2.metric("Ya se sabe", r.resueltos)
     c3.metric("Acertadas", "—" if r.win_rate is None else f"{r.win_rate:.0f}%")
-    c4.metric("PnL (solo lo cerrado)", f"{r.pnl:+.2f}")
+    c4.metric("PnL (solo lo cerrado)", f"{r.pnl:+.2f}",
+              help=("Solo el dinero de operaciones que ya terminaron. Lo que llevan las que "
+                    f"siguen vivas va aparte: {r.pnl_abierto:+.2f}.") if r.pnl_abierto else None)
+
+    # La referencia, que es lo que hace legible el porcentaje de arriba. Sin ella, «aciertas
+    # el 74 %» puede ser bueno o puede ser exactamente lo que sale tirando una moneda.
+    if r.win_rate is not None:
+        activos = [a for a in df.simbolo.dropna().unique()][:2]
+        for simbolo in activos:
+            trozo = df[df.simbolo == simbolo]
+            rs = resumen_de(trozo)
+            if rs.win_rate is None:
+                continue
+            tf = str(trozo.timeframe.dropna().iloc[0]) if trozo.timeframe.notna().any() else "4h"
+            base = _linea_base(simbolo, tf, "días (swing)", "cripto")
+            if base is None:
+                continue
+            margen = rs.win_rate - base
+            if margen >= 5:
+                st.success(f"**{simbolo}: {rs.win_rate:.0f}%**, y decidiendo al azar saldría "
+                           f"{base:.0f}%. Le saca {margen:.0f} puntos al azar.")
+            elif margen <= -5:
+                st.error(f"**{simbolo}: {rs.win_rate:.0f}%**, y decidiendo al azar saldría "
+                         f"{base:.0f}%. Está por DEBAJO del azar.")
+            else:
+                st.warning(f"**{simbolo}: {rs.win_rate:.0f}%**, y al azar saldría "
+                           f"{base:.0f}%: prácticamente lo mismo. Con estos datos el sistema "
+                           f"no está demostrando que aporte nada.")
 
     if r.resueltos == 0:
         st.warning(

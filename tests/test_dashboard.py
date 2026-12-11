@@ -55,6 +55,31 @@ def test_la_curva_solo_lleva_lo_resuelto():
     assert list(c["PnL acumulado"]) == [10.0, 6.0]
 
 
+def test_el_pnl_de_las_vivas_no_se_mezcla_con_el_cerrado():
+    """La métrica grande decía +105 mientras la curva de al lado acababa en +6.
+
+    En la misma pantalla. El dinero de una operación que sigue abierta AÚN NO EXISTE, y mi
+    test anterior pasaba por construcción porque usaba el pnl por defecto, 0.0: el único
+    valor con el que el fallo no se ve.
+    """
+    t = tabla([{"auto_estado": ev.GANO, "auto_pnl": 10.0},
+               {"auto_estado": ev.SIN_RESOLVER, "auto_pnl": 99.0},
+               {"auto_estado": ev.PERDIO, "auto_pnl": -4.0}])
+    r = db.resumen_de(t)
+    assert r.pnl == pytest.approx(6.0), "lo que se enseña es lo cerrado"
+    assert r.pnl_abierto == pytest.approx(99.0), "y lo vivo va aparte"
+    assert r.pnl == pytest.approx(db.curva_pnl(t)["PnL acumulado"].iloc[-1]), \
+        "la métrica y la curva de la misma pantalla tienen que coincidir"
+
+
+def test_lo_que_no_juzga_al_sistema_no_cuenta_como_acierto_suyo():
+    """«Revisión manual» es el sistema diciendo «mira esto tú»: no se mojó."""
+    t = tabla([{"auto_estado": ev.NO_DECIDIO}, {"auto_estado": ev.SIN_DESENLACE},
+               {"auto_estado": ev.GANO}])
+    r = db.resumen_de(t)
+    assert r.resueltos == 1 and r.win_rate == pytest.approx(100.0)
+
+
 def test_la_curva_vacia_no_revienta():
     assert db.curva_pnl(tabla([{"auto_estado": ev.SIN_RESOLVER}])).empty
 
