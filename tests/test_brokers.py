@@ -702,3 +702,53 @@ def test_si_no_hay_nada_previo_la_orden_sale():
 
     assert r.ok and r.estado == "NEW" and r.id_broker == "55"
     assert [ll["metodo"] for ll in t.llamadas] == ["GET", "POST"]
+
+
+def test_un_rechazo_por_saldo_no_se_cuenta_como_duplicado():
+    """-2010 es NEW_ORDER_REJECTED y tambien sale por saldo insuficiente.
+
+    Si se tomara por duplicado, la respuesta seria `ok=True, "ya estaba puesta"`: la app le
+    diria a Axel que su orden entro cuando Binance la rechazo. Es el mismo error de fondo que
+    un PnL optimista, y aqui se nota mas porque decide si vuelve a intentarlo.
+    """
+    from brokers.binance_broker import _ErrorDeBinance
+
+    e = _ErrorDeBinance({"code": -2010,
+                         "msg": "Account has insufficient balance for requested action."})
+    assert not e.es_duplicada
+
+    r = e.como_resultado("cli-1")
+    assert r.ok is False
+    assert r.estado == "rechazada"
+    assert "saldo suficiente" in r.mensaje
+    assert "ya estaba" not in r.mensaje
+
+
+def test_un_rechazo_por_saldo_no_reintenta_ni_manda_una_segunda_orden():
+    """De punta a punta y con el codigo que de verdad manda Binance.
+
+    El test de arriba mira el error aislado. Este comprueba la CONSECUENCIA: que un -2010 por
+    saldo no dispare el camino de los duplicados, que reintenta con un id nuevo. Si alguien
+    añade el codigo a `es_duplicada`, aqui salen varios POST y el mensaje cambia.
+
+    (El GET previo si ocurre: es la consulta de «¿ya mande esta orden?», que pasa siempre.)
+    """
+    t = Transporte(Respuesta({"code": -2010,
+                              "msg": "Account has insufficient balance for requested action."},
+                             400))
+    r = binance(t).place_entry(PEQUENA)
+
+    assert not r.ok
+    assert r.estado == "rechazada"
+    assert "saldo suficiente" in r.mensaje
+    metodos = [c["metodo"] for c in t.llamadas]
+    assert metodos.count("POST") == 1, f"no debe reintentar, y mando {metodos}"
+
+
+def test_un_duplicado_de_verdad_si_se_reconoce():
+    from brokers.binance_broker import _ErrorDeBinance
+
+    for msg in ("Duplicate order sent.", "The clOrdId is already in use."):
+        e = _ErrorDeBinance({"code": -2010, "msg": msg})
+        assert e.es_duplicada, msg
+        assert e.como_resultado("cli-1").ok is True

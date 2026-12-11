@@ -45,10 +45,10 @@ Lo que ya se mide hoy no lleva marca; lo que todavía no existe dice en qué eta
 |---|---|---|
 | Análisis registrados con su razón | 100 % | tabla `decisiones` de la bitácora |
 | La pérdida por operación no supera el % elegido | 100 % | pruebas de riesgo en `tests/test_decision.py` |
-| Ninguna orden supera `MAX_ORDER_USD` | 100 % | tope duro en `decision.py` + pruebas · **pendiente, llega en E5** |
-| Operaciones de prueba registradas antes de la demo | ≥ 30 | dashboard · **pendiente, llega en E6** |
-| El asistente entiende bien las noticias pegadas | ≥ 95 % de JSON válido | evaluación de modelos (`eval/`) · **pendiente, llega en E4** |
-| Un análisis deja la traza de los 6 agentes | 100 % | panel "Cómo se decidió" · **pendiente, llega en E4** |
+| Ninguna orden supera `MAX_ORDER_USD` | 100 % | ✅ hecho (E5). El tope vive **dentro del bróker** (`brokers/base.py`), no en `decision.py`: así no hay pantalla ni atajo que pueda saltárselo |
+| Operaciones de prueba registradas antes de la demo | ≥ 30 | ⛔ **no se va a cumplir, y se sabe por qué.** Hay 7 decisiones. Con horizonte de días, cada una tarda 5 días en resolverse, y quedan 5 hasta la demo. El tablero lo dirá como «todavía no se sabe» en vez de inventarse un porcentaje |
+| El asistente entiende bien las noticias pegadas | ≥ 95 % de JSON válido | ✅ hecho (E4). **55/55** con el modelo elegido; comparados 6 modelos |
+| Un análisis deja la traza de los 6 agentes | 100 % | ✅ hecho (E4). Panel «Cómo se decidió», 19 pruebas |
 
 ## Decisiones que no se negocian
 

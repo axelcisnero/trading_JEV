@@ -1,0 +1,124 @@
+<mxfile host="app.diagrams.net" type="device">
+  <diagram name="Arquitectura final" id="jev-trader-final">
+    <mxGraphModel dx="1560" dy="980" grid="0" gridSize="10" page="1" pageWidth="1560" pageHeight="980" math="0" shadow="0">
+      <root>
+        <mxCell id="0"/>
+        <mxCell id="1" parent="0"/>
+        <mxCell id="velas" value="Binance · Alpaca&#10;velas, endpoints públicos" style="rounded=0;whiteSpace=wrap;html=1;align=left;verticalAlign=top;spacing=8;fontSize=12;fillColor=#f5f5f5;strokeColor=#999999;dashed=1;" vertex="1" parent="1">
+          <mxGeometry x="50" y="190" width="240" height="80" as="geometry"/>
+        </mxCell>
+        <mxCell id="axel_in" value="Axel pega&#10;noticias · posts · capturas" style="rounded=0;whiteSpace=wrap;html=1;align=left;verticalAlign=top;spacing=8;fontSize=12;fillColor=#d5e8d4;strokeColor=#82b366;" vertex="1" parent="1">
+          <mxGeometry x="50" y="340" width="240" height="85" as="geometry"/>
+        </mxCell>
+        <mxCell id="markets" value="markets/&#10;un adaptador por fuente" style="rounded=0;whiteSpace=wrap;html=1;align=left;verticalAlign=top;spacing=8;fontSize=12;fillColor=#dae8fc;strokeColor=#6c8ebf;" vertex="1" parent="1">
+          <mxGeometry x="340" y="150" width="240" height="75" as="geometry"/>
+        </mxCell>
+        <mxCell id="indic" value="indicators.py&#10;RSI · EMA · ATR · MACD" style="rounded=0;whiteSpace=wrap;html=1;align=left;verticalAlign=top;spacing=8;fontSize=12;fillColor=#dae8fc;strokeColor=#6c8ebf;" vertex="1" parent="1">
+          <mxGeometry x="340" y="245" width="240" height="75" as="geometry"/>
+        </mxCell>
+        <mxCell id="chat" value="chat.py + llm.py&#10;ordena el texto y lee las&#10;capturas · OpenRouter" style="rounded=0;whiteSpace=wrap;html=1;align=left;verticalAlign=top;spacing=8;fontSize=12;fillColor=#fff2cc;strokeColor=#d6b656;" vertex="1" parent="1">
+          <mxGeometry x="340" y="340" width="240" height="95" as="geometry"/>
+        </mxCell>
+        <mxCell id="mcp" value="mcp_trading.py&#10;MCP de solo lectura&#10;(construido, sin cablear)" style="rounded=0;whiteSpace=wrap;html=1;align=left;verticalAlign=top;spacing=8;fontSize=12;fillColor=#eeeeee;strokeColor=#999999;dashed=1;" vertex="1" parent="1">
+          <mxGeometry x="340" y="460" width="240" height="80" as="geometry"/>
+        </mxCell>
+        <mxCell id="jev_api" value="Jev · TypeSafe&#10;POST /v1/systemone" style="rounded=0;whiteSpace=wrap;html=1;align=left;verticalAlign=top;spacing=8;fontSize=12;fillColor=#f5f5f5;strokeColor=#999999;dashed=1;" vertex="1" parent="1">
+          <mxGeometry x="640" y="45" width="240" height="70" as="geometry"/>
+        </mxCell>
+        <mxCell id="jev" value="jev.py&#10;preguntas tipadas + caché" style="rounded=0;whiteSpace=wrap;html=1;align=left;verticalAlign=top;spacing=8;fontSize=12;fillColor=#dae8fc;strokeColor=#6c8ebf;" vertex="1" parent="1">
+          <mxGeometry x="640" y="150" width="240" height="80" as="geometry"/>
+        </mxCell>
+        <mxCell id="decision" value="decision.py&#10;REGLAS FIJAS&#10;&#10;cantidad = capital × riesgo%&#10;÷ (entrada − stop)" style="rounded=0;whiteSpace=wrap;html=1;align=left;verticalAlign=top;spacing=8;fontSize=12;fillColor=#f8cecc;strokeColor=#b85450;" vertex="1" parent="1">
+          <mxGeometry x="640" y="275" width="240" height="160" as="geometry"/>
+        </mxCell>
+        <mxCell id="riesgo" value="agents/riesgo.py&#10;vetos: bolsa cerrada, datos&#10;viejos, no cabe, perdiste hoy" style="rounded=0;whiteSpace=wrap;html=1;align=left;verticalAlign=top;spacing=8;fontSize=12;fillColor=#dae8fc;strokeColor=#6c8ebf;" vertex="1" parent="1">
+          <mxGeometry x="940" y="150" width="240" height="85" as="geometry"/>
+        </mxCell>
+        <mxCell id="appy" value="app.py&#10;enseña el resumen y recoge&#10;la confirmación" style="rounded=0;whiteSpace=wrap;html=1;align=left;verticalAlign=top;spacing=8;fontSize=12;fillColor=#dae8fc;strokeColor=#6c8ebf;" vertex="1" parent="1">
+          <mxGeometry x="940" y="275" width="240" height="80" as="geometry"/>
+        </mxCell>
+        <mxCell id="confirma" value="Axel confirma&#10;casilla + botón, por orden" style="rounded=0;whiteSpace=wrap;html=1;align=left;verticalAlign=top;spacing=8;fontSize=12;fillColor=#d5e8d4;strokeColor=#82b366;" vertex="1" parent="1">
+          <mxGeometry x="940" y="390" width="240" height="70" as="geometry"/>
+        </mxCell>
+        <mxCell id="brokers" value="brokers/&#10;tope por orden · límite + OCO&#10;· bracket" style="rounded=0;whiteSpace=wrap;html=1;align=left;verticalAlign=top;spacing=8;fontSize=12;fillColor=#f8cecc;strokeColor=#b85450;" vertex="1" parent="1">
+          <mxGeometry x="940" y="490" width="240" height="80" as="geometry"/>
+        </mxCell>
+        <mxCell id="ordenes" value="API de órdenes&#10;Binance · Alpaca" style="rounded=0;whiteSpace=wrap;html=1;align=left;verticalAlign=top;spacing=8;fontSize=12;fillColor=#f8cecc;strokeColor=#b85450;dashed=1;" vertex="1" parent="1">
+          <mxGeometry x="940" y="600" width="240" height="70" as="geometry"/>
+        </mxCell>
+        <mxCell id="journal" value="journal.py&#10;bitácora SQLite" style="rounded=0;whiteSpace=wrap;html=1;align=left;verticalAlign=top;spacing=8;fontSize=12;fillColor=#dae8fc;strokeColor=#6c8ebf;" vertex="1" parent="1">
+          <mxGeometry x="1240" y="150" width="250" height="70" as="geometry"/>
+        </mxCell>
+        <mxCell id="segui" value="seguimiento.py&#10;el PnL real del bróker" style="rounded=0;whiteSpace=wrap;html=1;align=left;verticalAlign=top;spacing=8;fontSize=12;fillColor=#dae8fc;strokeColor=#6c8ebf;" vertex="1" parent="1">
+          <mxGeometry x="1240" y="250" width="250" height="75" as="geometry"/>
+        </mxCell>
+        <mxCell id="evalr" value="evaluator.py&#10;juzga con las velas&#10;posteriores" style="rounded=0;whiteSpace=wrap;html=1;align=left;verticalAlign=top;spacing=8;fontSize=12;fillColor=#dae8fc;strokeColor=#6c8ebf;" vertex="1" parent="1">
+          <mxGeometry x="1240" y="355" width="250" height="80" as="geometry"/>
+        </mxCell>
+        <mxCell id="dash" value="dashboard.py&#10;«¿Funciona?» y la&#10;línea base del azar" style="rounded=0;whiteSpace=wrap;html=1;align=left;verticalAlign=top;spacing=8;fontSize=12;fillColor=#dae8fc;strokeColor=#6c8ebf;" vertex="1" parent="1">
+          <mxGeometry x="1240" y="465" width="250" height="80" as="geometry"/>
+        </mxCell>
+        <mxCell id="orq" value="agents/orchestrator.py&#10;coordina TODO el recorrido de arriba, paso a paso, y guarda la traza «Cómo se decidió»: qué recibió y qué devolvió cada agente" style="rounded=0;whiteSpace=wrap;html=1;align=left;verticalAlign=top;spacing=8;fontSize=12;fillColor=#dae8fc;strokeColor=#6c8ebf;" vertex="1" parent="1">
+          <mxGeometry x="340" y="700" width="840" height="75" as="geometry"/>
+        </mxCell>
+        <mxCell id="f0" value="velas" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;strokeColor=#7A8899;fontSize=11;fontStyle=1;" edge="1" parent="1" source="velas" target="markets">
+          <mxGeometry relative="1" as="geometry"/>
+        </mxCell>
+        <mxCell id="f1" value="" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;strokeColor=#7A8899;fontSize=11;fontStyle=1;" edge="1" parent="1" source="markets" target="indic">
+          <mxGeometry relative="1" as="geometry"/>
+        </mxCell>
+        <mxCell id="f2" value="" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;strokeColor=#7A8899;fontSize=11;fontStyle=1;" edge="1" parent="1" source="axel_in" target="chat">
+          <mxGeometry relative="1" as="geometry"/>
+        </mxCell>
+        <mxCell id="f3" value="state" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;strokeColor=#7A8899;fontSize=11;fontStyle=1;" edge="1" parent="1" source="indic" target="jev">
+          <mxGeometry relative="1" as="geometry"/>
+        </mxCell>
+        <mxCell id="f4" value="contexto en JSON" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;strokeColor=#7A8899;fontSize=11;fontStyle=1;" edge="1" parent="1" source="chat" target="jev">
+          <mxGeometry relative="1" as="geometry"/>
+        </mxCell>
+        <mxCell id="f5" value="" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;strokeColor=#7A8899;fontSize=11;fontStyle=1;" edge="1" parent="1" source="jev" target="jev_api">
+          <mxGeometry relative="1" as="geometry"/>
+        </mxCell>
+        <mxCell id="f6" value="respuestas" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;strokeColor=#7A8899;fontSize=11;fontStyle=1;" edge="1" parent="1" source="jev" target="decision">
+          <mxGeometry relative="1" as="geometry"/>
+        </mxCell>
+        <mxCell id="f7" value="COMPRAR" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;strokeColor=#7A8899;fontSize=11;fontStyle=1;" edge="1" parent="1" source="decision" target="riesgo">
+          <mxGeometry relative="1" as="geometry"/>
+        </mxCell>
+        <mxCell id="f8" value="sin veto" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;strokeColor=#7A8899;fontSize=11;fontStyle=1;" edge="1" parent="1" source="riesgo" target="appy">
+          <mxGeometry relative="1" as="geometry"/>
+        </mxCell>
+        <mxCell id="f9" value="" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;strokeColor=#7A8899;fontSize=11;fontStyle=1;" edge="1" parent="1" source="appy" target="confirma">
+          <mxGeometry relative="1" as="geometry"/>
+        </mxCell>
+        <mxCell id="f10" value="su clic" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;strokeColor=#7A8899;fontSize=11;fontStyle=1;" edge="1" parent="1" source="confirma" target="brokers">
+          <mxGeometry relative="1" as="geometry"/>
+        </mxCell>
+        <mxCell id="f11" value="" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;strokeColor=#7A8899;fontSize=11;fontStyle=1;" edge="1" parent="1" source="brokers" target="ordenes">
+          <mxGeometry relative="1" as="geometry"/>
+        </mxCell>
+        <mxCell id="f12" value="toda decisión" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;strokeColor=#7A8899;fontSize=11;fontStyle=1;" edge="1" parent="1" source="decision" target="journal">
+          <mxGeometry relative="1" as="geometry"/>
+        </mxCell>
+        <mxCell id="f13" value="la orden" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;strokeColor=#7A8899;fontSize=11;fontStyle=1;" edge="1" parent="1" source="brokers" target="journal">
+          <mxGeometry relative="1" as="geometry"/>
+        </mxCell>
+        <mxCell id="f14" value="¿cómo acabó?" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;strokeColor=#7A8899;fontSize=11;fontStyle=1;" edge="1" parent="1" source="segui" target="ordenes">
+          <mxGeometry relative="1" as="geometry"/>
+        </mxCell>
+        <mxCell id="f15" value="" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;strokeColor=#7A8899;fontSize=11;fontStyle=1;" edge="1" parent="1" source="journal" target="segui">
+          <mxGeometry relative="1" as="geometry"/>
+        </mxCell>
+        <mxCell id="f16" value="" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;strokeColor=#7A8899;fontSize=11;fontStyle=1;" edge="1" parent="1" source="journal" target="evalr">
+          <mxGeometry relative="1" as="geometry"/>
+        </mxCell>
+        <mxCell id="f17" value="" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;strokeColor=#7A8899;fontSize=11;fontStyle=1;" edge="1" parent="1" source="evalr" target="dash">
+          <mxGeometry relative="1" as="geometry"/>
+        </mxCell>
+        <mxCell id="f18" value="NO HAY CAMINO" style="edgeStyle=none;html=1;dashed=1;strokeWidth=3;strokeColor=#B03A35;endArrow=cross;endSize=12;fontColor=#B03A35;fontSize=11;fontStyle=1;" edge="1" parent="1" source="chat" target="decision">
+          <mxGeometry relative="1" as="geometry"/>
+        </mxCell>
+      </root>
+    </mxGraphModel>
+  </diagram>
+</mxfile>

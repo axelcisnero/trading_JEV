@@ -988,15 +988,17 @@ with tab_ayuda:
     st.title("Ayuda")
     st.markdown("""
 ### Qué hace esta app
-1. Lee las velas reales de Binance y calcula los indicadores (RSI, medias, ATR, MACD).
+1. Lee las velas reales del mercado —Binance para cripto, Alpaca para acciones— y calcula los
+   indicadores (RSI, medias, ATR, MACD).
 2. Le pasa todo eso a **Jev**, que responde preguntas concretas: ¿sube o baja?, ¿qué tan fuerte es la
    tendencia?, ¿hay malas noticias?, ¿el precio está estirado?
 3. Las **reglas del programa** deciden y calculan la cantidad con tu dinero y tu riesgo.
    El monto nunca lo inventa un modelo: sale de `cantidad = dinero × riesgo% ÷ (entrada − stop)`.
 4. Guarda la decisión en **Mis operaciones** para que luego midas si te funciona.
 
-**La app no pone órdenes.** Te da los números y tú los escribes en Binance (cripto) o en tu
-bróker (acciones).
+**La app puede poner la orden por ti**, pero nunca sola: te enseña el resumen y tienes que
+marcar la casilla y pulsar el botón. Con dinero real, además, escribir el símbolo. También
+puedes no usarla y escribir los números tú mismo en tu bróker.
 
 ### Cómo se usa
 1. En la barra de la izquierda pon cuánto dinero vas a usar y elige tu estilo.
@@ -1011,6 +1013,8 @@ bróker (acciones).
 - **🟡 Dudoso**: casi todo encaja pero Jev no lo ve claro. Decides tú.
 - **🔻 Hacia abajo**: no compres. En spot no se gana con la bajada.
 - **⛔ No operar**: falta alguna condición.
+- **🛑 Detenido por riesgo**: la señal era buena, pero una regla de seguridad la paró (bolsa
+  cerrada, datos viejos, la compra no cabe en tu dinero, o ya perdiste bastante hoy).
 
 ### Cosas que conviene tener claras
 - La **claridad** de Jev mide qué tan nítidos están los datos, **no** la probabilidad de ganar.

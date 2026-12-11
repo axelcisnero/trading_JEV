@@ -42,6 +42,7 @@ Los **ajustes avanzados** son para afinar umbrales. Si no sabes qué son, no los
 | 🟡 **Dudoso** | Casi todo encaja, pero Jev no lo ve claro. Míralo tú o espera a la siguiente vela. |
 | 🔻 **Hacia abajo** | No compres. En spot no se gana cuando baja. |
 | ⛔ **No operar** | Falta alguna condición. Quedarse fuera también es operar bien. |
+| 🛑 **Detenido por riesgo** | La señal era buena, pero una regla de seguridad la paró: la bolsa está cerrada, los datos están viejos, la compra no cabe en tu dinero o ya perdiste bastante hoy. |
 
 Debajo siempre tienes dos cosas: **qué se cumplió y qué no** (las reglas, una por una) y **cómo lo ve
 Jev** (sus probabilidades). Si algo sale en rojo, ahí está el motivo.
@@ -51,9 +52,12 @@ a preguntarle a Jev.
 
 ## 5. Poner la orden
 
-**La app no opera por ti.** Te da los números y tú los escribes en Binance, siguiendo los pasos que
-aparecen en pantalla: primero una orden límite de compra, y cuando se llene, una OCO de venta con el
-objetivo y el stop.
+**La app puede poner la orden por ti, pero nunca sola.** Te enseña un resumen —qué, cuánto, a qué
+precio, cuánto puedes perder y en qué entorno— y hasta que no marques la casilla y pulses el botón no
+sale nada. Con dinero real, además, tienes que escribir el símbolo a mano.
+
+Si prefieres hacerlo tú, los pasos salen igualmente en pantalla: primero una orden límite de compra,
+y cuando se llene, una OCO de venta con el objetivo y el stop.
 
 Dos reglas que no conviene romper:
 
@@ -79,6 +83,8 @@ Hasta entonces, montos mínimos.
 
 ## Lo que nunca hace la app
 
-- No pone órdenes ni toca tu cuenta de Binance.
+- No pone ninguna orden sin que tú la confirmes, una por una. Y para el dinero real hace falta,
+  además, que el interruptor `TRADING_ENABLED` esté encendido.
+- No puede sacar dinero de tu cuenta: la clave que usa no tiene permiso de retiro.
 - No necesita tus claves de Binance para analizar: lee precios públicos.
 - No guarda ninguna clave en archivos del proyecto.
