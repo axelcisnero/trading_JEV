@@ -724,6 +724,27 @@ def test_un_rechazo_por_saldo_no_se_cuenta_como_duplicado():
     assert "ya estaba" not in r.mensaje
 
 
+def test_un_rechazo_por_saldo_no_reintenta_ni_manda_una_segunda_orden():
+    """De punta a punta y con el codigo que de verdad manda Binance.
+
+    El test de arriba mira el error aislado. Este comprueba la CONSECUENCIA: que un -2010 por
+    saldo no dispare el camino de los duplicados, que reintenta con un id nuevo. Si alguien
+    añade el codigo a `es_duplicada`, aqui salen varios POST y el mensaje cambia.
+
+    (El GET previo si ocurre: es la consulta de «¿ya mande esta orden?», que pasa siempre.)
+    """
+    t = Transporte(Respuesta({"code": -2010,
+                              "msg": "Account has insufficient balance for requested action."},
+                             400))
+    r = binance(t).place_entry(PEQUENA)
+
+    assert not r.ok
+    assert r.estado == "rechazada"
+    assert "saldo suficiente" in r.mensaje
+    metodos = [c["metodo"] for c in t.llamadas]
+    assert metodos.count("POST") == 1, f"no debe reintentar, y mando {metodos}"
+
+
 def test_un_duplicado_de_verdad_si_se_reconoce():
     from brokers.binance_broker import _ErrorDeBinance
 

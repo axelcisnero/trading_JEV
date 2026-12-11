@@ -85,7 +85,7 @@ Se abre en http://localhost:8501
 | `app.py` | Interfaz Streamlit: *Analizar*, *Mis operaciones*, *¿Funciona?*, *Ayuda* |
 | `check_jev.py` | Prueba la key con `GET /v1/models` |
 | `eval/` | Evaluación de modelos de OpenRouter, con casos de prompt injection |
-| `tests/` | 652 pruebas con pytest |
+| `tests/` | 654 pruebas con pytest |
 
 ## Interfaz
 
@@ -115,7 +115,11 @@ Para cambiar o añadir preguntas, edita `build_questions()` en `jev.py` y el ár
 
 ## Desplegar
 
-La app corre en un contenedor, publicada en `/trade` detrás del proxy del VPS.
+> **Todavía no está desplegada.** El contenedor, el `docker-compose.yml` y los pasos están hechos
+> y probados; publicarlo en el VPS es la etapa E8. El estado real de cada criterio está en
+> [`docs/specs/acceptance-criteria.md`](docs/specs/acceptance-criteria.md).
+
+La app corre en un contenedor, pensada para publicarse en `/trade` detrás del proxy del VPS.
 
 ```powershell
 docker compose up -d --build

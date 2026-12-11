@@ -9,7 +9,7 @@ Qué se prometió en el PRD, qué está hecho y **cómo se comprobó**. La colum
 | ⚠️ | hecho, con una limitación que se explica |
 | ⛔ | no hecho |
 
-A 11-12-2026: **652 pruebas** con pytest, verdes, en cada push y PR (GitHub Actions).
+A 11-12-2026: **654 pruebas** con pytest, verdes, en cada push y PR (GitHub Actions).
 
 ---
 
@@ -145,7 +145,7 @@ A 11-12-2026: **652 pruebas** con pytest, verdes, en cada push y PR (GitHub Acti
 | RNF1 | Secretos solo por `config.get_secret()`; nunca en código, Git, logs ni caché | ✅ | `tests/test_config.py`, y `tools/revisar_secretos.py` antes de cada push |
 | RNF2 | Key real restringida por IP y sin retiro; OpenRouter con límite | ⛔ | **la crea Axel** cuando vaya a operar en real |
 | RNF3 | Todo en español claro | ✅ | revisado en cada PR; `GUIA.md` sin tecnicismos |
-| RNF4 | Pruebas que pasan antes de cada despliegue | ✅ | 652, en CI |
+| RNF4 | Pruebas que pasan antes de cada despliegue | ✅ | 654, en CI |
 | RNF5 | La app funciona aunque falle el LLM o el feed | ✅ | `tests/test_app.py`: cada fallo muestra un aviso, no una traza |
 | RNF6 | Repo privado, un commit por avance | ✅ | `github.com/axelcisnero/trading_JEV` |
 | RNF7 | Jev con caché, el LLM más barato que cumpla | ✅ | caché por sha256; ~$0,001 por conversación de texto |

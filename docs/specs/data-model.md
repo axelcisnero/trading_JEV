@@ -11,6 +11,78 @@ guarda un secreto:
 
 Ninguno sale del equipo donde corre la app. **Nada de esto va a Git**: están en `.gitignore`.
 
+## El dibujo
+
+Una sola tabla, `decisiones`, con cuatro bloques de columnas según **quién los escribe**. Esa es
+la división que importa: lo que escribe Axel y lo que escribe la máquina no se pisan nunca.
+
+```mermaid
+erDiagram
+    decisiones {
+        INTEGER id PK "la operación, como se ve en pantalla"
+        TEXT  fecha        "ISO-8601 SIN huso, hora local"
+        TEXT  simbolo
+        TEXT  timeframe
+        TEXT  accion       "COMPRAR · NO OPERAR · REVISIÓN MANUAL · DETENIDO POR RIESGO"
+        REAL  puntaje
+        REAL  confianza    "claridad de Jev, NO probabilidad de ganar"
+        REAL  entrada
+        REAL  stop
+        REAL  take_profit
+        REAL  cantidad     "capital x riesgo / (entrada - stop)"
+        TEXT  answers      "JSON · lo que respondió Jev"
+        TEXT  state        "JSON · lo que se le mandó"
+        TEXT  resultado    "AXEL lo escribe a mano"
+        REAL  pnl          "AXEL · alimenta perdido_hoy()"
+        TEXT  notas        "AXEL"
+        TEXT  entorno      "binance_testnet · binance_real · alpaca_paper"
+        TEXT  orden_id     "la COMPRA"
+        TEXT  orden_estado
+        TEXT  orden_cliente_id
+        TEXT  orden_crudo
+        TEXT  orden_enviada "los números EXACTOS que salieron"
+        TEXT  salidas_id    "la OCO · columnas propias, no comparte con la entrada"
+        TEXT  salidas_estado
+        TEXT  salidas_crudo
+        TEXT  auto_estado   "EVALUADOR · ganó/perdió/ambiguo/..."
+        INTEGER auto_velas
+        REAL  auto_pnl      "teórico"
+        TEXT  auto_detalle
+        TEXT  auto_fecha
+        TEXT  sig_estado    "SEGUIMIENTO · lo que dice el bróker"
+        TEXT  sig_detalle
+        TEXT  sig_crudo
+        TEXT  sig_fecha
+    }
+    decisiones ||--o| cache_jev : "el state se consultó así"
+    cache_jev {
+        TEXT sha256 PK "del request SIN imagen y SIN clave"
+        TEXT request
+        TEXT response
+        REAL segundos
+        TEXT fecha
+    }
+    decisiones ||--o{ eval_resultados : "mismo criterio de caché"
+    eval_resultados {
+        TEXT modelo PK
+        TEXT caso PK
+        TEXT respuesta
+        TEXT uso "tokens y coste de OpenRouter"
+        TEXT desde_cache
+    }
+```
+
+| Bloque | Quién escribe | Regla |
+|---|---|---|
+| decisión (`id`…`state`) | la app, al analizar | se guarda **siempre**, se opere o no |
+| a mano (`resultado`, `pnl`, `notas`) | **Axel** | nadie los pisa; si el bróker no cuadra, se avisa y decide él |
+| orden (`entorno`…`orden_enviada`, `salidas_*`) | el bróker, al enviar | la OCO tiene columnas propias |
+| veredicto (`auto_*`) | `evaluator.py`, con velas | **nunca** toca `resultado` ni `pnl` |
+| seguimiento (`sig_*`) | `seguimiento.py`, con el bróker | rellena `resultado`/`pnl` solo si están vacíos |
+
+`cache_jev` y `eval_resultados` no son tablas SQL: son carpetas de ficheros JSON. Aparecen aquí
+porque son los otros dos almacenes del sistema y se relacionan con las decisiones por contenido.
+
 ---
 
 ## 1. Bitácora (`bitacora.db`, tabla `decisiones`)

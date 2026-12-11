@@ -28,9 +28,15 @@ sin secretos y sin rutas con el nombre de usuario.
 construido, no lo planeado**, y al compararlos aparecieron catorce diferencias. Dos eran urgentes
 porque se leen **en la pantalla** durante la demo:
 
-1. La traza «Cómo se decidió» decía *«La app todavía no coloca órdenes: las pones tú»*. Desde E5 sí
-   las coloca. La contradicción se veía en la misma pantalla: arriba el botón «Enviar orden», abajo
-   la traza diciendo que no existe.
+1. La traza «Cómo se decidió» guardaba *«La app todavía no coloca órdenes: las pones tú»*. Desde E5
+   sí las coloca.
+
+   **Corrección, señalada por el Revisor:** al escribir esto se dijo que la frase «se veía en la
+   misma pantalla que el botón Enviar orden». **Es falso.** `app.py` pinta la traza siempre a
+   través de `traza_al_dia()`, que reemplaza esa nota antes de enseñarla, así que la frase nunca
+   llegaba a los ojos de Axel. Lo que sí es cierto es que quedaba **guardada** en la traza de cada
+   análisis. El arreglo vale igual; la justificación estaba inflada, y se corrige aquí porque este
+   registro no sirve de nada si adorna los hallazgos.
 2. La pestaña Ayuda decía *«La app no pone órdenes»*, y describía solo Binance, ignorando Alpaca.
 
 Las dos se comprobaron en el código antes de tocarlas y están corregidas.

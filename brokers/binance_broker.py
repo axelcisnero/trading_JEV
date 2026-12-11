@@ -21,15 +21,17 @@ error se traduce abajo a algo que se entienda.
 contenido bloqueaba para siempre esa misma orden. Binance documenta otra cosa —el id se libera
 cuando la orden se llena— pero no dice qué pasa al cancelarla, y suponerlo es justo el error
 que se cometió con Alpaca. Así que aquí se hace lo mismo: ante un id repetido se PREGUNTA por
-la orden anterior y se decide con la respuesta. Esto no está probado contra la API de Binance
-porque todavía no hay claves de testnet; lo de Alpaca sí.
+la orden anterior y se decide con la respuesta. Probado contra el testnet real el 11-12-2026.
 
-**La idempotencia sale gratis si se usa bien.** `newClientOrderId` es único entre las órdenes
-abiertas: «Orders with the same newClientOrderID can be accepted only when the previous one is
-filled, otherwise the order will be rejected». Así que el id se deriva del contenido de la
-orden: si Axel pulsa dos veces o recarga la página, el segundo envío lleva el mismo id,
-Binance lo rechaza por duplicado y aquí se traduce a «esa orden ya está puesta», que es la
-verdad, no un fallo.
+**La idempotencia NO sale gratis, y creerlo costó dos compras.** La documentación dice que
+`newClientOrderId` es único entre las órdenes abiertas: «Orders with the same newClientOrderID
+can be accepted only when the previous one is filled, otherwise the order will be rejected».
+Leyendo esa frase con cuidado se ve el agujero: **en cuanto la orden anterior se LLENA, el id
+vuelve a aceptarse**. Probándolo contra el testnet salieron dos compras donde debía haber una.
+
+Por eso el id derivado del contenido es solo la primera barrera, y la que de verdad protege es
+**preguntarle al bróker ANTES de mandar** si esa orden ya existe. Si no se puede preguntar, no
+se manda: no saberlo no es «no existe».
 """
 import hashlib
 import hmac

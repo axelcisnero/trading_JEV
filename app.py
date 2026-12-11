@@ -1013,6 +1013,8 @@ puedes no usarla y escribir los números tú mismo en tu bróker.
 - **🟡 Dudoso**: casi todo encaja pero Jev no lo ve claro. Decides tú.
 - **🔻 Hacia abajo**: no compres. En spot no se gana con la bajada.
 - **⛔ No operar**: falta alguna condición.
+- **🛑 Detenido por riesgo**: la señal era buena, pero una regla de seguridad la paró (bolsa
+  cerrada, datos viejos, la compra no cabe en tu dinero, o ya perdiste bastante hoy).
 
 ### Cosas que conviene tener claras
 - La **claridad** de Jev mide qué tan nítidos están los datos, **no** la probabilidad de ganar.

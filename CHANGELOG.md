@@ -25,6 +25,10 @@ Las fechas van en `AAAA-MM-DD`. El detalle de qué hizo cada agente está en
   primero significa «todavía no se sabe» y lo segundo diría «falla siempre» (#6).
 - Si pegas más capturas de las que puedo leer, ya no se queda mudo: usa las últimas y te lo
   dice (#17).
+- **La ayuda y el manual decían que la app no pone órdenes**, y las pone desde E5. En `GUIA.md`
+  llegaba a prometer, bajo «Lo que nunca hace la app», que no tocaba tu cuenta de Binance.
+  Corregido en los dos sitios, explicando que puede ponerlas pero **nunca sin tu confirmación**,
+  y añadiendo el veredicto «Detenido por riesgo», que faltaba en las dos listas (#7).
 
 ### Corregido
 - La medida de si acertaban los «no comprar» **no servía, y se midió**: echándolo a cara o cruz

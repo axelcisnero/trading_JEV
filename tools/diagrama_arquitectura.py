@@ -17,7 +17,7 @@ import xml.sax.saxutils as sx
 from PIL import Image, ImageDraw, ImageFont
 
 SALIDA = pathlib.Path(__file__).resolve().parent.parent / "docs" / "specs"
-ANCHO, ALTO = 1560, 940
+ANCHO, ALTO = 1560, 980
 
 # kind: (relleno, borde, discontinuo)
 ESTILOS = {
@@ -53,17 +53,18 @@ NODOS = {
     "jev":        ("jev.py", "preguntas tipadas + caché", 640, 150, 240, 80, "codigo"),
     "decision":   ("decision.py", "REGLAS FIJAS\n\ncantidad = capital × riesgo%\n÷ (entrada − stop)", 640, 275, 240, 160, "dinero"),
 
-    "riesgo":     ("agents/riesgo.py", "topes y vetos\npuede detener una compra", 940, 150, 240, 85, "codigo"),
-    "confirma":   ("Axel confirma", "casilla + botón, por orden", 940, 280, 240, 80, "humano"),
-    "brokers":    ("brokers/", "límite + OCO · bracket", 940, 405, 240, 80, "dinero"),
-    "ordenes":    ("API de órdenes", "Binance · Alpaca", 940, 530, 240, 75, "externo_dinero"),
+    "riesgo":     ("agents/riesgo.py", "vetos: bolsa cerrada, datos\nviejos, no cabe, perdiste hoy", 940, 150, 240, 85, "codigo"),
+    "appy":       ("app.py", "enseña el resumen y recoge\nla confirmación", 940, 275, 240, 80, "codigo"),
+    "confirma":   ("Axel confirma", "casilla + botón, por orden", 940, 390, 240, 70, "humano"),
+    "brokers":    ("brokers/", "tope por orden · límite + OCO\n· bracket", 940, 490, 240, 80, "dinero"),
+    "ordenes":    ("API de órdenes", "Binance · Alpaca", 940, 600, 240, 70, "externo_dinero"),
 
     "journal":    ("journal.py", "bitácora SQLite", 1240, 150, 250, 70, "codigo"),
     "segui":      ("seguimiento.py", "el PnL real del bróker", 1240, 250, 250, 75, "codigo"),
     "evalr":      ("evaluator.py", "juzga con las velas\nposteriores", 1240, 355, 250, 80, "codigo"),
     "dash":       ("dashboard.py", "«¿Funciona?» y la\nlínea base del azar", 1240, 465, 250, 80, "codigo"),
 
-    "orq":        ("agents/orchestrator.py", "coordina TODO el recorrido de arriba, paso a paso, y guarda la traza «Cómo se decidió»: qué recibió y qué devolvió cada agente", 340, 660, 840, 75, "codigo"),
+    "orq":        ("agents/orchestrator.py", "coordina TODO el recorrido de arriba, paso a paso, y guarda la traza «Cómo se decidió»: qué recibió y qué devolvió cada agente", 340, 700, 840, 75, "codigo"),
 }
 
 # (origen, destino, etiqueta, estilo)   estilo: normal | corte
@@ -76,7 +77,8 @@ FLECHAS = [
     ("jev", "jev_api", "", "normal"),
     ("jev", "decision", "respuestas", "normal"),
     ("decision", "riesgo", "COMPRAR", "normal"),
-    ("riesgo", "confirma", "sin veto", "normal"),
+    ("riesgo", "appy", "sin veto", "normal"),
+    ("appy", "confirma", "", "normal"),
     ("confirma", "brokers", "su clic", "normal"),
     ("brokers", "ordenes", "", "normal"),
     ("decision", "journal", "toda decisión", "normal"),
@@ -262,7 +264,7 @@ def png(destino: pathlib.Path) -> None:
         d.text((mx - ancho_txt / 2, my - 7), etiqueta, font=f_eti, fill=color)
 
     # Leyenda
-    ly = 790
+    ly = 830
     d.text((50, ly - 28), "Leyenda", font=_fuente(14, True), fill="#1a1a1a")
     for i, (kind, texto) in enumerate(LEYENDA):
         relleno, borde, _ = ESTILOS[kind]
@@ -304,8 +306,8 @@ def drawio(destino: pathlib.Path) -> None:
     destino.write_text(
         '<mxfile host="app.diagrams.net" type="device">\n'
         '  <diagram name="Arquitectura final" id="jev-trader-final">\n'
-        f'    <mxGraphModel dx="1560" dy="940" grid="0" gridSize="10" page="1" '
-        f'pageWidth="1560" pageHeight="940" math="0" shadow="0">\n'
+        f'    <mxGraphModel dx="1560" dy="980" grid="0" gridSize="10" page="1" '
+        f'pageWidth="1560" pageHeight="980" math="0" shadow="0">\n'
         '      <root>\n'
         '        <mxCell id="0"/>\n'
         '        <mxCell id="1" parent="0"/>\n'

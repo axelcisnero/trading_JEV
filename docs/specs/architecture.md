@@ -293,8 +293,7 @@ Dos cosas que hay que leer juntas, porque si no la traza engaña:
 - El paso 2 **no devuelve ni un precio ni una cantidad**. Es la demostración visual de la tesis:
   se mira la traza y se ve que el único paso con un modelo de texto no produce números.
 - El paso 5 **no coloca nada nunca**. Las órdenes salen de `app.py` después del análisis, con la
-  confirmación de Axel. El texto que acompaña hoy a ese paso está desactualizado; ver la
-  sección 10.
+  confirmación de Axel; por eso su estado en la traza es siempre «omitido».
 
 ## 7. Datos: dónde queda cada cosa
 
@@ -359,30 +358,25 @@ estuviera escrito.
    mensaje. El servidor tampoco tiene caché, que es lo que el Revisor del PR #13 dejó anotado como
    requisito previo. Lo que sí está cerrado es el límite: no hay ninguna tool de órdenes, y hay
    tests que fijan la lista y fallan si aparece una cuyo nombre suene a operar.
-2. **El paso «Ejecutor» de la traza miente.** Dice *«La app todavía no coloca órdenes: las pones
-   tú»*, y desde E5 sí las coloca. La traza no es cosmética —es la prueba que se enseña en la
-   demo—, así que una frase falsa ahí vale lo mismo que un número mal.
-3. **La pestaña Ayuda también.** Dice *«La app no pone órdenes»* y *«Lee las velas reales de
-   Binance»*, cuando pone órdenes en tres entornos y también lee Alpaca.
-4. **`decision.py` no conoce el horario de bolsa.** Quedó anotado en E3 para E5 y no se hizo. Hoy
+2. **`decision.py` no conoce el horario de bolsa.** Quedó anotado en E3 para E5 y no se hizo. Hoy
    lo cubre `agents/riesgo.py` con un veto a propósito flojo: sin el calendario de sesiones, lo
    único que se puede afirmar sin falsos positivos es que **seis días** sin una sola vela está roto.
-5. **El Auditor hace menos de lo que dice el PRD.** Ahí es «evalúa resultados y alimenta el
+3. **El Auditor hace menos de lo que dice el PRD.** Ahí es «evalúa resultados y alimenta el
    dashboard»; en el código solo guarda la fila. La evaluación es `evaluator.evaluar_pendientes()`,
    que se dispara con un botón en la pestaña «¿Funciona?».
-6. **No hay enlace al bróker** en el resultado de la orden, que el RF8 sí pide. Hay id y estado.
-7. **Alpaca no cierra el seguimiento.** `AlpacaBroker` no implementa `get_order_list` ni
+4. **No hay enlace al bróker** en el resultado de la orden, que el RF8 sí pide. Hay id y estado.
+5. **Alpaca no cierra el seguimiento.** `AlpacaBroker` no implementa `get_order_list` ni
    `get_fills`, así que heredan el `NoPudePreguntar` de la base y una operación de Alpaca Paper no
    se cierra sola. Es la decisión correcta —mejor sin cifra que con una inventada— pero significa
    que el cierre automático de RF9 funciona hoy solo en Binance.
-8. **La bitácora guarda las fechas sin huso.** `journal.py` y `jev.py` usan `datetime.now()`, y
+6. **La bitácora guarda las fechas sin huso.** `journal.py` y `jev.py` usan `datetime.now()`, y
    `evaluator.a_utc()` interpreta esas fechas como hora local de la máquina que evalúa. Una fila
    escrita en el VPS (UTC) y evaluada desde el PC (UTC−5) se desplaza cinco horas, justo donde se
    decide si la entrada se llenó. Hoy no muerde porque se evalúa desde el mismo sitio donde se
    decide.
-9. **La lista de componentes del PRD está incompleta.** No menciona `chat.py`, `chart.py`,
+7. **La lista de componentes del PRD está incompleta.** No menciona `chat.py`, `chart.py`,
    `agents/`, `seguimiento.py`, `mcp_trading.py` ni `eval/`, y pone en `llm.py` el chat, que vive
    en `chat.py`. La lista de verdad es la tabla de la sección 2 de este documento.
-10. **La ruta de la captura del gráfico hacia Jev sigue sin probarse contra la API real**
+8. **La ruta de la captura del gráfico hacia Jev sigue sin probarse contra la API real**
     (`assets` + `TypeSafe-Danger-Zone-Images`). La captura *de noticias* hacia OpenRouter sí está
     probada y medida.

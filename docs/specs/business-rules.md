@@ -113,8 +113,13 @@ dibujados mientras la pantalla dice que no compres invita justo a lo contrario.
 |---|---|
 | La bolsa está cerrada | se sabe que el mercado está cerrado (acciones) |
 | Los datos están viejos | la última vela es más antigua de lo que debería para esa temporalidad |
+| La compra no cabe en tu dinero | el notional pasa del capital disponible |
 | Ya perdiste bastante hoy | lo perdido hoy alcanza el tope diario |
-| El tope por orden | el notional pasa de `MAX_ORDER_USD` |
+
+**El tope por orden (`MAX_ORDER_USD`) no es un veto**, aunque se le parezca: vive **dentro del
+bróker** (`brokers/base.py`) y lanza `OrdenRechazada` en el momento de enviar, no
+`DETENIDO POR RIESGO` al decidir. Está ahí a propósito, porque así no hay pantalla, atajo ni
+subclase que pueda saltárselo.
 
 **Un fallo de red no es un veto.** Si el reloj del mercado no responde, la pantalla avisa de
 que no se pudo comprobar, pero no se inventa un motivo para detener: un veto falso enseña a
