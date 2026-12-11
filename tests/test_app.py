@@ -682,6 +682,12 @@ def app_con_broker(app, monkeypatch):
         def __init__(self, clave):
             self.clave = clave
 
+        def revisar(self, orden):
+            tope = config.MAX_ORDER_USD
+            return (None if orden.notional <= tope else
+                    f"La orden son {orden.notional:.2f} USD y el tope por orden está en "
+                    f"{tope:.2f} USD.")
+
         def place_entry(self, orden):
             enviadas.append(orden)
             return Resultado(ok=True, id_broker="12345", estado="NEW",

@@ -14,6 +14,61 @@ Arquitecto, Implementador, Tester, Revisor y DevOps.
 
 ---
 
+### 2026-12-11 · E5 · Órdenes con tope y confirmación (#5, PR #16)
+
+**Qué se pidió.** Que la app pueda colocar la orden, no solo decir cómo ponerla: brókeres para
+Binance (testnet y real) y Alpaca Paper, tope duro, interruptor del dinero real, confirmación
+por orden e idempotencia.
+
+**La decisión de diseño.** Las protecciones viven en `brokers/base.py`, no en la pantalla.
+`Broker.place_entry` es concreto y no se sobrescribe; lo que cada bróker implementa es
+`_enviar_entrada`. Así no hay ningún camino —ni una pantalla con un fallo, ni un bróker nuevo,
+ni un test— por el que una orden llegue a una API sin pasar por `_comprobar`. El tope de RF7,
+el interruptor de RF8 y la coherencia de los números se comprueban ahí.
+
+Probado con cuatro capitales: con 100 USD la orden son 46 y pasa; con 1.000, 100.000 y un
+millón, la regla de riesgo pide 932, 99.999 y 999.999 USD y el tope los corta antes de llamar
+a la API.
+
+**Lo que destapó probar contra la API de verdad, y que ninguna lectura de la documentación
+habría dado.** Las dos son fallos míos encontrados antes de que llegaran a Axel:
+
+1. **Una fracción de acción no puede llevar stop loss ni take profit.** La documentación de
+   Alpaca dice que las fracciones van con `day`, y que los brackets admiten `day` o `gtc`; de
+   ahí no se deduce lo que contesta la API:
+
+       fracción + bracket + gtc  ->  "fractional orders must be DAY orders"
+       fracción + bracket + day  ->  "fractional orders must have order_class=simple"
+       fracción + simple  + day  ->  aceptada
+       entera   + bracket + gtc  ->  aceptada
+
+   Con el tope en 50 USD y las acciones caras, casi toda orden de acciones es una fracción, y
+   mi código las habría mandado **sin proteger**. Ahora se rechazan, diciendo cuánto dinero
+   haría falta para una acción entera. Todo el programa se basa en no entrar sin stop; colocar
+   una posición desnuda habría sido contradecirlo en el único sitio donde importa.
+
+2. **Un `client_order_id` usado no se libera nunca, ni cancelando la orden.** El id se deriva
+   del contenido de la orden —eso es lo que impide que un doble clic la duplique—, así que una
+   orden cancelada bloqueaba esa misma orden para siempre, y la app le habría dicho a Axel «ya
+   estaba puesta» cuando no había ninguna: peor que el duplicado que se quería evitar. Lo vi
+   porque el *primer* envío de la prueba de idempotencia falló, no el segundo. Ahora, ante un
+   id repetido, se pregunta por la orden anterior: si sigue viva es un doble clic de verdad; si
+   está cancelada o rechazada, Axel está reintentando y se manda con un id nuevo. Además, mi
+   detector de duplicados buscaba la palabra «exist» y el mensaje real es «client_order_id must
+   be unique», así que ni siquiera lo reconocía.
+
+**Cómo se probó.** `python -m pytest` → 508 pasaron (eran 440). Y contra la cuenta paper de
+Alpaca, de verdad: orden bracket de 3 acciones de Ford con las dos salidas colgando como
+`held`, el doble clic devolviendo «ya estaba puesta» con una sola orden en la cuenta, el
+reintento tras cancelar colocando una nueva, y `cancel_open` dejando la cuenta a cero. Todo con
+dinero de mentira, y la cuenta quedó limpia.
+
+**Qué NO está probado.** Nada de Binance. No hay claves de testnet en el PC de Axel, así que
+los dos brókeres de Binance están escritos contra la documentación y cubiertos con simuladores,
+pero no han hablado con la API. La OCO usa `POST /v3/orderList/oco`, la vigente; la vieja
+`/v3/order/oco` está marcada como deprecated. Y la orden real mínima la hace Axel, como dice
+el PRD.
+
 ### 2026-12-10 · E4 (parte 2) · Chat, evaluación de modelos y `LLM_MODEL` (#4, PR #14)
 
 **Qué se pidió.** Lo que faltaba de E4 y necesitaba la clave de OpenRouter, que Axel creó esa

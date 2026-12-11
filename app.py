@@ -325,10 +325,15 @@ def panel_de_la_orden(d: dict, r: dict, entorno, divisa: str) -> None:
             st.warning("Faltan las claves de este entorno, así que la orden no se puede "
                        "mandar desde aquí. Abajo tienes los pasos para ponerla a mano.")
             return
-        if d["notional"] > config.MAX_ORDER_USD:
-            st.error(f"Esta orden son {d['notional']:.2f} {divisa} y el tope está en "
-                     f"{config.MAX_ORDER_USD:.0f} USD. Baja el dinero de la barra lateral, o "
-                     f"sube el tope con la variable MAX_ORDER_USD si sabes lo que haces.")
+        # Se le pregunta al bróker por qué no, sin mandar nada: así el motivo sale antes de
+        # que Axel confirme, y es exactamente el mismo que saldría al mandarla.
+        orden = brokers.Orden.desde_decision(r["simbolo"], d)
+        try:
+            pega = brokers.crear(entorno.clave).revisar(orden)
+        except Exception as e:
+            pega = "No pude hablar con el bróker: " + config.redact(str(e))
+        if pega:
+            st.error(pega)
             return
 
         st.markdown(
@@ -517,7 +522,8 @@ tab_analizar, tab_ops, tab_ayuda = st.tabs(["Analizar", "Mis operaciones", "Ayud
 with tab_analizar:
     st.title("Jev Trader")
     st.caption("Elige el activo, pega lo que esté pasando y pulsa Analizar. Te digo si hay compra, "
-               "a qué precio, cuánto comprar y dónde poner el stop. Las órdenes las pones tú.")
+               "a qué precio, cuánto comprar y dónde poner el stop. Si quieres, pone la "
+               "orden por ti, pero solo después de que tú la confirmes.")
 
     mercado = st.segmented_control("¿Qué quieres mirar?", list(ACTIVOS), default="Cripto",
                                    key="mercado") or "Cripto"

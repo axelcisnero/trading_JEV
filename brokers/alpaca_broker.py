@@ -11,6 +11,26 @@ Así que aquí `_enviar_salidas` no manda nada: las salidas ya se fueron con la 
 en vez de fingir que hizo algo, para que la pantalla no le enseñe a Axel dos pasos cuando solo
 hubo uno.
 
+**Un `client_order_id` usado no se libera nunca.** También comprobado: después de colocar y
+CANCELAR una orden, repetir el mismo id da «client_order_id must be unique». Como el id se
+deriva del contenido de la orden, eso significaba que una orden cancelada bloqueaba esa misma
+orden para siempre, y la app le habría dicho a Axel «ya estaba puesta» cuando no había
+ninguna: peor que el duplicado que se quería evitar. Por eso, ante un id repetido, aquí se
+PREGUNTA por la orden anterior: si sigue viva, es un doble clic de verdad; si está cancelada o
+rechazada, Axel está reintentando y se manda con un id nuevo.
+
+**Las fracciones de acción no se pueden proteger.** Comprobado contra la API paper, no leído:
+
+    fracción + bracket + gtc  ->  "fractional orders must be DAY orders"
+    fracción + bracket + day  ->  "fractional orders must have order_class=simple"
+    fracción + simple  + day  ->  aceptada
+    entera   + bracket + gtc  ->  aceptada
+
+O sea: una fracción de acción solo puede ir sola, sin take profit y sin stop loss. Y como
+todo este programa se basa en no entrar nunca sin stop, aquí se rechaza en vez de colocar una
+posición desprotegida. Con el tope por orden en 50 USD y las acciones caras, eso significa que
+muchas acciones no se pueden operar desde la app: se dice, que es mejor que fingir que sí.
+
 Alpaca tampoco tiene un «cancelar todo lo de este símbolo»: `DELETE /v2/orders` cancela TODO,
 de todos los símbolos, que no es lo que pide el botón. Por eso `cancel_open` lista las abiertas
 del símbolo y cancela una por una.
@@ -18,12 +38,20 @@ del símbolo y cancela una por una.
 import requests
 
 import config
-from brokers.base import Broker, Entorno, Orden, Resultado
+from brokers.base import Broker, Entorno, Orden, OrdenRechazada, Resultado
 
 TIEMPO_LIMITE = 15
 
 #: Alpaca acepta hasta 128 caracteres en client_order_id; se deja corto igual.
 LARGO_ID = 32
+
+#: Cuántas veces se reintenta con un id nuevo cuando el anterior quedó quemado.
+MAXIMO_REINTENTOS = 2
+
+#: Estados en los que la orden anterior sigue contando: aquí «ya estaba puesta» es verdad.
+VIVAS = {"new", "accepted", "pending_new", "accepted_for_bidding", "partially_filled",
+         "filled", "held", "replaced", "done_for_day", "calculated", "stopped",
+         "pending_replace", "pending_cancel"}
 
 
 def id_de_orden(orden: Orden, sufijo: str = "") -> str:
@@ -53,12 +81,22 @@ class AlpacaBroker(Broker):
             raise _ErrorDeAlpaca(cuerpo, r.status_code)
         return cuerpo
 
+    def _comprobar_propio(self, orden: Orden) -> None:
+        if orden.cantidad != int(orden.cantidad):
+            raise OrdenRechazada(
+                f"Alpaca no deja poner stop loss ni take profit a una fracción de acción, y "
+                f"con este dinero sale {orden.cantidad:g} de {orden.simbolo}. Entrar sin stop "
+                f"no es una opción. Sube el dinero hasta que alcance para "
+                f"{int(orden.cantidad) + 1} {'acción' if int(orden.cantidad) + 1 == 1 else 'acciones'} "
+                f"(unos {orden.precio * (int(orden.cantidad) + 1):.0f} USD), o elige una acción "
+                f"más barata.")
+
     def _enviar_entrada(self, orden: Orden) -> Resultado:
         """Entrada límite + take profit + stop loss, en una sola petición."""
         cliente_id = orden.cliente_id or id_de_orden(orden)
         cuerpo = {
             "symbol": orden.simbolo,
-            "qty": _texto(orden.cantidad),
+            "qty": str(int(orden.cantidad)),
             "side": "buy" if orden.lado == "COMPRAR" else "sell",
             "type": "limit",
             "limit_price": _texto(orden.precio),
@@ -67,16 +105,38 @@ class AlpacaBroker(Broker):
             "take_profit": {"limit_price": _texto(orden.take_profit)},
             "stop_loss": {"stop_price": _texto(orden.stop),
                           "limit_price": _texto(orden.stop_limite)},
-            "client_order_id": cliente_id,
         }
+        for intento in range(MAXIMO_REINTENTOS + 1):
+            try:
+                r = self._pedir("POST", "/v2/orders",
+                                json={**cuerpo, "client_order_id": cliente_id})
+            except _ErrorDeAlpaca as e:
+                if not e.es_duplicada:
+                    return e.como_resultado(cliente_id)
+                previa = self._buscar(cliente_id)
+                if previa is not None and str(previa.get("status")) in VIVAS:
+                    return Resultado(ok=True, id_broker=str(previa.get("id", "")),
+                                     estado="ya_estaba", crudo=previa,
+                                     mensaje="Esa orden ya estaba puesta: no se ha duplicado.")
+                # La anterior está cancelada o rechazada: esto es un reintento legítimo.
+                cliente_id = id_de_orden(orden, f"reintento{intento + 1}")
+                continue
+            return Resultado(ok=True, id_broker=str(r.get("id", "")),
+                             estado=str(r.get("status", "")), crudo=r,
+                             mensaje="Orden puesta con sus dos salidas (bracket): entrada, "
+                                     "take profit y stop loss, todo de una vez.")
+        return Resultado(ok=False, estado="rechazada",
+                         mensaje="Alpaca sigue diciendo que el identificador está repetido "
+                                 "después de varios intentos. Vuelve a analizar para empezar "
+                                 "con números nuevos.")
+
+    def _buscar(self, cliente_id: str) -> dict | None:
+        """La orden que ya usó ese id, si existe."""
         try:
-            r = self._pedir("POST", "/v2/orders", json=cuerpo)
-        except _ErrorDeAlpaca as e:
-            return e.como_resultado(cliente_id)
-        return Resultado(ok=True, id_broker=str(r.get("id", "")),
-                         estado=str(r.get("status", "")), crudo=r,
-                         mensaje="Orden puesta con sus dos salidas (bracket): entrada, "
-                                 "take profit y stop loss, todo de una vez.")
+            return self._pedir("GET", "/v2/orders:by_client_order_id",
+                               params={"client_order_id": cliente_id})
+        except _ErrorDeAlpaca:
+            return None
 
     def _enviar_salidas(self, orden: Orden) -> Resultado:
         """No manda nada: en Alpaca las salidas ya se fueron con la entrada."""
@@ -104,7 +164,8 @@ class AlpacaBroker(Broker):
                              mensaje=f"Cancelé {len(abiertas) - len(fallos)} de "
                                      f"{len(abiertas)}. No pude con: {'; '.join(fallos)}")
         return Resultado(ok=True, estado="canceladas", crudo={"ordenes": abiertas},
-                         mensaje=f"Canceladas {len(abiertas)} órdenes de {simbolo}.")
+                         mensaje=f"Canceladas {len(abiertas)} "
+                                 f"{'orden' if len(abiertas) == 1 else 'órdenes'} de {simbolo}.")
 
     def get_order(self, simbolo: str, id_broker: str) -> Resultado:
         try:
@@ -128,7 +189,9 @@ class _ErrorDeAlpaca(Exception):
 
     @property
     def es_duplicada(self) -> bool:
-        return "client_order_id" in self.mensaje.lower() and "exist" in self.mensaje.lower()
+        # El texto real de Alpaca es «client_order_id must be unique», que no lleva «exist».
+        m = self.mensaje.lower()
+        return "client_order_id" in m and ("unique" in m or "exist" in m)
 
     def como_resultado(self, cliente_id: str) -> Resultado:
         if self.es_duplicada:

@@ -16,6 +16,14 @@ marcada como deprecated. Para vender con take profit arriba y stop abajo, la for
 los dos: `abovePrice > último precio > belowStopPrice`. Si no, rechaza la lista entera, y ese
 error se traduce abajo a algo que se entienda.
 
+**Un id repetido no significa «ya está puesta».** En Alpaca se comprobó que un
+`client_order_id` usado no se libera ni cancelando la orden, así que un id derivado del
+contenido bloqueaba para siempre esa misma orden. Binance documenta otra cosa —el id se libera
+cuando la orden se llena— pero no dice qué pasa al cancelarla, y suponerlo es justo el error
+que se cometió con Alpaca. Así que aquí se hace lo mismo: ante un id repetido se PREGUNTA por
+la orden anterior y se decide con la respuesta. Esto no está probado contra la API de Binance
+porque todavía no hay claves de testnet; lo de Alpaca sí.
+
 **La idempotencia sale gratis si se usa bien.** `newClientOrderId` es único entre las órdenes
 abiertas: «Orders with the same newClientOrderID can be accepted only when the previous one is
 filled, otherwise the order will be rejected». Así que el id se deriva del contenido de la
@@ -39,9 +47,14 @@ RECV_WINDOW = 5000
 #: Binance acepta ids alfanuméricos; se deja corto y sin rarezas a propósito.
 LARGO_ID = 24
 
-#: «Duplicate order sent.» / «The clOrdId is already in use.» No es un fallo: es la
-#: protección contra el doble clic haciendo su trabajo.
+#: «Duplicate order sent.» / «The clOrdId is already in use.»
 DUPLICADA = ("duplicate order", "clordid is already in use")
+
+#: Cuántas veces se reintenta con un id nuevo cuando el anterior quedó quemado.
+MAXIMO_REINTENTOS = 2
+
+#: Estados en los que la orden anterior sigue contando.
+VIVAS = {"NEW", "PARTIALLY_FILLED", "FILLED", "PENDING_NEW", "PENDING_CANCEL"}
 
 
 def id_de_orden(orden: Orden, sufijo: str = "") -> str:
@@ -91,21 +104,43 @@ class BinanceBroker(Broker):
 
     def _enviar_entrada(self, orden: Orden) -> Resultado:
         cliente_id = orden.cliente_id or id_de_orden(orden)
+        cuerpo = {
+            "symbol": orden.simbolo,
+            "side": "BUY" if orden.lado == "COMPRAR" else "SELL",
+            "type": "LIMIT",
+            "timeInForce": "GTC",
+            "quantity": _texto(orden.cantidad),
+            "price": _texto(orden.precio),
+        }
+        for intento in range(MAXIMO_REINTENTOS + 1):
+            try:
+                r = self._pedir("POST", "/v3/order",
+                                {**cuerpo, "newClientOrderId": cliente_id})
+            except _ErrorDeBinance as e:
+                if not e.es_duplicada:
+                    return e.como_resultado(cliente_id)
+                previa = self._buscar(orden.simbolo, cliente_id)
+                if previa is not None and str(previa.get("status")) in VIVAS:
+                    return Resultado(ok=True, id_broker=str(previa.get("orderId", "")),
+                                     estado="ya_estaba", crudo=previa,
+                                     mensaje="Esa orden ya estaba puesta: no se ha duplicado.")
+                cliente_id = id_de_orden(orden, f"reintento{intento + 1}")
+                continue
+            return Resultado(ok=True, id_broker=str(r.get("orderId", "")),
+                             estado=r.get("status", ""), crudo=r,
+                             mensaje=f"Orden de compra puesta. Id {r.get('orderId')}.")
+        return Resultado(ok=False, estado="rechazada",
+                         mensaje="Binance sigue diciendo que el identificador está repetido "
+                                 "después de varios intentos. Vuelve a analizar para empezar "
+                                 "con números nuevos.")
+
+    def _buscar(self, simbolo: str, cliente_id: str) -> dict | None:
+        """La orden que ya usó ese id, si Binance todavía la conoce."""
         try:
-            r = self._pedir("POST", "/v3/order", {
-                "symbol": orden.simbolo,
-                "side": "BUY" if orden.lado == "COMPRAR" else "SELL",
-                "type": "LIMIT",
-                "timeInForce": "GTC",
-                "quantity": _texto(orden.cantidad),
-                "price": _texto(orden.precio),
-                "newClientOrderId": cliente_id,
-            })
-        except _ErrorDeBinance as e:
-            return e.como_resultado(cliente_id)
-        return Resultado(ok=True, id_broker=str(r.get("orderId", "")),
-                         estado=r.get("status", ""), crudo=r,
-                         mensaje=f"Orden de compra puesta. Id {r.get('orderId')}.")
+            return self._pedir("GET", "/v3/order",
+                               {"symbol": simbolo, "origClientOrderId": cliente_id})
+        except _ErrorDeBinance:
+            return None
 
     def _enviar_salidas(self, orden: Orden) -> Resultado:
         cliente_id = orden.cliente_id or id_de_orden(orden, "oco")
@@ -140,7 +175,8 @@ class BinanceBroker(Broker):
             return e.como_resultado("")
         cuantas = len(r) if isinstance(r, list) else 1
         return Resultado(ok=True, estado="canceladas", crudo={"ordenes": r},
-                         mensaje=f"Canceladas {cuantas} órdenes de {simbolo}.")
+                         mensaje=f"Canceladas {cuantas} "
+                                 f"{'orden' if cuantas == 1 else 'órdenes'} de {simbolo}.")
 
     def get_order(self, simbolo: str, id_broker: str) -> Resultado:
         try:

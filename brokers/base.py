@@ -141,6 +141,22 @@ class Broker(ABC):
                 f"La orden son {orden.notional:.2f} USD y el tope por orden está en "
                 f"{self.max_order_usd:.2f} USD. Baja el dinero o sube el tope "
                 f"(MAX_ORDER_USD) si sabes lo que haces.")
+        self._comprobar_propio(orden)
+
+    def _comprobar_propio(self, orden: Orden) -> None:
+        """Lo que solo sabe un bróker concreto. Por defecto, nada."""
+
+    def revisar(self, orden: Orden) -> str | None:
+        """Por qué no se podría mandar, sin mandar nada.
+
+        Existe para que la pantalla pueda decirlo ANTES de ofrecer el botón: enterarse de
+        que la orden no se puede poner después de confirmarla es la peor forma de enterarse.
+        """
+        try:
+            self._comprobar(orden)
+        except OrdenRechazada as e:
+            return str(e)
+        return None
 
     # ---- lo que implementa cada bróker ----
 

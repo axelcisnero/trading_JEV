@@ -158,16 +158,20 @@ def test_una_orden_distinta_lleva_otro_id():
 
 
 def test_el_doble_clic_manda_el_mismo_id():
+    """El segundo envío lleva el id del primero, choca, y se resuelve preguntando."""
     t = Transporte(Respuesta({"orderId": 7, "status": "NEW"}),
-                   Respuesta({"code": -2010, "msg": "Duplicate order sent."}, 400))
+                   Respuesta({"code": -2010, "msg": "Duplicate order sent."}, 400),
+                   Respuesta({"orderId": 7, "status": "NEW"}))
     b = binance(t)
     b.place_entry(PEQUENA)
     segundo = b.place_entry(PEQUENA)
 
-    ids = [l["url"].split("newClientOrderId=")[1].split("&")[0] for l in t.llamadas]
+    ids = [l["url"].split("newClientOrderId=")[1].split("&")[0]
+           for l in t.llamadas if "newClientOrderId=" in l["url"]]
     assert ids[0] == ids[1], "el segundo envío lleva el id del primero"
     assert segundo.ok, "y no se trata como un fallo"
     assert segundo.estado == "ya_estaba"
+    assert segundo.id_broker == "7", "es la misma orden, no otra"
     assert "no se ha duplicado" in segundo.mensaje
 
 
@@ -264,19 +268,24 @@ def test_los_numeros_van_sin_notacion_cientifica():
 # ---------------- Alpaca ----------------
 
 def test_alpaca_manda_entrada_y_salidas_de_una_vez():
+    """Con acciones enteras: la fracción no puede llevar salidas y se rechaza antes."""
     t = Transporte(Respuesta({"id": "abc", "status": "accepted"}))
-    alpaca(t).place_entry(PEQUENA)
+    entera = Orden(**{**PEQUENA.__dict__, "cantidad": 2.0, "precio": 20.0, "notional": 40.0,
+                      "stop": 18.0, "stop_limite": 17.9, "take_profit": 25.0})
+    alpaca(t).place_entry(entera)
     cuerpo = t.llamadas[0]["json"]
 
     assert cuerpo["order_class"] == "bracket"
     assert cuerpo["side"] == "buy" and cuerpo["type"] == "limit"
-    assert float(cuerpo["take_profit"]["limit_price"]) == PEQUENA.take_profit
-    assert float(cuerpo["stop_loss"]["stop_price"]) == PEQUENA.stop
+    assert float(cuerpo["take_profit"]["limit_price"]) == entera.take_profit
+    assert float(cuerpo["stop_loss"]["stop_price"]) == entera.stop
 
 
 def test_alpaca_no_manda_un_segundo_paso():
     t = Transporte()
-    r = alpaca(t).place_exits(PEQUENA)
+    entera = Orden(**{**PEQUENA.__dict__, "cantidad": 2.0, "precio": 20.0, "notional": 40.0,
+                      "stop": 18.0, "stop_limite": 17.9, "take_profit": 25.0})
+    r = alpaca(t).place_exits(entera)
     assert r.ok
     assert t.llamadas == [], "no hay segunda petición"
     assert "ya están puestas" in r.mensaje
@@ -299,6 +308,7 @@ def test_alpaca_sin_nada_abierto_no_es_un_error():
 
 
 def test_alpaca_tambien_tiene_tope():
+    """El tope se mira ANTES que lo de las fracciones: es la protección de más arriba."""
     with pytest.raises(OrdenRechazada, match="tope por orden"):
         alpaca(max_order_usd=10).place_entry(PEQUENA)
 
@@ -344,3 +354,108 @@ def test_en_binance_la_oco_es_un_segundo_paso():
 
 def test_la_entrada_y_la_oco_llevan_ids_distintos():
     assert id_de_orden(PEQUENA) != id_de_orden(PEQUENA, "oco")
+
+
+# ---------------- Las fracciones de acción no se pueden proteger ----------------
+#
+# Comprobado contra la API paper de Alpaca, no leído en la documentación:
+#   fracción + bracket + gtc -> "fractional orders must be DAY orders"
+#   fracción + bracket + day -> "fractional orders must have order_class=simple"
+# O sea, una fracción solo puede ir sola, sin stop loss y sin take profit.
+
+@pytest.mark.parametrize("cantidad", [0.117, 0.5, 1.5, 2.001])
+def test_alpaca_no_manda_una_fraccion_sin_proteger(cantidad):
+    t = Transporte()
+    orden = Orden(**{**PEQUENA.__dict__, "cantidad": cantidad, "precio": 340.0,
+                     "notional": cantidad * 340.0, "stop": 320.0, "stop_limite": 319.0,
+                     "take_profit": 380.0})
+    with pytest.raises(OrdenRechazada, match="fracción de acción"):
+        alpaca(t, max_order_usd=10_000).place_entry(orden)
+    assert t.llamadas == [], "ni se intenta"
+
+
+def test_el_mensaje_dice_cuanto_dinero_haria_falta():
+    orden = Orden(**{**PEQUENA.__dict__, "cantidad": 0.117, "precio": 340.0,
+                     "notional": 39.8, "stop": 320.0, "stop_limite": 319.0,
+                     "take_profit": 380.0})
+    with pytest.raises(OrdenRechazada) as e:
+        alpaca(max_order_usd=10_000).place_entry(orden)
+    assert "340 USD" in str(e.value), "el precio de una acción entera"
+
+
+def test_con_acciones_enteras_si_va_y_lleva_las_dos_salidas():
+    t = Transporte(Respuesta({"id": "abc", "status": "accepted"}))
+    orden = Orden(**{**PEQUENA.__dict__, "cantidad": 2.0, "precio": 20.0, "notional": 40.0,
+                     "stop": 18.0, "stop_limite": 17.9, "take_profit": 25.0})
+    alpaca(t, max_order_usd=10_000).place_entry(orden)
+
+    cuerpo = t.llamadas[0]["json"]
+    assert cuerpo["qty"] == "2", "entera, sin decimales que Alpaca rechace"
+    assert cuerpo["order_class"] == "bracket" and cuerpo["time_in_force"] == "gtc"
+
+
+# ---------------- Un id repetido no es siempre un doble clic ----------------
+#
+# Comprobado contra la API paper de Alpaca: un client_order_id usado NO se libera al cancelar
+# la orden. Como el id sale del contenido, una orden cancelada bloqueaba esa misma orden para
+# siempre, y la app decía "ya estaba puesta" sin que hubiera ninguna. Así que ante un id
+# repetido se pregunta por la anterior y se decide con la respuesta.
+
+def test_si_la_anterior_sigue_viva_es_un_doble_clic():
+    t = Transporte(Respuesta({"code": -2010, "msg": "Duplicate order sent."}, 400),
+                   Respuesta({"orderId": 55, "status": "NEW"}))
+    r = binance(t).place_entry(PEQUENA)
+
+    assert r.ok and r.estado == "ya_estaba"
+    assert r.id_broker == "55", "se devuelve la orden que ya estaba"
+    assert len(t.llamadas) == 2, "no se intenta una tercera vez"
+
+
+@pytest.mark.parametrize("estado", ["CANCELED", "EXPIRED", "REJECTED"])
+def test_si_la_anterior_esta_muerta_se_reintenta_con_otro_id(estado):
+    """Axel cancela y vuelve a intentar: tiene que poder."""
+    import urllib.parse
+
+    t = Transporte(Respuesta({"code": -2010, "msg": "Duplicate order sent."}, 400),
+                   Respuesta({"orderId": 55, "status": estado}),
+                   Respuesta({"orderId": 56, "status": "NEW"}))
+    r = binance(t).place_entry(PEQUENA)
+
+    assert r.ok and r.id_broker == "56", "se colocó una nueva"
+    ids = [dict(urllib.parse.parse_qsl(l["url"].split("?", 1)[1])).get("newClientOrderId")
+           for l in t.llamadas]
+    assert ids[0] != ids[2], "con un id distinto del quemado"
+
+
+def test_si_el_id_sigue_repitiendose_se_rinde_y_lo_dice():
+    duplicada = Respuesta({"code": -2010, "msg": "Duplicate order sent."}, 400)
+    muerta = Respuesta({"orderId": 1, "status": "CANCELED"})
+    t = Transporte(*([duplicada, muerta] * 4))
+    r = binance(t).place_entry(PEQUENA)
+
+    assert not r.ok
+    assert "varios intentos" in r.mensaje
+
+
+def test_alpaca_reconoce_el_texto_que_devuelve_de_verdad():
+    """El mensaje real es «client_order_id must be unique», que no lleva «exist»."""
+    t = Transporte(Respuesta({"message": "client_order_id must be unique"}, 422),
+                   Respuesta({"id": "yaestaba", "status": "accepted"}))
+    entera = Orden(**{**PEQUENA.__dict__, "cantidad": 2.0, "precio": 20.0, "notional": 40.0,
+                      "stop": 18.0, "stop_limite": 17.9, "take_profit": 25.0})
+    r = alpaca(t).place_entry(entera)
+
+    assert r.ok and r.estado == "ya_estaba"
+    assert r.id_broker == "yaestaba"
+
+
+def test_alpaca_reintenta_si_la_anterior_estaba_cancelada():
+    t = Transporte(Respuesta({"message": "client_order_id must be unique"}, 422),
+                   Respuesta({"id": "vieja", "status": "canceled"}),
+                   Respuesta({"id": "nueva", "status": "accepted"}))
+    entera = Orden(**{**PEQUENA.__dict__, "cantidad": 2.0, "precio": 20.0, "notional": 40.0,
+                      "stop": 18.0, "stop_limite": 17.9, "take_profit": 25.0})
+    r = alpaca(t).place_entry(entera)
+
+    assert r.ok and r.id_broker == "nueva"
+    assert t.llamadas[-1]["json"]["client_order_id"] != t.llamadas[0]["json"]["client_order_id"]
