@@ -11,3 +11,8 @@ plotly>=6.0,<8        # grafico de velas (RF4)
 # grafico a hora de Nueva York funciona en el PC de Axel y revienta en el VPS.
 tzdata>=2024.1,<2027
 mcp>=2.3,<3           # servidor MCP de solo lectura (RF10)
+# Lo usa `llm._comprobar_pixeles` para rechazar una captura de 20000x20000, que pesa 1 MB y
+# revienta al abrirla. Venía de rebote con Streamlit, pero una comprobación de seguridad no
+# puede depender de la dependencia de otro: si Streamlit deja de traerlo, se cae sola y en
+# silencio, que es la peor forma de caerse.
+Pillow>=10.0,<13

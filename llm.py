@@ -207,6 +207,23 @@ def _normalizar(d: dict) -> dict:
     }
 
 
+def preparar_imagenes(imagenes: list[bytes] | None) -> list[bytes]:
+    """Las capturas listas para mandar: validadas y acotadas en número.
+
+    La usan los dos caminos —`resumir` y el chat— para que no vuelva a pasar que uno
+    compruebe cosas que el otro no.
+    """
+    utiles = [i for i in (imagenes or []) if i]
+    if len(utiles) > MAXIMO_IMAGENES:
+        raise ImagenIlegible(
+            f"Son {len(utiles)} capturas y el máximo son {MAXIMO_IMAGENES}. Cada vuelta las "
+            f"releo todas, así que con muchas la respuesta tarda y cuesta de más. Quédate "
+            f"con las que de verdad importen, o empieza de nuevo.")
+    for i in utiles:
+        validar_imagen(i)                 # valida antes de gastar una llamada
+    return utiles
+
+
 def _parte_de_imagen(imagen: bytes) -> dict:
     """Una imagen en el formato que entienden OpenRouter y la API de OpenAI."""
     import base64
@@ -241,6 +258,54 @@ class ImagenIlegible(ValueError):
 
 #: Lo que OpenRouter acepta por petición. Por encima, la llamada falla entera.
 MAXIMO_POR_IMAGEN = 8 * 1024 * 1024
+#: Píxeles. Un PNG de 20000x20000 pesa 1 MB —pasa cualquier tope de bytes— y revienta al
+#: decodificarlo. El peso del fichero no dice nada del trabajo que cuesta abrirlo.
+MAXIMO_PIXELES = 40_000_000
+#: Por conversación. Cada vuelta reenvía todas, así que esto acota el coste y la espera.
+MAXIMO_IMAGENES = 6
+
+
+def validar_imagen(imagen: bytes) -> str:
+    """Todo lo que hay que comprobar de una captura, en UN solo sitio.
+
+    Estaba repartido, y por eso el tope de tamaño existía en el camino de `eval/` y no en el
+    del chat, que es el que usa Axel: una captura de 40 MB se armaba como 53 MB de base64 y
+    se mandaba. Una comprobación que hay que acordarse de llamar en dos sitios es una
+    comprobación que algún día estará en uno.
+
+    Devuelve el formato. Lanza `ImagenIlegible` con un texto que se puede enseñar tal cual.
+    """
+    formato = formato_de(imagen)
+    if len(imagen) > MAXIMO_POR_IMAGEN:
+        raise ImagenIlegible(
+            f"Esa captura pesa {len(imagen) / 1024 / 1024:.1f} MB y el límite son "
+            f"{MAXIMO_POR_IMAGEN // 1024 // 1024} MB. Recórtala o bájale la calidad.")
+    _comprobar_pixeles(imagen)
+    return formato
+
+
+def _comprobar_pixeles(imagen: bytes) -> None:
+    """El tamaño en píxeles, leyendo solo la cabecera (no se decodifica la imagen)."""
+    import io
+
+    try:
+        from PIL import Image
+    except ImportError:                 # sin Pillow se sigue: el tope de bytes ya protege algo
+        return
+    demasiado = ("Esa captura tiene demasiados píxeles para procesarla, aunque el fichero "
+                 "pese poco. Recórtala a la parte que te interesa.")
+    try:
+        with Image.open(io.BytesIO(imagen)) as im:
+            ancho, alto = im.size
+    except Image.DecompressionBombError as e:
+        # Pillow tiene su propio tope y salta al leer la cabecera. Es el mismo problema, así
+        # que el mensaje es el mismo: si no, «imagen rota» mandaría a Axel a buscar donde no es.
+        raise ImagenIlegible(demasiado) from e
+    except Exception as e:
+        raise ImagenIlegible(
+            "Esa imagen está rota o no la puedo abrir. Vuelve a hacer la captura.") from e
+    if ancho * alto > MAXIMO_PIXELES:
+        raise ImagenIlegible(f"Esa captura mide {ancho}×{alto} píxeles, {demasiado[5:]}")
 
 
 def resumir(symbol: str, tf: str, indicadores: dict, news: str, social: str,
@@ -264,13 +329,7 @@ def resumir(symbol: str, tf: str, indicadores: dict, news: str, social: str,
     mensaje = PROMPT.format(symbol=symbol, tf=tf, ind=json.dumps(ind, ensure_ascii=False),
                             news=news or "(sin noticias)", social=social or "(sin datos)")
 
-    imagenes = [i for i in (imagenes or []) if i]
-    for i in imagenes:
-        if len(i) > MAXIMO_POR_IMAGEN:
-            raise ImagenIlegible(
-                f"Esa captura pesa {len(i) / 1024 / 1024:.1f} MB y el límite son "
-                f"{MAXIMO_POR_IMAGEN // 1024 // 1024} MB. Recórtala o bájale la calidad.")
-        formato_de(i)                     # valida antes de gastar una llamada
+    imagenes = preparar_imagenes(imagenes)
     if imagenes:
         mensaje += AVISO_IMAGENES.format(cuantas=len(imagenes))
         contenido = [{"type": "text", "text": mensaje}] + [_parte_de_imagen(i) for i in imagenes]

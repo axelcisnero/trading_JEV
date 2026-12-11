@@ -688,12 +688,14 @@ with tab_analizar:
             for f in (pegado.files or []):
                 try:
                     datos = f.getvalue()
-                    asistente.llm.formato_de(datos)     # valida antes de gastar una llamada
+                    asistente.llm.validar_imagen(datos)   # antes de gastar una llamada
                     capturas.append(datos)
                 except asistente.llm.ImagenIlegible as e:
-                    st.error(f"**{f.name}**: {fuera(e)}")
+                    # El nombre del fichero lo pone quien sube la imagen: contenido de fuera,
+                    # y `st.error` renderiza markdown. Es el agujero del #15 otra vez.
+                    st.error(f"**{fuera(f.name)}**: {fuera(e)}")
                 except Exception as e:
-                    st.error(f"No pude leer **{f.name}**. " + fuera(e))
+                    st.error(f"No pude leer **{fuera(f.name)}**. " + fuera(e))
             conv.decir("usuario", escrito, capturas)
             with st.spinner("Leyendo las capturas..." if capturas
                             else "Leyendo lo que me pasaste..."):
