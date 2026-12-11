@@ -17,7 +17,7 @@ A 11-12-2026: **654 pruebas** con pytest, verdes, en cada push y PR (GitHub Acti
 
 | Criterio | Estado | Comprobado con |
 |---|:--:|---|
-| Sin sesión solo se ve el login | ✅ | `tests/test_auth.py` (27 pruebas) |
+| Sin sesión solo se ve el login | ✅ | `tests/test_auth.py` (27 pruebas) **y comprobado en producción** el 11-12-2026: `https://axelicisnero.com/trade/` enseña «Esta aplicación es privada» y el botón de Google, nada más |
 | Un correo fuera de la lista ve «Acceso denegado» y no se carga nada | ✅ | idem: se verifica que no hay llamadas a APIs |
 | Hay botón de cerrar sesión | ✅ | `tests/test_auth.py` |
 | La cookie usa un `cookie_secret` aleatorio | ✅ | `.streamlit/secrets.toml`, solo en el VPS, nunca en Git |
@@ -29,10 +29,22 @@ A 11-12-2026: **654 pruebas** con pytest, verdes, en cada push y PR (GitHub Acti
 | `Dockerfile` y `docker-compose.yml` | ✅ | en el repo |
 | `deploy.md` con los pasos para actualizar | ✅ | en el repo |
 | Reinicio solo y volumen persistente | ✅ | `tests/test_despliegue.py` (15 pruebas) revisa el compose |
-| `https://axelicisnero.com/trade` abriendo con HTTPS | ⛔ | **falta desplegar**: es tarea de E8 |
+| `https://axelicisnero.com/trade` abriendo con HTTPS | ✅ | **funcionando desde el 10-12-2026** (E2, PR #11) |
+| El WebSocket funciona a través del proxy | ✅ | la app carga y responde, no se queda en «Connecting» |
+| **Lo que corre allí es la versión de hoy** | ⛔ | **no**: el VPS se quedó en la versión del 10-12 |
 
-> Lo que está construido y probado es la configuración; la publicación en el VPS no se ha
-> hecho todavía. Decirlo aquí evita que el checklist parezca cerrado cuando no lo está.
+> **La corrección que hubo que hacer aquí.** La primera versión de este documento daba el
+> despliegue por no hecho. Era falso: lleva publicado desde el 10-12. Lo que sí es cierto, y
+> es más fácil de pasar por alto, es que **el VPS corre código viejo**. Le falta todo lo
+> mergeado el 11-12: colocar órdenes (E5), la pestaña «¿Funciona?» (E6), el seguimiento (#23)
+> y los valores por defecto de intradía (#28).
+>
+> Por eso el criterio no se marca ✅ a secas: un despliegue que existe pero va una semana
+> por detrás no es lo que pide el RF2, y en la demo se notaría — la app publicada todavía
+> dice «las órdenes las pones tú» y enseña tres pestañas en vez de cuatro.
+>
+> **Actualizarlo es un `git pull` y un `docker compose up -d --build`**, descritos en
+> [`../../deploy.md`](../../deploy.md). Queda en E8.
 
 ## RF3 — Mercados y temporalidades ✅
 
@@ -156,7 +168,7 @@ A 11-12-2026: **654 pruebas** con pytest, verdes, en cada push y PR (GitHub Acti
 
 | | Qué falta | Dónde |
 |---|---|---|
-| E8 | Desplegar en el VPS y comprobar `https://axelicisnero.com/trade` | issue #8 |
+| E8 | **Actualizar** el VPS: lleva la versión del 10-12 y le falta una semana de trabajo | issue #8 |
 | E8 | La orden real mínima, hecha por Axel | issue #8 |
 | E8 | Cinco láminas, vídeo de respaldo y ensayo cronometrado | issue #8 |
 | — | La métrica fina de resistencia a inyección | issue #19 |

@@ -115,11 +115,15 @@ Para cambiar o añadir preguntas, edita `build_questions()` en `jev.py` y el ár
 
 ## Desplegar
 
-> **Todavía no está desplegada.** El contenedor, el `docker-compose.yml` y los pasos están hechos
-> y probados; publicarlo en el VPS es la etapa E8. El estado real de cada criterio está en
-> [`docs/specs/acceptance-criteria.md`](docs/specs/acceptance-criteria.md).
+La app corre en un contenedor, publicada en **<https://axelicisnero.com/trade>** detrás del
+proxy del VPS, desde el 10-12-2026.
 
-La app corre en un contenedor, pensada para publicarse en `/trade` detrás del proxy del VPS.
+> **Ojo: el VPS lleva la versión del 10-12.** Le falta todo lo mergeado después. Para ponerlo al
+> día, dentro del VPS:
+>
+> ```bash
+> cd /opt/trader/app && git pull && docker compose up -d --build
+> ```
 
 ```powershell
 docker compose up -d --build
