@@ -36,13 +36,16 @@ Los **ajustes avanzados** son para afinar umbrales. Si no sabes qué son, no los
 
 ## 4. Leer el resultado
 
-| Veredicto | Qué hacer |
-|---|---|
-| ✅ **Señal de compra** | Tienes precio de entrada, stop, objetivo y cantidad exacta. Los pasos para Binance salen debajo. |
-| 🟡 **Dudoso** | Casi todo encaja, pero Jev no lo ve claro. Míralo tú o espera a la siguiente vela. |
-| 🔻 **Hacia abajo** | No compres. En spot no se gana cuando baja. |
-| ⛔ **No operar** | Falta alguna condición. Quedarse fuera también es operar bien. |
-| 🛑 **Detenido por riesgo** | La señal era buena, pero una regla de seguridad la paró: la bolsa está cerrada, los datos están viejos, la compra no cabe en tu dinero o ya perdiste bastante hoy. |
+El veredicto sale en un bloque grande con una **barra de color a la izquierda**. El color te lo
+dice de un vistazo; el texto, el detalle.
+
+| Veredicto | Color | Qué hacer |
+|---|---|---|
+| **Señal de compra** | verde | Tienes precio de entrada, stop, objetivo y cantidad exacta. Los pasos para Binance salen debajo. |
+| **Dudoso** | naranja | Casi todo encaja, pero Jev no lo ve claro. Míralo tú o espera a la siguiente vela. |
+| **El mercado apunta hacia abajo** | rojo | No compres. En spot no se gana cuando baja. |
+| **No operar** | gris | Falta alguna condición. Quedarse fuera también es operar bien. |
+| **Detenido por riesgo** | rojo | La señal era buena, pero una regla de seguridad la paró: la bolsa está cerrada, los datos están viejos, la compra no cabe en tu dinero o ya perdiste bastante hoy. |
 
 Debajo siempre tienes dos cosas: **qué se cumplió y qué no** (las reglas, una por una) y **cómo lo ve
 Jev** (sus probabilidades). Si algo sale en rojo, ahí está el motivo.
