@@ -18,8 +18,20 @@ import indicators
 #: porque una EMA 200 calculada sobre 150 velas no es una EMA 200.
 VELAS_VISIBLES = 150
 
+#: **Las velas no cambian de color.** Verde para la subida, rojo para la bajada: es la única
+#: excepción al tema negro y dorado, y es a propósito. Axel lee el gráfico de un vistazo y un
+#: gráfico dorado se lee mal. El dorado se usa para la línea de entrada y para nada más de
+#: aquí dentro.
 SUBE = "#26a69a"
 BAJA = "#ef5350"
+
+#: El tema oscuro del gráfico (los mismos valores que `estilo.PALETA`, sin importarlo: este
+#: módulo no sabe de Streamlit a propósito, para poder probarlo sin levantar la app).
+FONDO = "rgba(0,0,0,0)"        # transparente: hereda el negro de la página
+REJILLA = "#2A2A31"
+TEXTO = "#EDEDEF"
+TEXTO_SUAVE = "#9A9AA3"
+DORADO = "#C9A227"
 
 #: Las tres EMAs del PRD: columna, periodo, etiqueta, color y grosor.
 #:
@@ -27,14 +39,17 @@ BAJA = "#ef5350"
 #: devuelve un número desde la primera vela: con 60 velas, "EMA 200" saldría dibujada y sería
 #: mentira. Ahí se calla. No se toca el indicador, que alimenta la decisión y el state de Jev;
 #: esto es una decisión de lo que se enseña.
-EMAS = (("ema20", 20, "EMA 20", "#f4b400", 1.2),
-        ("ema50", 50, "EMA 50", "#4285f4", 1.4),
-        ("ema200", 200, "EMA 200", "#9e9e9e", 1.8))
+EMAS = (("ema20", 20, "EMA 20", "#E3C254", 1.2),
+        ("ema50", 50, "EMA 50", "#9A9AA3", 1.4),
+        ("ema200", 200, "EMA 200", "#6B6B78", 1.8))
 
 #: Las líneas de la decisión: clave, etiqueta, color y estilo.
-NIVELES = (("entrada", "Entrada", "#4285f4", "solid"),
-           ("stop", "Stop", "#ef5350", "dash"),
-           ("take_profit", "Objetivo", "#26a69a", "dash"))
+#:
+#: La entrada va en dorado, que es el acento de la marca. El stop se queda rojo y el objetivo
+#: verde: ahí el color significa «aquí pierdes» y «aquí ganas», y eso no se cambia por estética.
+NIVELES = (("entrada", "Entrada", DORADO, "solid"),
+           ("stop", "Stop", BAJA, "dash"),
+           ("take_profit", "Objetivo", SUBE, "dash"))
 
 RSI_ALTO, RSI_BAJO = 70, 30
 
@@ -110,12 +125,13 @@ def figura(df: pd.DataFrame, decision: dict | None = None,
     # --- RSI ---
     if _hay_columna(d, "rsi14"):
         fig.add_trace(go.Scatter(x=d.index, y=d["rsi14"], name="RSI 14", mode="lines",
-                                 line=dict(color="#ab47bc", width=1.4),
+                                 line=dict(color="#B9B9C6", width=1.4),
                                  hovertemplate="RSI: %{y:.1f}<extra></extra>"), row=3, col=1)
         for nivel, texto in ((RSI_ALTO, "muy comprado"), (RSI_BAJO, "muy vendido")):
-            fig.add_hline(y=nivel, row=3, col=1, line=dict(color="#9e9e9e", width=1, dash="dot"),
+            fig.add_hline(y=nivel, row=3, col=1,
+                          line=dict(color=TEXTO_SUAVE, width=1, dash="dot"),
                           annotation_text=texto, annotation_position="top right",
-                          annotation_font_size=10, annotation_font_color="#9e9e9e")
+                          annotation_font_size=10, annotation_font_color=TEXTO_SUAVE)
         fig.update_yaxes(range=[0, 100], row=3, col=1)
 
     # --- Las líneas de la decisión ---
@@ -135,15 +151,30 @@ def figura(df: pd.DataFrame, decision: dict | None = None,
         margin=dict(l=10, r=10, t=40 if titulo else 20, b=10),
         hovermode="x unified",
         showlegend=True,
-        legend=dict(orientation="h", yanchor="bottom", y=1.01, xanchor="left", x=0),
+        legend=dict(orientation="h", yanchor="bottom", y=1.01, xanchor="left", x=0,
+                    font=dict(color=TEXTO_SUAVE, size=11)),
         xaxis_rangeslider_visible=False,
         bargap=0,
         yaxis2_title="Volumen",
         yaxis3_title="RSI 14",
+        # El tema oscuro del gráfico se escribe aquí y no se deja al tema de Streamlit: para
+        # una figura grande, Streamlit puede recortar el `template` antes de mandarla al
+        # navegador, y entonces el gráfico saldría con el fondo claro de plotly.
+        paper_bgcolor=FONDO,
+        plot_bgcolor=FONDO,
+        font=dict(color=TEXTO_SUAVE, size=12),
+        hoverlabel=dict(bgcolor="#141418", bordercolor=REJILLA,
+                        font=dict(color=TEXTO, size=12)),
     )
     fig.update_yaxes(title_font_size=11, row=2, col=1)
     fig.update_yaxes(title_font_size=11, row=3, col=1)
-    fig.update_xaxes(showspikes=True, spikemode="across", spikethickness=1)
+    # Rejilla discreta: se ve lo justo para situar un precio y no compite con las velas.
+    fig.update_yaxes(gridcolor=REJILLA, zeroline=False, showline=False,
+                     tickfont=dict(color=TEXTO_SUAVE, size=11))
+    fig.update_xaxes(gridcolor=REJILLA, zeroline=False, showline=False,
+                     tickfont=dict(color=TEXTO_SUAVE, size=11),
+                     showspikes=True, spikemode="across", spikethickness=1,
+                     spikecolor=TEXTO_SUAVE)
     if horario_de_bolsa and not _hay_velas_en_fin_de_semana(d):
         fig.update_xaxes(rangebreaks=[dict(bounds=["sat", "mon"])])
     return fig

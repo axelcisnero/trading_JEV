@@ -73,6 +73,47 @@ def test_con_pocas_velas_el_grafico_sigue_saliendo():
     assert "candlestick" in tipos(fig)
 
 
+# ---------------- El tema oscuro, sin tocar las velas ----------------
+
+def test_las_velas_siguen_verdes_y_rojas(velas):
+    """Lo único que NO se pasa a negro y dorado, y es a propósito.
+
+    Axel lee el gráfico de un vistazo: en verde y rojo sabe de qué lado está cada vela sin
+    leer nada. Un cuerpo de vela dorado se lee mal, así que el acento de la marca se queda
+    para las líneas de la decisión.
+    """
+    import estilo
+
+    candle = [t for t in chart.figura(velas).data if t.type == "candlestick"][0]
+    for color in (candle.increasing.line.color, candle.increasing.fillcolor):
+        assert color == chart.SUBE
+    for color in (candle.decreasing.line.color, candle.decreasing.fillcolor):
+        assert color == chart.BAJA
+    assert chart.SUBE != chart.BAJA
+    for dorado in estilo.PALETA["dorado"], estilo.PALETA["dorado_claro"]:
+        assert dorado.lower() not in (chart.SUBE.lower(), chart.BAJA.lower())
+
+
+def test_el_grafico_no_lleva_el_fondo_claro_de_plotly(velas):
+    """Si el fondo se dejara al tema de Streamlit, una figura grande podría salir en blanco.
+
+    Streamlit recorta el `template` de las figuras grandes antes de mandarlas al navegador,
+    así que los colores del gráfico se escriben en el propio layout.
+    """
+    fig = chart.figura(velas)
+    assert fig.layout.paper_bgcolor == chart.FONDO
+    assert fig.layout.plot_bgcolor == chart.FONDO
+    assert fig.layout.yaxis.gridcolor == chart.REJILLA
+
+
+def test_la_entrada_se_dibuja_con_el_dorado_y_el_stop_sigue_rojo(velas):
+    """El dorado sí vale para las líneas; el stop no, porque ahí el rojo significa algo."""
+    niveles = dict((clave, color) for clave, _et, color, _e in chart.NIVELES)
+    assert niveles["entrada"] == chart.DORADO
+    assert niveles["stop"] == chart.BAJA
+    assert niveles["take_profit"] == chart.SUBE
+
+
 # ---------------- Las líneas de la decisión ----------------
 
 DECISION = {"accion": "COMPRAR", "entrada": 123.45, "stop": 120.0, "take_profit": 130.35}
