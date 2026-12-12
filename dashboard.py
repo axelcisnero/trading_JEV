@@ -13,6 +13,7 @@ from __future__ import annotations
 import pandas as pd
 import streamlit as st
 
+import estilo
 import evaluator as ev
 import journal
 
@@ -22,9 +23,22 @@ import journal
 TRAMOS = [(0.0, 0.4, "baja (0–0,4)"), (0.4, 0.7, "media (0,4–0,7)"), (0.7, 1.01, "alta (0,7–1)")]
 
 #: Cómo se pinta cada estado, para que se lea de un vistazo.
-COLORES = {ev.GANO: "🟢", ev.BIEN_FUERA: "🟢", ev.PERDIO: "🔴", ev.SE_ESCAPO: "🔴",
-           ev.AMBIGUO: "⚪", ev.SIN_RESOLVER: "⏳", ev.NO_SE_LLENO: "⚪", ev.SIN_DATOS: "⚪",
-           ev.SIN_DESENLACE: "⚪", ev.NO_DECIDIO: "⚪"}
+#:
+#: Antes era un emoji por estado. Ahora es el color del texto de la celda, que dice lo mismo
+#: sin emoji: lo que pasó ya está escrito en la celda («ganó», «perdió», «sin resolver»), así
+#: que el color solo acelera la lectura y no es lo único que lleva la información. Verde y
+#: rojo siguen queriendo decir lo de siempre.
+COLORES = {ev.GANO: estilo.SEMANTICOS["verde"], ev.BIEN_FUERA: estilo.SEMANTICOS["verde"],
+           ev.PERDIO: estilo.SEMANTICOS["rojo"], ev.SE_ESCAPO: estilo.SEMANTICOS["rojo"],
+           ev.AMBIGUO: estilo.PALETA["texto_suave"], ev.SIN_RESOLVER: estilo.PALETA["texto_suave"],
+           ev.NO_SE_LLENO: estilo.PALETA["texto_suave"], ev.SIN_DATOS: estilo.PALETA["texto_suave"],
+           ev.SIN_DESENLACE: estilo.PALETA["texto_suave"],
+           ev.NO_DECIDIO: estilo.PALETA["texto_suave"]}
+
+
+def color_de(estado: str) -> str:
+    """El color con que se escribe un estado en la tabla «Una por una»."""
+    return f"color: {COLORES.get(estado, estilo.PALETA['texto'])}"
 
 
 def fuera_de(texto: str) -> str:
@@ -199,16 +213,16 @@ def pintar() -> None:
         st.line_chart(curva)
 
     st.markdown("**Por activo**")
-    st.dataframe(por_grupo(df, "simbolo"), hide_index=True, use_container_width=True)
+    st.dataframe(por_grupo(df, "simbolo"), hide_index=True, width="stretch")
 
     if df.entorno.notna().any():
         st.markdown("**Por dónde se operó**")
-        st.dataframe(por_grupo(df, "entorno"), hide_index=True, use_container_width=True)
+        st.dataframe(por_grupo(df, "entorno"), hide_index=True, width="stretch")
 
     st.markdown("**¿Acierta más cuando Jev lo ve claro?**")
     st.caption("La confianza de Jev mide lo clara que fue la lectura, no la probabilidad de "
                "ganar. Si el acierto no sube con la confianza, es que hay que recalibrar.")
-    st.dataframe(por_confianza(df), hide_index=True, use_container_width=True)
+    st.dataframe(por_confianza(df), hide_index=True, width="stretch")
 
     st.markdown("**Una por una**")
     estados = sorted(df.auto_estado.dropna().unique())
@@ -217,10 +231,12 @@ def pintar() -> None:
     cual = st.multiselect("Activo", activos, default=activos)
 
     vista = df[df.auto_estado.isin(elegidos) & df.simbolo.isin(cual)].copy()
-    vista["qué pasó"] = vista.auto_estado.map(lambda e: f"{COLORES.get(e, '')} {e}")
-    st.dataframe(
-        vista[["id", "fecha", "simbolo", "accion", "confianza", "qué pasó", "auto_velas",
-               "auto_pnl", "auto_detalle"]].rename(
-            columns={"auto_velas": "velas", "auto_pnl": "PnL", "auto_detalle": "detalle"}
-        ).sort_values("id", ascending=False),
-        hide_index=True, use_container_width=True)
+    vista["qué pasó"] = vista.auto_estado
+    tabla = vista[["id", "fecha", "simbolo", "accion", "confianza", "qué pasó", "auto_velas",
+                   "auto_pnl", "auto_detalle"]].rename(
+        columns={"auto_velas": "velas", "auto_pnl": "PnL", "auto_detalle": "detalle"}
+    ).sort_values("id", ascending=False)
+    # Una celda de tabla no admite insignias ni CSS propio, así que el color va con el
+    # estilizador de pandas, que es lo único que Streamlit sabe leer aquí.
+    st.dataframe(tabla.style.map(color_de, subset=["qué pasó"]),
+                 hide_index=True, width="stretch")
