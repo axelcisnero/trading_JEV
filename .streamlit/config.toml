@@ -8,3 +8,48 @@ headless = false
 gatherUsageStats = false
 serverAddress = "localhost"
 serverPort = 8501
+
+# El tema negro y dorado (ver estilo.py, que es donde está escrito el porqué de cada color).
+#
+# Todo lo que Streamlit sabe hacer por tema se hace aquí y no con CSS: así lo aplica él mismo
+# a cada widget, incluidos los que el CSS no alcanza, y no se rompe al subir de versión.
+#
+# OJO: en el VPS, docker-compose monta /opt/trader/conf encima de /app/.streamlit, así que
+# ESTE ARCHIVO NO LLEGA AL CONTENEDOR. El mismo tema va repetido en las banderas --theme.*
+# del Dockerfile, y tests/test_estilo.py comprueba que los dos digan lo mismo que estilo.py.
+[theme]
+base = "dark"
+primaryColor = "#C9A227"
+backgroundColor = "#0B0B0D"
+secondaryBackgroundColor = "#141418"
+textColor = "#EDEDEF"
+borderColor = "#2A2A31"
+dataframeBorderColor = "#2A2A31"
+dataframeHeaderBackgroundColor = "#141418"
+codeBackgroundColor = "#141418"
+# El dorado claro, no el dorado: un enlace es texto pequeño y sobre negro el dorado base se
+# lava en un proyector.
+linkColor = "#E3C254"
+
+# Rojo y verde siguen significando lo de siempre en los avisos. El naranja del «dudoso» es
+# naranja de verdad, para que no se confunda con el dorado de la marca.
+redColor = "#E5484D"
+greenColor = "#2EBE82"
+orangeColor = "#F08A3C"
+yellowColor = "#E3C254"
+blueColor = "#5B8DEF"
+grayColor = "#9A9AA3"
+
+# Una sans geométrica, con alternativas: el día de la presentación la app no puede depender de
+# que Google Fonts responda. En Windows 11 la primera que existe es Segoe UI Variable.
+font = "Inter, 'Segoe UI Variable Text', 'Segoe UI', 'Helvetica Neue', Arial, system-ui, sans-serif"
+# Pensado para un salón, no para un monitor de escritorio.
+baseFontSize = 17
+baseRadius = "small"
+buttonRadius = "small"
+paddingTop = "2rem"
+headingFontWeights = [650, 600, 600, 600, 600, 600]
+metricValueFontSize = "2rem"
+metricValueFontWeight = 600
+showWidgetBorder = true
+showSidebarBorder = true
