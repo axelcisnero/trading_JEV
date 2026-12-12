@@ -57,10 +57,13 @@ SEMANTICOS = {
     "gris": "#9A9AA3",
 }
 
-#: La tipografía. Se declara como lista con alternativas en vez de descargar una fuente: la
-#: app corre en un VPS detrás de un proxy y el día de la presentación no puede depender de que
-#: Google Fonts responda. En el PC de Axel (Windows 11) la primera que existe es Segoe UI
-#: Variable, que es la sans geométrica que se buscaba.
+#: La tipografía. Se aplica por tema (`theme.font`), no por CSS, así que aquí está escrita
+#: para que el test compruebe que `config.toml` y el `Dockerfile` dicen exactamente esto.
+#:
+#: Es una lista con alternativas en vez de una fuente descargada: la app corre en un VPS
+#: detrás de un proxy y el día de la presentación no puede depender de que Google Fonts
+#: responda. En el PC de Axel (Windows 11) la primera que existe es Segoe UI Variable, que es
+#: la sans geométrica que se buscaba.
 TIPOGRAFIA = ("Inter, 'Segoe UI Variable Text', 'Segoe UI', 'Helvetica Neue', "
               "Arial, system-ui, sans-serif")
 

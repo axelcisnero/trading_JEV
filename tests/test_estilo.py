@@ -76,6 +76,13 @@ def test_el_tema_de_streamlit_usa_la_paleta(tema):
     assert tema["base"] == "dark"
 
 
+def test_la_tipografia_no_sale_a_internet_a_buscarse(tema):
+    """Una fuente descargada es una dependencia de red el día de la presentación."""
+    assert tema["font"] == estilo.TIPOGRAFIA
+    assert "http" not in tema["font"], "eso descargaría la fuente al abrir la app"
+    assert tema["font"].endswith("sans-serif"), "si no hay ninguna, que caiga en una sans"
+
+
 def test_el_tema_del_dockerfile_dice_lo_mismo_que_el_config(tema):
     """En el VPS, /opt/trader/conf se monta encima de /app/.streamlit.
 
