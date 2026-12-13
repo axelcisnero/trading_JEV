@@ -1,0 +1,492 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Manual de uso — Jev Trader</title>
+<style>
+  :root{
+    --fondo:#0B0B0D; --superficie:#141418; --borde:#2A2A31;
+    --texto:#EDEDEF; --suave:#9A9AA3;
+    --oro:#C9A227; --oro-claro:#E3C254;
+    --verde:#2E9E6B; --rojo:#D1495B; --naranja:#D98324; --gris:#6B6B75;
+  }
+  *{box-sizing:border-box}
+  html{scroll-behavior:smooth}
+  body{
+    margin:0; background:var(--fondo); color:var(--texto);
+    font:17px/1.65 "Inter","Segoe UI",system-ui,sans-serif;
+    -webkit-font-smoothing:antialiased;
+  }
+  .envoltura{max-width:1100px;margin:0 auto;padding:0 28px}
+
+  /* ---- portada ---- */
+  header{padding:76px 0 56px;border-bottom:1px solid var(--borde)}
+  .marca{
+    font-size:14px;letter-spacing:.42em;color:var(--oro);
+    font-weight:600;text-transform:uppercase;margin-bottom:26px;
+  }
+  h1{font-size:54px;line-height:1.08;margin:0 0 18px;font-weight:700;letter-spacing:-.02em}
+  .entradilla{font-size:21px;color:var(--suave);max-width:70ch;margin:0}
+
+  /* ---- indice ---- */
+  nav{
+    margin:40px 0 0;padding:26px 30px;
+    background:var(--superficie);border:1px solid var(--borde);border-radius:14px;
+  }
+  nav h2{font-size:12px;letter-spacing:.2em;text-transform:uppercase;color:var(--suave);margin:0 0 16px;font-weight:600}
+  nav ol{margin:0;padding-left:22px;columns:2;column-gap:46px}
+  nav li{margin:0 0 9px;break-inside:avoid}
+  nav a{color:var(--texto);text-decoration:none;border-bottom:1px solid transparent}
+  nav a:hover{color:var(--oro-claro);border-bottom-color:var(--oro)}
+
+  /* ---- secciones ---- */
+  section{padding:62px 0;border-bottom:1px solid var(--borde)}
+  .num{
+    display:inline-block;font-size:12px;letter-spacing:.2em;color:var(--oro);
+    font-weight:700;text-transform:uppercase;margin-bottom:12px;
+  }
+  h2{font-size:34px;margin:0 0 18px;font-weight:700;letter-spacing:-.015em}
+  h3{font-size:20px;margin:36px 0 12px;font-weight:600}
+  p{margin:0 0 16px;max-width:76ch}
+  strong{color:#fff;font-weight:650}
+  code{
+    font-family:"Cascadia Code",Consolas,monospace;font-size:.88em;
+    background:#1D1D22;border:1px solid var(--borde);border-radius:5px;padding:1px 6px;color:var(--oro-claro);
+  }
+  ol.pasos{counter-reset:p;list-style:none;padding:0;margin:22px 0}
+  ol.pasos li{
+    counter-increment:p;position:relative;padding:0 0 0 46px;margin:0 0 20px;max-width:76ch;
+  }
+  ol.pasos li::before{
+    content:counter(p);position:absolute;left:0;top:1px;
+    width:30px;height:30px;border-radius:50%;
+    background:var(--oro);color:#0B0B0D;font-weight:700;font-size:15px;
+    display:flex;align-items:center;justify-content:center;
+  }
+
+  figure{margin:30px 0}
+  figure img{
+    width:100%;display:block;border:1px solid var(--borde);
+    border-radius:12px;background:var(--superficie);
+  }
+  figcaption{margin-top:11px;font-size:14.5px;color:var(--suave)}
+
+  table{border-collapse:collapse;width:100%;margin:24px 0;font-size:16px}
+  th,td{text-align:left;padding:12px 14px;border-bottom:1px solid var(--borde);vertical-align:top}
+  th{font-size:12.5px;letter-spacing:.09em;text-transform:uppercase;color:var(--suave);font-weight:600}
+  tbody tr:hover{background:#121216}
+
+  .pildora{
+    display:inline-block;padding:2px 11px;border-radius:999px;
+    font-size:13px;font-weight:650;white-space:nowrap;
+  }
+  .verde{background:rgba(46,158,107,.16);color:#5FD6A0;border:1px solid rgba(46,158,107,.4)}
+  .rojo{background:rgba(209,73,91,.16);color:#F08A96;border:1px solid rgba(209,73,91,.4)}
+  .naranja{background:rgba(217,131,36,.16);color:#F0A94C;border:1px solid rgba(217,131,36,.4)}
+  .gris{background:rgba(107,107,117,.18);color:#A8A8B2;border:1px solid rgba(107,107,117,.45)}
+
+  .aviso{
+    margin:26px 0;padding:20px 24px;border-radius:12px;
+    background:var(--superficie);border:1px solid var(--borde);border-left:4px solid var(--oro);
+  }
+  .aviso.peligro{border-left-color:var(--rojo)}
+  .aviso.bien{border-left-color:var(--verde)}
+  .aviso p:last-child{margin-bottom:0}
+  .aviso .titulo{font-weight:700;color:#fff;display:block;margin-bottom:7px}
+
+  .veredicto{
+    background:var(--superficie);border:1px solid var(--borde);border-radius:12px;
+    padding:20px 24px;margin:12px 0;display:flex;gap:16px;align-items:flex-start;
+  }
+  .veredicto .barra{width:5px;align-self:stretch;border-radius:3px;flex:none}
+  .veredicto h4{margin:0 0 4px;font-size:21px;font-weight:700}
+  .veredicto p{margin:0;color:var(--suave);font-size:15.5px}
+
+  footer{padding:46px 0 70px;color:var(--suave);font-size:14.5px}
+  footer a{color:var(--oro-claro)}
+
+  @media (max-width:760px){
+    h1{font-size:38px} h2{font-size:27px} body{font-size:16px}
+    nav ol{columns:1} .envoltura{padding:0 20px}
+  }
+</style>
+</head>
+<body>
+
+<header>
+  <div class="envoltura">
+    <div class="marca">Jev Trader · Manual de uso</div>
+    <h1>Cómo se usa</h1>
+    <p class="entradilla">
+      Esto no te dice qué comprar porque sí: te dice <em>si</em> hay una compra, a qué precio,
+      cuánto, dónde poner el stop — y, cuando no la hay, por qué no. Para usarlo no hace falta
+      saber programar.
+    </p>
+
+    <nav>
+      <h2>Lo que vas a ver</h2>
+      <ol>
+        <li><a href="#abrir">Abrir la aplicación</a></li>
+        <li><a href="#dinero">Decir cuánto dinero pones</a></li>
+        <li><a href="#analizar">Pedir el análisis</a></li>
+        <li><a href="#leer">Leer el veredicto</a></li>
+        <li><a href="#porque">Ver por qué lo decidió</a></li>
+        <li><a href="#orden">Poner la orden</a></li>
+        <li><a href="#apuntar">Apuntar cómo terminó</a></li>
+        <li><a href="#funciona">Saber si el sistema sirve</a></li>
+        <li><a href="#problemas">Si algo va mal</a></li>
+        <li><a href="#nunca">Lo que la aplicación nunca hace</a></li>
+      </ol>
+    </nav>
+  </div>
+</header>
+
+<main class="envoltura">
+
+<section id="abrir">
+  <span class="num">Paso 1</span>
+  <h2>Abrir la aplicación</h2>
+  <p>Hay dos formas, y sirven las dos.</p>
+
+  <h3>Desde internet</h3>
+  <p>
+    Entra en <code>axelicisnero.com/trade</code> y pulsa <strong>Entrar con Google</strong>.
+    Solo pasan las cuentas autorizadas; es tu aplicación, no la de cualquiera que dé con la
+    dirección.
+  </p>
+
+  <h3>Desde tu computadora</h3>
+  <p>
+    Doble clic en <strong>Jev Trader.bat</strong>. La primera vez tarda un par de minutos
+    porque se prepara sola. Se abre una ventana negra — <strong>no la cierres mientras uses la
+    aplicación</strong> — y detrás, el navegador. Si no se abre solo, escribe
+    <code>http://localhost:8501</code>.
+  </p>
+  <p>Para cerrar todo, cierra la ventana negra.</p>
+</section>
+
+<section id="dinero">
+  <span class="num">Paso 2</span>
+  <h2>Decir cuánto dinero pones</h2>
+  <p>
+    Es lo primero, y manda sobre todo lo demás: de este número salen la cantidad a comprar y lo
+    que puedes perder. Está en la barra de la izquierda.
+  </p>
+
+  <ol class="pasos">
+    <li>
+      <strong>¿Cuánto puedes poner en esta operación?</strong> Solo el dinero de esta operación,
+      no todo lo que tengas en Binance.
+    </li>
+    <li>
+      <strong>Tu estilo.</strong> Prudente arriesga menos y pide más señales; Atrevido lo
+      contrario. Si dudas, <strong>Normal</strong>: arriesga el 1 % de tu dinero por operación.
+    </li>
+  </ol>
+
+  <p>
+    Justo debajo aparece, en letra grande, <strong>cuánto pierdes como mucho si salta el
+    stop</strong>. Ese número es el que importa: si te incomoda, baja el dinero o cambia a
+    Prudente. No sigas adelante con una cifra que no te deje dormir.
+  </p>
+
+  <div class="aviso">
+    <span class="titulo">Los ajustes avanzados</span>
+    <p>
+      Sirven para mover los umbrales a mano. El estilo que elegiste arriba ya los fija. Si no
+      sabes qué son, no los toques.
+    </p>
+  </div>
+
+  <figure>
+    <img src="img/01-analizar.jpg" alt="Pantalla principal: barra lateral con el dinero y el estilo, y los selectores de activo y temporalidad">
+    <figcaption>
+      La barra lateral solo pide dos cosas: dinero y estilo. A la derecha eliges qué mirar.
+    </figcaption>
+  </figure>
+</section>
+
+<section id="analizar">
+  <span class="num">Paso 3</span>
+  <h2>Pedir el análisis</h2>
+
+  <ol class="pasos">
+    <li>Elige <strong>Cripto</strong> o <strong>Acciones de EE. UU.</strong></li>
+    <li>Elige el activo. Por ejemplo, Bitcoin.</li>
+    <li>
+      Elige la <strong>temporalidad</strong>. Velas de 1 hora es un buen punto de partida: el
+      stop queda más cerca y sabes antes si acertaste.
+    </li>
+    <li>
+      Di <strong>cuánto aguantarías la operación</strong>: horas, días o semanas. Esto decide
+      cuánto tiempo se le da a la decisión para resolverse.
+    </li>
+    <li>
+      Si leíste noticias o viste algo en redes, <strong>pégalo</strong>. Puedes arrastrar
+      capturas de pantalla en vez de escribir. Es opcional, pero con contexto decide mejor.
+    </li>
+    <li>Pulsa <strong>Analizar ahora</strong>.</li>
+  </ol>
+
+  <div class="aviso">
+    <span class="titulo">Lo que pegas es texto, no órdenes</span>
+    <p>
+      Una noticia puede traer dentro un intento de manipular al asistente. Da igual lo que diga:
+      ese texto no puede cambiar la decisión, ni los montos, ni mandar una orden. Solo se resume
+      y se pasa como contexto.
+    </p>
+  </div>
+</section>
+
+<section id="leer">
+  <span class="num">Paso 4</span>
+  <h2>Leer el veredicto</h2>
+  <p>
+    Sale en un bloque grande con una barra de color a la izquierda. El color te lo dice de un
+    vistazo; el texto, el detalle.
+  </p>
+
+  <div class="veredicto"><div class="barra" style="background:var(--verde)"></div>
+    <div><h4>Señal de compra</h4><p>Hay entrada, stop, objetivo y cantidad exacta. Los pasos para Binance salen debajo.</p></div></div>
+
+  <div class="veredicto"><div class="barra" style="background:var(--naranja)"></div>
+    <div><h4>Dudoso</h4><p>Casi todo encaja, pero no se ve claro. Míralo tú o espera a la siguiente vela.</p></div></div>
+
+  <div class="veredicto"><div class="barra" style="background:var(--rojo)"></div>
+    <div><h4>El mercado apunta hacia abajo</h4><p>No compres. En spot no se gana cuando baja.</p></div></div>
+
+  <div class="veredicto"><div class="barra" style="background:var(--gris)"></div>
+    <div><h4>No operar</h4><p>Falta alguna condición. Quedarse fuera también es operar bien.</p></div></div>
+
+  <div class="veredicto"><div class="barra" style="background:var(--rojo)"></div>
+    <div><h4>Detenido por riesgo</h4><p>La señal era buena, pero una regla de seguridad la paró.</p></div></div>
+
+  <figure>
+    <img src="img/02-veredicto.jpg" alt="Bloque del veredicto No operar ahora, con el gráfico encima y la explicación debajo">
+    <figcaption>
+      Un «No operar» real. Debajo, el asistente explica en español por qué salió eso.
+    </figcaption>
+  </figure>
+
+  <h3>Qué para una señal buena</h3>
+  <p>Cuando sale <strong>Detenido por riesgo</strong>, es por una de estas cuatro:</p>
+  <table>
+    <thead><tr><th>Regla</th><th>Qué significa</th></tr></thead>
+    <tbody>
+      <tr><td>La bolsa está cerrada</td><td>Una orden fuera de horario se llena a la apertura, al precio que haya entonces. El stop se calculó con el de ahora.</td></tr>
+      <tr><td>Los datos están viejos</td><td>La última vela tiene demasiado tiempo. Decidir con precios caducados es decidir a ciegas.</td></tr>
+      <tr><td>La compra no cabe en tu dinero</td><td>Lo que haría falta comprar no entra en lo que pusiste.</td></tr>
+      <tr><td>Ya perdiste bastante hoy</td><td>Freno para los días malos, que es cuando se cometen los errores caros.</td></tr>
+    </tbody>
+  </table>
+
+  <div class="aviso bien">
+    <span class="titulo">Cambiar el dinero no cuesta nada</span>
+    <p>
+      Si mueves el dinero o el estilo en la barra lateral, los números se recalculan al momento.
+      No se vuelve a preguntar nada: puedes probar cifras hasta que la pérdida máxima te
+      encaje.
+    </p>
+  </div>
+</section>
+
+<section id="porque">
+  <span class="num">Paso 5</span>
+  <h2>Ver por qué lo decidió</h2>
+  <p>
+    Debajo del veredicto hay dos columnas, y son lo que separa esto de una aplicación que solo
+    dice «compra» y ya.
+  </p>
+
+  <p>
+    <strong>Qué se cumplió y qué no</strong> enseña las seis reglas una por una, con
+    <span class="pildora verde">Cumple</span> o <span class="pildora gris">Falta</span> y el
+    número exacto al lado. <strong>Cómo lo ve Jev</strong> enseña sus probabilidades en barras.
+  </p>
+
+  <figure>
+    <img src="img/03-reglas.jpg" alt="Las seis reglas con etiquetas Cumple o Falta, y las probabilidades de Jev en barras">
+    <figcaption>
+      Aquí se ve por qué salió «No operar»: cuatro reglas marcadas como Falta, con su número.
+    </figcaption>
+  </figure>
+
+  <div class="aviso">
+    <span class="titulo">La claridad no es la probabilidad de ganar</span>
+    <p>
+      Cuando Jev dice que ve algo «con un 24 % de claridad», habla de <strong>qué tan nítidos
+      son los datos</strong>, no de si vas a ganar. Una lectura clarísima de un mercado que se
+      va a dar la vuelta sigue siendo una pérdida.
+    </p>
+  </div>
+</section>
+
+<section id="orden">
+  <span class="num">Paso 6</span>
+  <h2>Poner la orden</h2>
+  <p>
+    La aplicación puede ponerla por ti, pero <strong>nunca sola</strong>. Te enseña un resumen
+    —qué, cuánto, a qué precio, cuánto puedes perder y en qué cuenta— y hasta que no marques la
+    casilla y pulses el botón no sale nada.
+  </p>
+  <p>
+    Si prefieres hacerlo tú, los pasos salen igual en pantalla: primero una orden límite de
+    compra y, cuando se llene, una OCO de venta con el objetivo y el stop.
+  </p>
+
+  <figure>
+    <img src="img/06-entornos.jpg" alt="La barra lateral mostrando solo Binance Testnet y Alpaca Paper como destinos de las órdenes">
+    <figcaption>
+      Los destinos posibles. El dinero real no aparece en la lista, y no es un olvido.
+    </figcaption>
+  </figure>
+
+  <div class="aviso peligro">
+    <span class="titulo">Ahora mismo solo se opera con dinero de mentira</span>
+    <p>
+      Solo puedes elegir <strong>Binance Testnet</strong> o <strong>Alpaca Paper</strong>. La
+      cuenta de dinero real <strong>no aparece</strong>, y aunque apareciera la aplicación se
+      negaría a mandar nada. Son dos barreras, no una.
+    </p>
+    <p>
+      Para que vuelva hay que encender a mano el interruptor <code>TRADING_ENABLED</code>. No se
+      enciende solo, y el programa no puede encenderlo.
+    </p>
+  </div>
+
+  <h3>Dos reglas que no conviene romper</h3>
+  <p>
+    <strong>Nunca muevas el stop hacia abajo.</strong> Es lo que convierte una pérdida pequeña
+    en una grande.
+  </p>
+  <p>
+    <strong>Nunca pongas más dinero del que te dijo.</strong> Tampoco cuando «se ve
+    clarísimo» — sobre todo entonces.
+  </p>
+</section>
+
+<section id="apuntar">
+  <span class="num">Paso 7</span>
+  <h2>Apuntar cómo terminó</h2>
+  <p>
+    Cada análisis se guarda solo en <strong>Mis operaciones</strong>, lo operes o no. Cuando una
+    termine, vuelve ahí, elige su número y apunta si la ganaste, la perdiste o si ni siquiera
+    llegaste a entrar.
+  </p>
+
+  <figure>
+    <img src="img/04-mis-operaciones.jpg" alt="Tabla de decisiones guardadas y el formulario para apuntar cómo terminó cada una">
+    <figcaption>
+      Cada decisión con su número, su fecha y lo que se decidió. Debajo, dónde apuntas el final.
+    </figcaption>
+  </figure>
+
+  <p>
+    Esto es lo único que después puede decirte si el sistema te sirve. Hasta tener unas 30
+    apuntadas, montos mínimos.
+  </p>
+</section>
+
+<section id="funciona">
+  <span class="num">Paso 8</span>
+  <h2>Saber si el sistema sirve</h2>
+  <p>
+    La pestaña <strong>¿Funciona?</strong> lo calcula sola: mira qué hizo el precio
+    <em>después</em> de cada decisión. No es lo que tú anotas a mano, es el veredicto de los
+    hechos.
+  </p>
+
+  <figure>
+    <img src="img/05-funciona.jpg" alt="Pestaña ¿Funciona? con las métricas y el aviso de que ninguna decisión se puede juzgar todavía">
+    <figcaption>
+      Siete decisiones y ninguna juzgable aún. Fíjate en «Acertadas»: dice «—», no «0 %».
+    </figcaption>
+  </figure>
+
+  <div class="aviso bien">
+    <span class="titulo">Por qué pone una raya y no un cero</span>
+    <p>
+      «—» significa <strong>todavía no se sabe</strong>. Un «0 %» significaría <strong>falla
+      siempre</strong>, que es muy distinto. Mientras no haya pasado el tiempo que tú elegiste
+      como horizonte, no hay número que dar, y la pantalla prefiere decírtelo a inventarlo.
+    </p>
+  </div>
+
+  <p>
+    Cuando haya decisiones resueltas aparece también <strong>la comparación con el azar</strong>:
+    qué saldría decidiendo a cara o cruz en ese mismo activo. Sin esa referencia, un «aciertas el
+    74 %» no se puede interpretar. Si el sistema no le saca ventaja al azar, no te está aportando
+    nada, y la pantalla te lo dirá sin adornos.
+  </p>
+</section>
+
+<section id="problemas">
+  <span class="num">Si pasa</span>
+  <h2>Si algo va mal</h2>
+  <table>
+    <thead><tr><th>Lo que ves</th><th>Qué pasa</th></tr></thead>
+    <tbody>
+      <tr>
+        <td>Falta la clave de Jev</td>
+        <td>No está puesta en esta computadora. El comando para dejarla puesta está en la pestaña <strong>Ayuda</strong>.</td>
+      </tr>
+      <tr>
+        <td>No pude leer el mercado</td>
+        <td>O no hay internet, o el par no existe. Se escribe junto y en mayúsculas: <code>BTCUSDT</code>.</td>
+      </tr>
+      <tr>
+        <td>Capital insuficiente para el mínimo de Binance</td>
+        <td>
+          Con ese dinero y ese stop no se llega al mínimo de 5 USDT. Sube el dinero o
+          <strong>baja la temporalidad</strong>: cuanto más corta es la vela, más cerca queda el
+          stop y mayor sale la orden. Con 10 USDT en Bitcoin, con velas de 1 hora salen 6,73 y
+          pasa; con las de 4 horas, 2,59 y no llega.
+        </td>
+      </tr>
+      <tr>
+        <td>El asistente de texto está apagado</td>
+        <td>Falta la clave de OpenRouter. Puedes pegar el texto igual y va tal cual a Jev, pero no se podrán leer capturas de noticias.</td>
+      </tr>
+      <tr>
+        <td>La ventana negra se cierra sola</td>
+        <td>Falta Python. Instálalo desde python.org marcando «Add python.exe to PATH» y vuelve a dar doble clic.</td>
+      </tr>
+    </tbody>
+  </table>
+</section>
+
+<section id="nunca">
+  <span class="num">Garantías</span>
+  <h2>Lo que la aplicación nunca hace</h2>
+  <p>
+    <strong>No pone ninguna orden sin que la confirmes</strong>, una por una. Para el dinero real
+    hace falta además que el interruptor esté encendido.
+  </p>
+  <p>
+    <strong>No puede sacar dinero de tu cuenta.</strong> La clave que usa no tiene permiso de
+    retiro.
+  </p>
+  <p>
+    <strong>No necesita tus claves de Binance para analizar.</strong> Los precios son públicos.
+  </p>
+  <p>
+    <strong>No guarda ninguna clave en los archivos del proyecto.</strong> Viven en variables de
+    tu sistema, nunca en el código.
+  </p>
+  <p>
+    <strong>Ningún modelo decide cuánto dinero mueves.</strong> La cantidad sale siempre de una
+    división que puedes comprobar: tu dinero, por tu riesgo, dividido entre la distancia de la
+    entrada al stop. Un modelo puede equivocarse; esa cuenta, no.
+  </p>
+</section>
+
+</main>
+
+<footer class="envoltura">
+  Jev Trader · Tópicos Especiales II · U.T.P. — F.I.S.C.<br>
+  Las capturas son de la aplicación real, no montajes.
+</footer>
+
+</body>
+</html>

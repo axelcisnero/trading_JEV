@@ -7,6 +7,7 @@ que llama en orden a los seis agentes, y lo que hace cada uno se puede ver en pa
 el panel «Cómo se decidió».
 """
 import streamlit as st
+import streamlit.components.v1 as components
 
 import auth
 import chart
@@ -14,6 +15,7 @@ import chat as asistente
 import config
 import decision as dec
 import estilo
+import manual
 import indicators
 import dashboard
 import journal
@@ -638,8 +640,14 @@ with st.sidebar:
 
     auth.barra_de_sesion()
 
-tab_analizar, tab_ops, tab_tablero, tab_ayuda = st.tabs(
-    ["Analizar", "Mis operaciones", "¿Funciona?", "Ayuda"])
+@st.cache_data(show_spinner=False)
+def _manual() -> str | None:
+    """El manual con sus capturas dentro. Se cachea porque son 400 KB y no cambian solos."""
+    return manual.html()
+
+
+tab_analizar, tab_ops, tab_tablero, tab_manual, tab_ayuda = st.tabs(
+    ["Analizar", "Mis operaciones", "¿Funciona?", "Manual de uso", "Ayuda"])
 
 
 # ================= ANALIZAR =================
@@ -1013,6 +1021,19 @@ with tab_ops:
 
 with tab_tablero:
     dashboard.pintar()
+
+with tab_manual:
+    pagina = _manual()
+    if pagina is None:
+        st.warning(
+            "El manual no está en esta instalación. Lo normal es que falte la carpeta "
+            "`docs/tutorial`, que es donde vive. También puedes abrirlo desde el repositorio.")
+    else:
+        if manual.cuantas_imagenes() == 0:
+            st.info("El manual está, pero sin sus capturas: se lee igual, solo que sin fotos.")
+        # Alto fijo y barra propia: dentro de un iframe la página no puede decirle a Streamlit
+        # cuánto mide, así que sin esto saldría recortada a unos cientos de píxeles.
+        components.html(pagina, height=820, scrolling=True)
 
 with tab_ayuda:
     st.title("Ayuda")
