@@ -39,6 +39,17 @@ Las fechas van en `AAAA-MM-DD`. El detalle de qué hizo cada agente está en
   y añadiendo el veredicto «Detenido por riesgo», que faltaba en las dos listas (#7).
 
 ### Cambiado
+- **La app cambió de aspecto: negro y dorado, sin emojis** (#34). Pensado para verse
+  proyectada en un salón: fondo casi negro, texto claro, letra algo mayor y el dorado solo
+  como acento. El veredicto ya no lo marca un emoji sino un bloque grande con una barra de
+  color a la izquierda —verde, naranja, rojo o gris—, que se lee desde el fondo de la sala.
+  Lo que un emoji decía, ahora lo dicen el color y una palabra escrita (insignias «Cumple» y
+  «Falta», estados «OMITIDO», «ERROR», «DETENIDO»), así que un proyector que lave los colores
+  no borra información. Todo el estilo vive en `estilo.py` y en `.streamlit/config.toml`.
+- **Las velas del gráfico siguen verdes y rojas**, a propósito: es la única excepción al negro
+  y dorado, porque un gráfico dorado no se lee de un vistazo. El fondo y la rejilla sí pasaron
+  a oscuro, y la línea de entrada es ahora dorada; el stop se queda rojo y el objetivo verde,
+  que ahí el color significa «aquí pierdes» y «aquí ganas» (#34).
 - **Por ahora la app solo opera con dinero de mentira.** En la barra lateral salen Binance
   Testnet y Alpaca Paper, y nada más. Ya era así, pero ahora hay pruebas que lo fijan: si
   alguien quitara ese filtro, se pondrían rojas (#26).

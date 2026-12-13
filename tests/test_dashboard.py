@@ -166,3 +166,36 @@ def test_el_tablero_recibe_el_horizonte_desde_la_bitacora(tmp_path, monkeypatch)
     assert list(df.horizonte) == ["horas (intradía)"]
     assert list(df.tipo_de_activo) == ["cripto"]
     assert db._vara(df) == ("1h", "horas (intradía)", "cripto")
+
+
+# ---------------- Cómo se pinta (issue #34) ----------------
+
+def test_el_estado_lleva_color_pero_tambien_la_palabra():
+    """Eran emojis de colores en la celda; ahora es el color del texto.
+
+    La información no se perdió al quitarlos: lo que pasó ya estaba escrito en la celda
+    («ganó», «perdió», «sin resolver»), y el color solo acelera la lectura. Verde para lo que
+    salió a favor, rojo para lo que salió en contra, gris para lo que todavía no se sabe.
+    """
+    import estilo
+
+    assert db.color_de(ev.GANO) == f"color: {estilo.SEMANTICOS['verde']}"
+    assert db.color_de(ev.BIEN_FUERA) == f"color: {estilo.SEMANTICOS['verde']}"
+    assert db.color_de(ev.PERDIO) == f"color: {estilo.SEMANTICOS['rojo']}"
+    assert db.color_de(ev.SE_ESCAPO) == f"color: {estilo.SEMANTICOS['rojo']}"
+    # Lo que no se sabe no se pinta ni de verde ni de rojo: eso sería opinar.
+    for sin_juicio in (ev.SIN_RESOLVER, ev.AMBIGUO, ev.SIN_DATOS, ev.NO_DECIDIO):
+        assert db.color_de(sin_juicio) == f"color: {estilo.PALETA['texto_suave']}"
+
+
+def test_la_tabla_de_una_por_una_se_puede_pintar():
+    """El color va con el estilizador de pandas, que es lo único que Streamlit lee aquí.
+
+    Si esa llamada se rompiera, la pestaña «¿Funciona?» se caería entera, así que se prueba
+    que el HTML sale y que lleva el color dentro.
+    """
+    t = tabla([{"auto_estado": ev.GANO}, {"auto_estado": ev.PERDIO}])
+    t["qué pasó"] = t.auto_estado
+    html = t[["id", "qué pasó"]].style.map(db.color_de, subset=["qué pasó"]).to_html()
+    assert db.COLORES[ev.GANO] in html
+    assert db.COLORES[ev.PERDIO] in html

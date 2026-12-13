@@ -40,6 +40,12 @@ HEALTHCHECK --interval=30s --timeout=5s --start-period=25s --retries=3 \
     CMD python -c "import urllib.request as u; u.urlopen('http://127.0.0.1:8501/trade/_stcore/health', timeout=4)"
 
 # Las banderas mandan sobre .streamlit/config.toml, que es el de desarrollo en el PC de Axel.
+#
+# El tema negro y dorado va aquí repetido, y no solo en .streamlit/config.toml, porque
+# docker-compose monta /opt/trader/conf ENCIMA de /app/.streamlit: ese config.toml no llega
+# al contenedor, así que sin estas banderas el VPS saldría con el tema claro de Streamlit.
+# Los valores son los de `estilo.PALETA`, y `tests/test_estilo.py` comprueba que los tres
+# sitios digan lo mismo para que no se desincronicen.
 CMD ["streamlit", "run", "app.py", \
      "--server.address=0.0.0.0", \
      "--server.port=8501", \
@@ -47,4 +53,27 @@ CMD ["streamlit", "run", "app.py", \
      "--server.headless=true", \
      "--server.enableXsrfProtection=true", \
      "--client.showErrorDetails=none", \
-     "--browser.gatherUsageStats=false"]
+     "--browser.gatherUsageStats=false", \
+     "--theme.base=dark", \
+     "--theme.primaryColor=#C9A227", \
+     "--theme.backgroundColor=#0B0B0D", \
+     "--theme.secondaryBackgroundColor=#141418", \
+     "--theme.textColor=#EDEDEF", \
+     "--theme.borderColor=#2A2A31", \
+     "--theme.dataframeBorderColor=#2A2A31", \
+     "--theme.dataframeHeaderBackgroundColor=#141418", \
+     "--theme.codeBackgroundColor=#141418", \
+     "--theme.linkColor=#E3C254", \
+     "--theme.redColor=#E5484D", \
+     "--theme.greenColor=#2EBE82", \
+     "--theme.orangeColor=#F08A3C", \
+     "--theme.yellowColor=#E3C254", \
+     "--theme.blueColor=#5B8DEF", \
+     "--theme.grayColor=#9A9AA3", \
+     "--theme.font=Inter, 'Segoe UI Variable Text', 'Segoe UI', 'Helvetica Neue', Arial, system-ui, sans-serif", \
+     "--theme.baseFontSize=17", \
+     "--theme.baseRadius=small", \
+     "--theme.buttonRadius=small", \
+     "--theme.paddingTop=2rem", \
+     "--theme.metricValueFontSize=2rem", \
+     "--theme.metricValueFontWeight=600"]

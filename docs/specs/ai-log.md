@@ -14,6 +14,41 @@ Arquitecto, Implementador, Tester, Revisor y DevOps.
 
 ---
 
+### 2026-12-11 · Tema negro y dorado, sin emojis (#34, PR #35)
+
+**Agentes.** Arquitecto (definió el agente nuevo), Diseñador (lo hizo). Modelo: Opus 5.
+
+**Qué pidió Axel.** Que la app dejara de verse simple: *«algo más moderno, minimalista y futurista,
+colores negros dorados»*, sin emojis, **pero las velas con sus colores verde y rojo**.
+
+**Por qué se creó un agente para esto.** El equipo tenía seis agentes y ninguno era dueño del
+aspecto. Un cambio de estilo puede romper cosas en silencio —los nombres de las reglas de
+`decision.py` se muestran tal cual y la zona gris los compara por nombre—, así que el agente
+`disenador` lleva escrita la lista de lo que no puede tocar, con el porqué de cada punto.
+
+**La decisión de diseño que importa.** Los emojis de los veredictos **no eran decoración**: eran lo
+que distingue COMPRAR de NO OPERAR de un vistazo, y esto se proyecta en un salón. Quitarlos y dejar
+el hueco habría sido peor que dejarlos. Se sustituyeron por un bloque con barra de color a la
+izquierda, punto de color y título a 2,1 rem. Donde el color solo no basta, va además la palabra
+(`Cumple` / `Falta`, `OMITIDO` / `ERROR` / `DETENIDO`), porque un daltónico no debería quedarse sin
+la información.
+
+**Las velas se quedaron verdes y rojas**, que era la condición de Axel, y hay una prueba que se pone
+roja si alguien las pinta de dorado. De las tres líneas de la decisión solo la entrada pasó a
+dorado: el stop sigue rojo y el objetivo verde, porque ahí el color significa algo.
+
+**Un hallazgo del despliegue.** El `docker-compose.yml` monta `/opt/trader/conf` encima de
+`/app/.streamlit`, así que **el `config.toml` del repo no llega al contenedor**: la presentación
+habría salido con el tema claro sin que nadie se enterara hasta el día 16. Se resolvió repitiendo el
+tema como banderas `--theme.*` en el `CMD` del Dockerfile, y una prueba compara los tres sitios
+(`estilo.PALETA`, `config.toml` y las banderas) para que no se desincronicen.
+
+**Cómo se probó.** 692 pruebas, 29 nuevas. El diseñador no puede ver la pantalla, así que dijo qué
+cambió y qué no pudo comprobar; la revisión visual se hizo después en el navegador, con un análisis
+real de BTCUSDT.
+
+---
+
 ### 2026-12-11 · La línea base del azar comparaba con la vara equivocada (#32, PR #33)
 
 **Agentes.** Revisor (lo encontró), Implementador (lo arregló). Modelo: Opus 5.

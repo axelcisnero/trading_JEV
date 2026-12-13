@@ -13,6 +13,7 @@ import chart
 import chat as asistente
 import config
 import decision as dec
+import estilo
 import indicators
 import dashboard
 import journal
@@ -23,7 +24,12 @@ import brokers
 from agents import riesgo
 from markets import etiquetas, fuente
 
-st.set_page_config(page_title="Jev Trader", page_icon="📈", layout="wide")
+st.set_page_config(page_title="Jev Trader", page_icon=":material/candlestick_chart:",
+                   layout="wide")
+
+# El tema, antes del login: la pantalla de «Entrar con Google» también es Jev Trader, y es la
+# primera que se ve. Todo el estilo vive en `estilo.py` y en `.streamlit/config.toml`.
+estilo.aplicar()
 
 # El login va antes que todo lo demás: si la cuenta no está autorizada no se carga nada,
 # ni el mercado, ni Jev, ni la bitácora (RF1). En el PC de Axel no hay login y esto no estorba.
@@ -84,17 +90,23 @@ PERFIL_AYUDA = ["Pocas señales, stop ancho, arriesgas poco.",
                 "Lo habitual: 1 % del capital por operación.",
                 "Más señales y más riesgo. Solo cuando ya midas tus resultados."]
 
+#: Qué se enseña por cada veredicto: título, tono y explicación.
+#:
+#: El tono es el que `estilo.veredicto()` convierte en la barra lateral y el punto de color.
+#: Antes el significado lo llevaba un emoji delante del título; ahora lo lleva el color del
+#: bloque, que se ve desde más lejos. Verde, rojo y naranja siguen queriendo decir lo de
+#: siempre: ningún «no operar» se pinta de dorado porque combine.
 VEREDICTOS = {
-    "COMPRAR": ("✅ Señal de compra", "green",
+    "COMPRAR": ("Señal de compra", "verde",
                 "Se cumplen todas tus condiciones. Abajo tienes el precio, el stop y la cantidad exacta."),
-    "REVISIÓN MANUAL": ("🟡 Dudoso — míralo tú", "orange",
+    "REVISIÓN MANUAL": ("Dudoso — míralo tú", "ambar",
                         "Casi todo apunta a comprar, pero Jev no lo ve claro. "
                         "Mira el gráfico o espera a la siguiente vela."),
-    "SEÑAL BAJISTA — NO COMPRAR": ("🔻 El mercado apunta hacia abajo", "red",
+    "SEÑAL BAJISTA — NO COMPRAR": ("El mercado apunta hacia abajo", "rojo",
                                    "No es momento de comprar. En spot no puedes ponerte corto."),
-    "NO OPERAR": ("⛔ No operar ahora", "gray",
+    "NO OPERAR": ("No operar ahora", "gris",
                   "Falta alguna condición. Quedarse fuera también es operar bien."),
-    "DETENIDO POR RIESGO": ("🛑 Detenido por riesgo", "red",
+    "DETENIDO POR RIESGO": ("Detenido por riesgo", "rojo",
                             "Jev veía una compra, pero hay un límite que no se salta. "
                             "Abajo te digo cuál y por qué."),
 }
@@ -238,10 +250,16 @@ def panel_de_la_traza(traza: list[dict]):
     Se enseña entero a propósito, incluso los pasos que se omitieron: ver que el Analista de
     contexto no devolvió ningún monto es justamente lo que demuestra que no pudo tocarlos.
     """
-    ICONOS = {"ok": "✅", "omitido": "➖", "error": "⚠️", "veto": "🛑"}
+    # Eran cuatro emojis. Ahora son el icono vectorial del propio Streamlit más la palabra
+    # escrita al final del título: el icono se ve de lejos y la palabra no depende de que el
+    # proyector respete los colores.
+    ICONOS = {"ok": ":material/check_circle:", "omitido": ":material/remove:",
+              "error": ":material/error:", "veto": ":material/block:"}
+    ESTADOS = {"omitido": "OMITIDO", "error": "ERROR", "veto": "DETENIDO"}
     for i, paso in enumerate(traza, 1):
-        icono = ICONOS.get(paso["estado"], "•")
-        with st.expander(f"{icono} {i}. {paso['agente']} — {paso['rol']}"):
+        marca = ESTADOS.get(paso["estado"], "")
+        titulo = f"{i}. {paso['agente']} — {paso['rol']}" + (f"  ·  {marca}" if marca else "")
+        with st.expander(titulo, icon=ICONOS.get(paso["estado"], ":material/circle:")):
             st.caption(f"Trabaja con: {paso['con_que']} · {paso['segundos']:g} s")
             if paso["nota"]:
                 nota = fuera(paso["nota"])
@@ -367,7 +385,7 @@ def panel_de_la_orden(d: dict, r: dict, entorno, divisa: str) -> None:
             f"**{d['perdida_max']:.2f} {divisa}**")
 
         if entorno.es_real:
-            st.error("🔴 Esto es dinero de verdad.")
+            st.error("Esto es dinero de verdad.", icon=":material/warning:")
             escrito = st.text_input(f"Escribe **{r['simbolo']}** para confirmar que lo sabes",
                                     key=f"confirmo_simbolo_{id_bitacora}")
             coincide = escrito.strip().upper() == r["simbolo"].upper()
@@ -543,6 +561,7 @@ def _boton_de_cancelar(simbolo: str, entorno, hay_posicion: bool = False) -> Non
 
 
 with st.sidebar:
+    estilo.marca()
     st.header("Tu dinero")
     divisa = moneda_de(ss.get("mercado", "Cripto"))
     # `key` fijo: sin él, cambiar la divisa cambia la etiqueta, Streamlit lo toma por otro
@@ -550,8 +569,10 @@ with st.sidebar:
     capital = st.number_input(f"¿Cuánto puedes poner en esta operación? ({divisa})",
                               key="capital",
                               min_value=10.0, value=100.0, step=50.0)
-    estilo = st.radio("Tu estilo", list(PERFILES), index=1, captions=PERFIL_AYUDA)
-    cfg = dict(PERFILES[estilo])
+    # La variable no se llama `estilo` porque este archivo importa el módulo `estilo`, y una
+    # asignación aquí, al nivel del módulo, se lo llevaría por delante.
+    estilo_elegido = st.radio("Tu estilo", list(PERFILES), index=1, captions=PERFIL_AYUDA)
+    cfg = dict(PERFILES[estilo_elegido])
     usar_cache = True
 
     with st.expander("Ajustes avanzados"):
@@ -596,8 +617,8 @@ with st.sidebar:
         help="Testnet y paper usan dinero de mentira. Empieza siempre ahí.")
     entorno = brokers.ENTORNOS[entorno_clave]
     if entorno.es_real:
-        st.error("🔴 **DINERO DE VERDAD.** Cada orden que confirmes aquí se ejecuta con tu "
-                 "dinero.", icon="🔴")
+        st.error("**DINERO DE VERDAD.** Cada orden que confirmes aquí se ejecuta con tu "
+                 "dinero.", icon=":material/warning:")
     if not entorno.disponible:
         st.warning(f"Faltan las claves de este entorno. Mira la pestaña Ayuda.")
     st.caption(f"Tope por orden: {config._tope_por_orden():.0f} USD."
@@ -606,9 +627,14 @@ with st.sidebar:
 
     st.divider()
     jev_ok = config.jev_key_available()
-    st.caption(("✅ Jev conectado" if jev_ok else "❌ Falta la clave de Jev — mira la pestaña Ayuda")
-               + " · " + ("✅ Resumen con IA activo" if llm.available()
-                          else "Resumen con IA: no configurado (opcional)"))
+    # Eran dos emojis, uno de visto y otro de cruz. Ahora son insignias de Streamlit: llevan
+    # el color Y la palabra, así que un proyector que lave el verde no borra la información.
+    st.markdown(":green-badge[Jev conectado]" if jev_ok
+                else ":red-badge[Falta la clave de Jev]")
+    if not jev_ok:
+        st.caption("Mira la pestaña Ayuda.")
+    st.markdown(":green-badge[Resumen con IA activo]" if llm.available()
+                else ":gray-badge[Resumen con IA sin configurar (opcional)]")
 
     auth.barra_de_sesion()
 
@@ -750,7 +776,7 @@ with tab_analizar:
             st.error("La captura del gráfico no vale: " + fuera(e))
             grafico = None
 
-    if st.button("🔎 Analizar ahora", type="primary", width="stretch", disabled=not jev_ok):
+    if st.button("Analizar ahora", type="primary", width="stretch", disabled=not jev_ok):
         peticion = orq.Peticion(
             simbolo=simbolo, timeframe=tf, horizonte=horizonte, perfil=perfil,
             nombre_fuente=nombre_fuente, noticias=noticias, redes=redes,
@@ -804,11 +830,11 @@ with tab_analizar:
         # la pantalla, o subiste el dinero hasta pasarte del tope, el veto tiene que salir ahora
         # y no en el proximo analisis.
         d = riesgo.aplicar(d, vetos_de(d, r, capital, perfil))
-        titulo, color, explica = VEREDICTOS.get(d["accion"], (d["accion"], "gray", ""))
+        titulo, tono, explica = VEREDICTOS.get(d["accion"], (d["accion"], "gris", ""))
 
         st.divider()
-        st.markdown(f"## :{color}[{titulo}]")
-        st.write(f"**{r['simbolo']}** · {r['tf']} · {explica}")
+        estilo.veredicto(titulo, tono, explica)
+        st.write(f"**{r['simbolo']}** · {r['tf']}")
 
         for v in d.get("vetos", []):
             st.error(f"**{v['regla']}.** {v['motivo']}")
@@ -849,7 +875,8 @@ with tab_analizar:
             with c1:
                 st.markdown("**Qué se cumplió y qué no**")
                 for nombre, ok, detalle in d["checks"]:
-                    st.markdown(f"{'✅' if ok else '❌'} **{nombre}** · {detalle}")
+                    # El nombre de la regla sale tal cual de `decision.py`: no se toca.
+                    st.markdown(f"{estilo.insignia(ok)} **{nombre}** · {detalle}")
                 for n in d["notas"]:
                     st.caption(n)
             with c2:
@@ -1012,12 +1039,18 @@ puedes no usarla y escribir los números tú mismo en tu bróker.
 5. Si operas, vuelve luego a **Mis operaciones** y apunta cómo terminó.
 
 ### Qué significa cada veredicto
-- **✅ Señal de compra**: se cumple todo. Tienes precio de entrada, stop, objetivo y cantidad.
-- **🟡 Dudoso**: casi todo encaja pero Jev no lo ve claro. Decides tú.
-- **🔻 Hacia abajo**: no compres. En spot no se gana con la bajada.
-- **⛔ No operar**: falta alguna condición.
-- **🛑 Detenido por riesgo**: la señal era buena, pero una regla de seguridad la paró (bolsa
-  cerrada, datos viejos, la compra no cabe en tu dinero, o ya perdiste bastante hoy).
+El veredicto sale en un bloque grande con una barra de color a la izquierda. El color es el
+aviso y el texto es el detalle:
+
+- :green-badge[Verde] **Señal de compra**: se cumple todo. Tienes precio de entrada, stop,
+  objetivo y cantidad.
+- :orange-badge[Naranja] **Dudoso**: casi todo encaja pero Jev no lo ve claro. Decides tú.
+- :red-badge[Rojo] **El mercado apunta hacia abajo**: no compres. En spot no se gana con la
+  bajada.
+- :gray-badge[Gris] **No operar**: falta alguna condición.
+- :red-badge[Rojo] **Detenido por riesgo**: la señal era buena, pero una regla de seguridad la
+  paró (bolsa cerrada, datos viejos, la compra no cabe en tu dinero, o ya perdiste bastante
+  hoy).
 
 ### Cosas que conviene tener claras
 - La **claridad** de Jev mide qué tan nítidos están los datos, **no** la probabilidad de ganar.
