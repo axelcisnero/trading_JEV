@@ -14,6 +14,7 @@ import chart
 import chat as asistente
 import config
 import decision as dec
+import documentos
 import estilo
 import explorador
 import manual
@@ -672,10 +673,29 @@ with tab_explorar:
             height=160,
             placeholder="Pega aquí los titulares, los mensajes del grupo, lo que sea.",
             key="material_explorar")
-        capturas = st.file_uploader(
-            "Capturas de noticias (puedes soltar varias a la vez)",
-            type=["png", "jpg", "jpeg", "webp"], accept_multiple_files=True,
-            key="capturas_explorar")
+        subidos = st.file_uploader(
+            "Capturas y documentos (puedes soltar varios a la vez)",
+            type=["png", "jpg", "jpeg", "webp", "docx", "txt", "md"],
+            accept_multiple_files=True, key="capturas_explorar",
+            help="Las capturas las leo como imágenes. De los Word y los .txt saco el texto, "
+                 "así no tienes que abrirlos y copiar a mano.")
+
+        # Los documentos se leen aquí, no al pulsar el botón: así los problemas («este Word
+        # está vacío») salen mientras todavía se puede cambiar el archivo.
+        def _es_papel(f):
+            return f.name.lower().endswith(documentos.EXTENSIONES)
+
+        # El temporal de Word (~$...) acaba en .docx, así que cae del lado de los papeles y
+        # `juntar` lo rechaza con su explicación. Mandarlo callando sería peor.
+        capturas = [f for f in (subidos or []) if not _es_papel(f)]
+        papeles = [(f.name, f.getvalue()) for f in (subidos or []) if _es_papel(f)]
+        texto_de_papeles, problemas = documentos.juntar(papeles)
+
+        for problema in problemas:
+            st.warning(problema)
+        if texto_de_papeles:
+            st.caption(f"Leí {len(papeles) - len(problemas)} documento(s): "
+                       f"{len(texto_de_papeles):,} caracteres de noticias.".replace(",", "."))
 
         c1, c2 = st.columns(2)
         # Esta pestaña tiene su propia temporalidad y su propio horizonte a propósito: no
@@ -689,13 +709,19 @@ with tab_explorar:
                             help="Cada uno cuesta velas y una pregunta a Jev, así que más "
                                  "activos es más espera.")
 
+        todo = "\n\n".join(t for t in (material, texto_de_papeles) if t)
+
         if st.button("Dime qué mirar", type="primary", width="stretch",
-                     disabled=not (material or capturas)):
-            imagenes = [c.getvalue() for c in (capturas or [])]
+                     disabled=not (todo or capturas)):
+            imagenes = [c.getvalue() for c in capturas]
             with st.spinner("Leyendo lo que pegaste y analizando cada activo..."):
-                st.session_state["exploracion"] = explorador.explorar(
-                    material, timeframe=tf_ex, horizonte=hz_ex, perfil=perfil,
+                ex_nueva = explorador.explorar(
+                    todo, timeframe=tf_ex, horizonte=hz_ex, perfil=perfil,
                     imagenes=imagenes or None, maximo=cuantos)
+            # Un documento ilegible es parte de lo que no se miró, igual que una captura de
+            # más: va al mismo sitio, para que se vea junto y no en dos lugares distintos.
+            ex_nueva.avisos.extend(problemas)
+            st.session_state["exploracion"] = ex_nueva
 
     ex = st.session_state.get("exploracion")
     if ex is not None:
@@ -707,6 +733,9 @@ with tab_explorar:
                 "No encontré ningún activo concreto en lo que pegaste. Puede que la noticia "
                 "hable del mercado en general, sin nombrar ninguna empresa ni moneda.")
         else:
+            for aviso in ex.avisos:
+                st.warning(aviso)
+
             if ex.resumen:
                 st.markdown(f"**Lo que cuentan:** {ex.resumen}")
 

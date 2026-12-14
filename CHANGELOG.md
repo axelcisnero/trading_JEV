@@ -6,7 +6,14 @@ Las fechas van en `AAAA-MM-DD`. El detalle de qué hizo cada agente está en
 
 ## [No publicado]
 
-### Añadido (E6 y E7)
+### Añadido
+- **La app lee las noticias que vienen en Word.** Antes había que abrir el documento,
+  seleccionar todo y pegarlo a mano; con tres días de noticias del grupo eso era justo la
+  fricción que esta parte venía a quitar. Ahora se sueltan los `.docx` (y `.txt`) en la misma
+  caja que las capturas (#41).
+- **Se dice cuántas capturas se quedaron fuera.** El tope son 25 por llamada, y el aviso se
+  estaba tirando: con 40 capturas de un día, 15 no se miraban y nadie lo decía (#41).
+ (E6 y E7)
 - Pestaña **«¿Funciona?»**: la app mira las velas posteriores a cada decisión y te dice si
   acertó. Para las compras, qué tocó antes, el objetivo o el stop; para los «no comprar», si
   quedarte fuera salió bien (#6).

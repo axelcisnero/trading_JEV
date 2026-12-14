@@ -14,6 +14,44 @@ Arquitecto, Implementador, Tester, Revisor y DevOps.
 
 ---
 
+### 2026-12-14 · Leer las noticias que llegan en Word (#41, PR #42)
+
+**Agentes.** Implementador. Modelo: Opus 5.
+
+**El material real.** Axel pasó la carpeta donde guarda lo que le llega por WhatsApp: tres días,
+**96 capturas y 3 Word**, uno de ellos el archivo temporal que Word deja mientras el documento
+está abierto. Hasta ahora la app leía texto pegado e imágenes, pero no Word: había que abrir el
+documento, seleccionar todo y pegarlo a mano.
+
+**Qué se hizo.** `documentos.py` saca el texto de `.docx`, `.txt` y `.md`. Sin dependencia
+nueva: un `.docx` es un zip con un XML dentro, y eso lo resuelve la biblioteca estándar en
+veinte líneas. Añadir `python-docx` por esto sería pagar una dependencia para no escribirlas.
+
+**Un archivo que no se puede leer lo dice.** Devolver cadena vacía sería peor: el análisis
+seguiría como si el documento no tuviera nada dentro y Axel creería que sus noticias se
+tuvieron en cuenta. El temporal de Word, el `.doc` viejo, el zip que no es Word y el documento
+vacío tienen cada uno su mensaje con qué hacer.
+
+**El fallo que destapó el material de verdad.** La pestaña «Qué mirar» reventaba con un
+`NameError` al llamar al modelo: una sustitución había tocado `resumir` en vez de
+`extraer_activos`. Las 749 pruebas seguían en verde **porque todas simulan el extractor**, así
+que un fallo dentro de esa función era invisible. Se vio pasándole los Word reales. Ahora hay
+tres pruebas que la ejercitan con un cliente de mentira, verificadas deshaciendo el arreglo.
+
+**Y uno de honestidad.** El aviso de «me pasaste 96 capturas y leo 25» se estaba tirando. Con
+40 capturas de un día, 15 no se miraban y la pantalla presentaba el resultado como si fueran
+todas. Ahora sube hasta la pantalla, junto con los documentos que no se pudieron leer.
+
+**La carpeta no entra al repo.** Son 13 MB de capturas de un grupo privado, escritas por otras
+personas, y caducan en días. Van al `.gitignore`: la app las lee cuando Axel las sube, que
+además es lo único que funciona en el VPS, donde esa carpeta no existe.
+
+**Probado con el material real.** De los dos Word (16.112 caracteres) salieron seis activos, y
+las reglas dejaron dos con señal de compra: **MRVL 81,6** y **COHR 79,8**, ambos por mejoras de
+BofA. EXPE salió bajista y BIIB y SHW no operar. 769 pruebas.
+
+---
+
 ### 2026-12-14 · «Pego noticias y dime qué mirar» (#38, PR #39)
 
 **Agentes.** Implementador. Modelo: Opus 5.
