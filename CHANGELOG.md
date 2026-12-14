@@ -7,6 +7,10 @@ Las fechas van en `AAAA-MM-DD`. El detalle de qué hizo cada agente está en
 ## [No publicado]
 
 ### Añadido
+- **El veredicto de «Qué mirar» ahora te lleva al activo.** Decía «hoy miraría MRVL» y después
+  te dejaba buscarlo: cambiar de pestaña, cambiar de mercado y escribir el símbolo, con
+  «Analizar» abriendo siempre en Bitcoin. Un botón **«Analizar MRVL»** deja todo puesto, y los
+  activos de la zona gris tienen el suyo (#44).
 - **La app lee las noticias que vienen en Word.** Antes había que abrir el documento,
   seleccionar todo y pegarlo a mano; con tres días de noticias del grupo eso era justo la
   fricción que esta parte venía a quitar. Ahora se sueltan los `.docx` (y `.txt`) en la misma
@@ -28,6 +32,10 @@ Las fechas van en `AAAA-MM-DD`. El detalle de qué hizo cada agente está en
   `acceptance-criteria.md` (#7).
 
 ### Cambiado
+- **La columna «Qué dice la noticia» ya enseña la noticia.** Enseñaba el nombre de la empresa
+  («Marvell Technology») mientras la frase que el asistente sí había extraído —«BofA mejoró su
+  calificación de Neutral a Compra»— no se veía en ninguna parte. Ahora son dos columnas,
+  «Empresa o moneda» y «Qué dice la noticia», y cada una enseña lo que promete (#44).
 - **La app arranca en intradía con velas de 1 hora**, en vez de swing con velas de 4 horas.
   El motivo: con swing, cada decisión tarda **5 días** en resolverse, así que la pestaña
   «¿Funciona?» no podía decir nada antes del 16-12. Con 1h el horizonte son 12 velas —medio

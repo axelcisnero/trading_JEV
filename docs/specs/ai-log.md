@@ -14,6 +14,53 @@ Arquitecto, Implementador, Tester, Revisor y DevOps.
 
 ---
 
+### 2026-12-14 · El veredicto ahora lleva al activo (#44, PR #43)
+
+**Agentes.** Implementador. Modelo: Opus 5.
+
+**De dónde salió.** No de leer el código: de recorrer el sistema entero en el navegador para
+escribir el paso a paso (#43), con las noticias reales del lunes. Hacer de usuario enseñó dos
+cosas que leer no enseña.
+
+**Lo que estorbaba.** La pantalla decía «hoy miraría MRVL» y a continuación «ve a la pestaña
+Analizar, elígelo». Elegirlo eran tres pasos a mano —cambiar de pestaña, cambiar de mercado a
+acciones y escribir el símbolo— y «Analizar» abría siempre en Bitcoin. El sistema te decía qué
+mirar y después te dejaba buscarlo. En una demo de cuatro minutos es justo el momento en el que
+hay que acordarse de algo de memoria.
+
+**Lo que se tiraba.** La columna se titulaba «Qué dice la noticia» y mostraba «Marvell
+Technology». La frase que el asistente sí había extraído —«BofA mejoró su calificación de
+Neutral a Compra»— estaba calculada en `Candidato.por_que` y no se enseñaba en ninguna parte.
+Prometer una cosa y enseñar otra es peor que no poner la columna.
+
+**Qué se corrigió.** Tres cosas durante el trabajo:
+
+1. **El botón no podía limitarse a escribir el símbolo.** El selector de «Analizar» guarda la
+   etiqueta que se ve («Nvidia (NVDA)»), no el símbolo. Meter «NVDA» a pelo dejaba dos entradas
+   para el mismo activo, una con pinta de escrita a mano. Se añadió `etiqueta_de()`, que usa la
+   del catálogo cuando existe.
+2. **Se descartó cambiar de pestaña por código.** `st.tabs` lo permite con `key` y
+   `on_change="rerun"`, pero eso vuelve las pestañas perezosas: solo corre la seleccionada, y
+   las pruebas que buscan `at.button[0]` dejarían de encontrar nada. A dos días de la entrega no
+   se cambia el modelo de ejecución de toda la pantalla por ahorrar un clic.
+3. **Se comprobó antes de prometer.** La duda era si el estado de un widget se puede escribir
+   desde otra pestaña. Sí se puede, si se hace en el callback del botón, que corre antes de
+   dibujar nada. Verificado pulsando el botón de verdad, no razonándolo.
+
+**Las pruebas pulsan el botón.** Cinco casos nuevos, y los cuatro arreglos comprobados por
+mutación: deshacer cada uno pone en rojo su prueba. Importa porque el fallo anterior de esta
+misma pestaña —un `NameError` en el cuerpo del botón— sobrevivió a 700 pruebas verdes por la
+razón exacta de que ninguna lo pulsaba. 759 en verde.
+
+**Un hallazgo que no era código.** Probando hoy salió que **el martes a las 6:30 p. m. la bolsa
+de EE. UU. lleva dos horas y media cerrada**: cualquier acción saldrá frenada por la regla «la
+bolsa está cerrada». No es un fallo, es la regla funcionando, pero el momento de «señal de
+compra» en vivo hay que hacerlo con cripto, que opera las 24 horas.
+
+**Decisión de Axel.** «Sí, arréglalos», sobre los dos hallazgos del paso a paso.
+
+---
+
 ### 2026-12-14 · Leer las noticias que llegan en Word (#41, PR #42)
 
 **Agentes.** Implementador. Modelo: Opus 5.
