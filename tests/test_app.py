@@ -1038,3 +1038,120 @@ def test_la_pestaña_que_mirar_existe_y_va_primera(app):
     assert "Qué mirar" in etiquetas
     assert etiquetas.index("Qué mirar") < etiquetas.index("Analizar"), \
         "explorar es el paso previo a analizar, así que va antes"
+
+
+def _falsear_exploracion(monkeypatch, candidatos, resumen="un resumen de prueba"):
+    """Hace que la pestaña devuelva los candidatos dados, sin salir a ninguna API."""
+    import explorador
+
+    def explorar_falso(material, **kw):
+        e = explorador.Exploracion(resumen=resumen)
+        e.candidatos.extend(candidatos)
+        return e
+
+    monkeypatch.setattr(explorador, "explorar", explorar_falso)
+    monkeypatch.setattr("llm.available", lambda: True)
+
+
+def _candidato(nombre, simbolo, fuente, accion, puntaje, por_que=""):
+    import explorador
+
+    c = explorador.Candidato(nombre=nombre, simbolo=simbolo, fuente=fuente, por_que=por_que)
+
+    class R:
+        error = ""
+        decision = {"accion": accion, "puntaje": puntaje}
+
+    c.resultado = R()
+    return c
+
+
+def _explorar_con(app, monkeypatch, candidatos):
+    _falsear_exploracion(monkeypatch, candidatos)
+    at, _ = app
+    at.run()
+    caja = next(t for t in at.text_area if "Lo que te llegó" in (t.label or ""))
+    return _pulsar_explorar(caja.set_value("lo que me mandaron al grupo").run())
+
+
+def test_el_boton_deja_el_activo_elegido_en_analizar(app, monkeypatch):
+    """Antes la pantalla decía «hoy miraría MRVL» y te dejaba buscarlo tú.
+
+    Eran tres pasos a mano —cambiar de pestaña, cambiar de mercado y escribir el símbolo— y
+    «Analizar» siempre abría en Bitcoin. En una demo de cuatro minutos ese es justo el
+    momento en el que hay que acordarse de algo de memoria.
+    """
+    at = _explorar_con(app, monkeypatch, [
+        _candidato("Marvell Technology", "MRVL", "alpaca", "COMPRAR", 79.8,
+                   por_que="BofA mejoró su calificación de Neutral a Compra")])
+
+    boton = next((b for b in at.button if b.label == "Analizar MRVL"), None)
+    assert boton is not None, f"falta el botón: {[b.label for b in at.button]}"
+
+    at = boton.click().run()
+
+    assert not at.exception, f"pulsar el botón reventó: {at.exception}"
+    assert at.session_state["mercado"] == "Acciones de EE. UU.", \
+        "MRVL es una acción: el mercado tiene que cambiar solo"
+    assert at.session_state["activo_Acciones de EE. UU."] == "MRVL"
+    # Y que se vea en el control, no solo en el estado: el símbolo no está en el catálogo,
+    # así que esto comprueba además que el selector acepta uno escrito desde fuera.
+    selector = next(s for s in at.selectbox if s.label == "Qué activo")
+    assert selector.value == "MRVL"
+    # Y que «Analizar» diga de dónde viene: el activo lo eligió la otra pestaña, y sin
+    # avisarlo parecería que la pantalla cambió sola.
+    assert any("Qué mirar" in m.value for m in at.success),         f"falta el aviso de procedencia: {[m.value for m in at.success]}"
+
+
+def test_si_el_activo_ya_esta_en_la_lista_se_elige_el_de_la_lista(app, monkeypatch):
+    """Nvidia está en el catálogo como «Nvidia (NVDA)».
+
+    Meter «NVDA» a pelo dejaría dos entradas para el mismo activo, una de ellas con pinta de
+    escrita a mano. Lo que guarda el selector es la etiqueta, no el símbolo.
+    """
+    at = _explorar_con(app, monkeypatch, [
+        _candidato("Nvidia", "NVDA", "alpaca", "COMPRAR", 71.0)])
+
+    at = next(b for b in at.button if b.label == "Analizar NVDA").click().run()
+
+    assert at.session_state["activo_Acciones de EE. UU."] == "Nvidia (NVDA)"
+    assert not at.exception
+
+
+def test_un_candidato_de_cripto_no_manda_la_pantalla_a_acciones(app, monkeypatch):
+    """La otra mitad: sin esto, dejar el mercado fijo en acciones pasaría la prueba de MRVL."""
+    at = _explorar_con(app, monkeypatch, [
+        _candidato("Solana", "SOLUSDT", "binance", "COMPRAR", 68.0)])
+
+    at = next(b for b in at.button if b.label == "Analizar SOLUSDT").click().run()
+
+    assert at.session_state["mercado"] == "Cripto"
+    assert at.session_state["activo_Cripto"] == "Solana (SOL)"
+
+
+def test_la_zona_gris_tambien_tiene_su_boton(app, monkeypatch):
+    """El texto ya mandaba a mirarlo a «Analizar». Ahora lleva."""
+    at = _explorar_con(app, monkeypatch, [
+        _candidato("Coherent", "COHR", "alpaca", "REVISIÓN MANUAL", 55.0)])
+
+    assert any(b.label == "Analizar COHR" for b in at.button), \
+        f"falta el botón de la zona gris: {[b.label for b in at.button]}"
+
+
+def test_la_tabla_enseña_lo_que_dice_la_noticia_y_no_el_nombre(app, monkeypatch):
+    """La columna se titulaba «Qué dice la noticia» y enseñaba «Marvell Technology».
+
+    Mientras tanto la frase que el asistente sí había extraído no se veía en ninguna parte:
+    estaba calculada y se tiraba. Prometer una cosa y enseñar otra es peor que no ponerla.
+    """
+    at = _explorar_con(app, monkeypatch, [
+        _candidato("Marvell Technology", "MRVL", "alpaca", "COMPRAR", 79.8,
+                   por_que="BofA mejoró su calificación de Neutral a Compra")])
+
+    tabla = next((d.value for d in at.dataframe
+                  if "Qué dice la noticia" in list(d.value.columns)), None)
+    assert tabla is not None, "no se encontró la tabla de candidatos"
+    fila = tabla.iloc[0]
+    assert fila["Qué dice la noticia"] == "BofA mejoró su calificación de Neutral a Compra"
+    assert fila["Empresa o moneda"] == "Marvell Technology", \
+        "el nombre no se pierde, solo deja de ocupar la columna de la noticia"

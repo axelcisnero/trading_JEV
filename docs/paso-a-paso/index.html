@@ -47,6 +47,11 @@
   .ojo{border-left:3px solid var(--naranja)}
   .bien{border-left:3px solid var(--verde)}
   .mal{border-left:3px solid var(--rojo)}
+  .hecho{
+    font-size:.6em; font-weight:600; letter-spacing:.08em; text-transform:uppercase;
+    vertical-align:middle; margin-left:.6rem; padding:.15rem .5rem; border-radius:3px;
+    color:var(--verde); border:1px solid var(--verde)
+  }
   .caja h4{margin:0 0 .4rem; font-size:1rem}
   .caja p:last-child{margin-bottom:0}
   table{width:100%; border-collapse:collapse; margin:1.2rem 0; font-size:.92rem}
@@ -124,12 +129,18 @@
 
 <h2><span class="paso">Paso 3</span><br>Analiza el que te dijo</h2>
 <p>
-  Vas a la pestaña <strong>Analizar</strong>. Si es una acción, cambia arriba a «Acciones de
-  EE. UU.». Después escribe el símbolo. <strong>Aunque no esté en la lista</strong>: escribes
-  MRVL y aparece «Add: MRVL». La lista corta es solo un atajo, no un límite.
+  Debajo del veredicto hay un botón <strong>«Analizar MRVL»</strong>. Lo pulsas, abres la
+  pestaña <strong>Analizar</strong> y el activo ya está elegido, con su mercado puesto: arriba
+  te lo dice, «vienes de Qué mirar». No hay que acordarse del símbolo ni cambiar de mercado a
+  mano. Los que quedaron en zona gris tienen su propio botón igual.
+</p>
+<p>
+  Si quieres mirar otro activo cualquiera, el selector sigue aceptando lo que escribas
+  <strong>aunque no esté en la lista</strong>: escribes MRVL y aparece «Add: MRVL». La lista
+  corta es un atajo, no un límite.
 </p>
 <img src="img/03-escribir-simbolo.jpg" alt="Escribiendo MRVL en el selector de activo">
-<p class="pie">El selector acepta cualquier símbolo, no solo los siete de la lista.</p>
+<p class="pie">El camino a mano, por si quieres mirar algo que no salió en las noticias.</p>
 <p>
   Si tienes una captura del gráfico, súbela en el cuadro de abajo. Añade una regla más («Tu
   captura confirma») y hace la decisión más exigente, no más fácil.
@@ -194,21 +205,30 @@
   estorba:
 </p>
 
-<h3>1. El veredicto te dice el activo, pero no te lleva</h3>
+<h3>1. El veredicto te decía el activo, pero no te llevaba <span class="hecho">arreglado</span></h3>
 <p>
-  «Qué mirar» dice «hoy miraría MRVL» y luego «ve a la pestaña Analizar, elígelo». Pero elegirlo
-  son tres pasos manuales: cambiar de pestaña, cambiar de mercado a acciones y escribir el
-  símbolo. Y la pestaña Analizar se abre siempre en Bitcoin. Un botón
-  <strong>«Analizar MRVL»</strong> que dejara todo puesto cerraría el círculo y quitaría el
-  único momento del flujo en el que hay que acordarse de algo.
+  «Qué mirar» decía «hoy miraría MRVL» y luego «ve a la pestaña Analizar, elígelo». Pero
+  elegirlo eran tres pasos a mano: cambiar de pestaña, cambiar de mercado a acciones y escribir
+  el símbolo, con Analizar abriendo siempre en Bitcoin. En una demo de cuatro minutos ese era
+  justo el momento en el que había que acordarse de algo de memoria.
+</p>
+<p>
+  <strong>Ahora hay un botón «Analizar MRVL»</strong> debajo del veredicto, y otro en cada
+  activo de la zona gris. Deja puesto el mercado y el activo, y Analizar avisa de dónde vienes.
+  Si el activo ya está en la lista corta se elige el de la lista, para no dejar dos entradas
+  para lo mismo.
 </p>
 
-<h3>2. Una columna promete una cosa y enseña otra</h3>
+<h3>2. Una columna prometía una cosa y enseñaba otra <span class="hecho">arreglado</span></h3>
 <p>
-  En la tabla de resultados, la columna se titula <strong>«Qué dice la noticia»</strong> pero lo
-  que muestra es el nombre de la empresa: «Marvell Technology». Mientras tanto, la frase que el
-  asistente sí extrajo —«BofA mejoró su calificación de Neutral a Compra»— no se enseña en
-  ninguna parte. Es información buena que se está tirando.
+  La columna se titulaba <strong>«Qué dice la noticia»</strong> y lo que mostraba era el nombre
+  de la empresa: «Marvell Technology». Mientras tanto, la frase que el asistente sí había
+  extraído —«BofA mejoró su calificación de Neutral a Compra»— no se veía en ninguna parte:
+  estaba calculada y se tiraba.
+</p>
+<p>
+  <strong>Ahora son dos columnas</strong>, «Empresa o moneda» y «Qué dice la noticia», y cada
+  una enseña lo que su nombre promete.
 </p>
 
 <h3>3. Hay texto en inglés en una app en español</h3>
@@ -219,7 +239,17 @@
   honesta.
 </p>
 
-<h3>4. Lo que resultó ser falsa alarma</h3>
+<h3>4. El martes a las 6:30 la bolsa de EE. UU. está cerrada</h3>
+<p>
+  La presentación es a las 6:30 p. m. de Panamá, y la bolsa de Nueva York cierra a las 4:00
+  p. m. de esa misma hora. A esa hora <strong>cualquier acción va a salir frenada por la regla
+  «la bolsa está cerrada»</strong>, por muy buena que sea la noticia. No es un fallo —es la
+  regla haciendo su trabajo—, pero sí quiere decir que el momento de «señal de compra» en vivo
+  hay que hacerlo con <strong>cripto</strong>, que opera las 24 horas. Las acciones sirven para
+  enseñar justo lo contrario: que el sistema se niega solo.
+</p>
+
+<h3>5. Lo que resultó ser falsa alarma</h3>
 <p>
   Durante la revisión parecía que los números importantes salían cortados: «152…», «162…»,
   «0.2…». Era el panel estrecho en el que estaba mirando. <strong>Comprobado a 1440 px, que es
