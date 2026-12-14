@@ -48,3 +48,8 @@ eval/capturas/
 # La app las lee cuando él las sube desde la pantalla, que además es lo único que funciona
 # en el VPS, donde esta carpeta no existe.
 noticias/
+
+# La copia autocontenida del paso a paso: 298 KB de imágenes en base64, generadas a partir
+# de index.html y de img/. No se versiona porque es un derivado, y además sus cadenas de
+# base64 hacen saltar al revisor de secretos en cada commit.
+docs/paso-a-paso/paso-a-paso-completo.html

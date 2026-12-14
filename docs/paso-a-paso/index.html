@@ -1,0 +1,238 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Jev Trader — paso a paso</title>
+<style>
+  :root{
+    --fondo:#0B0B0D; --superficie:#141418; --borde:#2A2A31;
+    --texto:#EDEDEF; --suave:#9A9AA3; --oro:#C9A227; --oro-claro:#E3C254;
+    --verde:#5BC98B; --rojo:#F08A96; --naranja:#E0A458;
+  }
+  *{box-sizing:border-box}
+  body{
+    margin:0; background:var(--fondo); color:var(--texto);
+    font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Helvetica,Arial,sans-serif;
+    line-height:1.65; font-size:16px;
+  }
+  .marca{
+    position:sticky; top:0; z-index:10; background:rgba(11,11,13,.94);
+    border-bottom:1px solid var(--borde); padding:.9rem 1.5rem;
+    font-size:.78rem; letter-spacing:.22em; text-transform:uppercase; color:var(--oro);
+  }
+  main{max-width:860px; margin:0 auto; padding:2.5rem 1.5rem 5rem}
+  h1{font-size:2.4rem; line-height:1.15; margin:0 0 .6rem; letter-spacing:-.02em}
+  h2{
+    font-size:1.5rem; margin:3.5rem 0 .4rem; letter-spacing:-.01em;
+    padding-top:2rem; border-top:1px solid var(--borde);
+  }
+  h3{font-size:1.1rem; margin:2rem 0 .4rem; color:var(--oro-claro)}
+  p{margin:.8rem 0}
+  .entrada{color:var(--suave); font-size:1.08rem; margin-bottom:2rem}
+  .paso{
+    display:inline-block; font-size:.72rem; letter-spacing:.18em; text-transform:uppercase;
+    color:var(--oro); border:1px solid var(--borde); border-radius:999px;
+    padding:.2rem .7rem; margin-bottom:.4rem;
+  }
+  img{
+    width:100%; display:block; border:1px solid var(--borde);
+    border-radius:.6rem; margin:1.2rem 0 .5rem;
+  }
+  .pie{color:var(--suave); font-size:.85rem; margin-top:-.2rem}
+  .caja{
+    background:var(--superficie); border:1px solid var(--borde);
+    border-radius:.6rem; padding:1rem 1.2rem; margin:1.4rem 0;
+  }
+  .ojo{border-left:3px solid var(--naranja)}
+  .bien{border-left:3px solid var(--verde)}
+  .mal{border-left:3px solid var(--rojo)}
+  .caja h4{margin:0 0 .4rem; font-size:1rem}
+  .caja p:last-child{margin-bottom:0}
+  table{width:100%; border-collapse:collapse; margin:1.2rem 0; font-size:.92rem}
+  th,td{text-align:left; padding:.55rem .7rem; border-bottom:1px solid var(--borde)}
+  th{color:var(--suave); font-weight:600; font-size:.8rem; text-transform:uppercase;
+     letter-spacing:.06em}
+  code{
+    background:var(--superficie); border:1px solid var(--borde); border-radius:.25rem;
+    padding:.1rem .35rem; font-size:.88em;
+  }
+  ul,ol{padding-left:1.3rem} li{margin:.35rem 0}
+  .fin{color:var(--suave); font-size:.85rem; margin-top:4rem;
+       border-top:1px solid var(--borde); padding-top:1.2rem}
+  strong{color:#fff}
+</style>
+</head>
+<body>
+<div class="marca">Jev Trader · Paso a paso</div>
+<main>
+
+<h1>Cómo se usa, de principio a fin</h1>
+<p class="entrada">
+  Este recorrido está hecho con noticias reales del grupo de WhatsApp del 14 de diciembre, y
+  las capturas son de la aplicación funcionando, no maquetas. Al final hay una lista de lo que
+  conviene cambiar, con lo que se comprobó y lo que resultó ser falsa alarma.
+</p>
+
+<h2>Antes de empezar</h2>
+<p>
+  Abre <code>https://axelicisnero.com/trade/</code> y entra con tu cuenta de Google. Ese es el
+  mismo sitio desde el que vas a presentar. En la barra lateral solo hay dos cosas que tocar:
+  <strong>cuánto dinero</strong> pondrías en esta operación y <strong>tu estilo</strong>
+  (Prudente, Normal o Atrevido). El estilo fija por dentro todos los umbrales; si no sabes qué
+  tocar en «Ajustes avanzados», no toques nada.
+</p>
+
+<h2><span class="paso">Paso 1</span><br>Pega lo que te llegó, sin elegir activo</h2>
+<p>
+  La pestaña <strong>Qué mirar</strong> es la primera a propósito: es por donde se empieza. Aquí
+  no eliges nada todavía. Pegas los titulares, sueltas las capturas de WhatsApp y los Word del
+  grupo —los lee y saca el texto solo— y pulsas.
+</p>
+<img src="img/01-que-mirar.jpg" alt="La pestaña Qué mirar con las noticias pegadas">
+<p class="pie">Noticias del 14 de diciembre pegadas tal cual llegaron.</p>
+<div class="caja ojo">
+  <h4>Ojo con el tope de capturas</h4>
+  <p>
+    Se leen <strong>25 capturas por vez</strong>. Si sueltas las 40 de un día, la pantalla te
+    dirá cuántas se quedaron fuera. Hazle caso: un análisis hecho sobre la mitad del material no
+    es el mismo análisis.
+  </p>
+</div>
+
+<h2><span class="paso">Paso 2</span><br>Te dice qué mirar</h2>
+<p>
+  En unos segundos salen los activos de los que hablan esas noticias, ya analizados con las
+  reglas de siempre y ordenados de mejor a peor.
+</p>
+<img src="img/02-resultado.jpg" alt="El resultado: hoy miraría MRVL, con la tabla debajo">
+<p class="pie">De cuatro empresas, solo una da señal de compra.</p>
+<p>
+  Lo importante está en la tabla: <strong>Marvell sube y da COMPRAR, pero Sherwin-Williams
+  también subía y sale SEÑAL BAJISTA</strong>. No manda el tono de la noticia: mandan las reglas
+  mirando el precio real. El asistente solo dijo de qué activos hablaba el texto; no vio ni un
+  precio.
+</p>
+<div class="caja bien">
+  <h4>Si no sale ninguna señal, es un resultado, no un fallo</h4>
+  <p>
+    Cuando ninguno pasa las reglas, la pantalla dice «hoy no hay nada que operar» en vez de
+    señalar el menos malo. Eso es deliberado: inventar un ganador en un día malo sería la forma
+    más fácil de perder dinero con cara de sistema serio.
+  </p>
+</div>
+
+<h2><span class="paso">Paso 3</span><br>Analiza el que te dijo</h2>
+<p>
+  Vas a la pestaña <strong>Analizar</strong>. Si es una acción, cambia arriba a «Acciones de
+  EE. UU.». Después escribe el símbolo. <strong>Aunque no esté en la lista</strong>: escribes
+  MRVL y aparece «Add: MRVL». La lista corta es solo un atajo, no un límite.
+</p>
+<img src="img/03-escribir-simbolo.jpg" alt="Escribiendo MRVL en el selector de activo">
+<p class="pie">El selector acepta cualquier símbolo, no solo los siete de la lista.</p>
+<p>
+  Si tienes una captura del gráfico, súbela en el cuadro de abajo. Añade una regla más («Tu
+  captura confirma») y hace la decisión más exigente, no más fácil.
+</p>
+
+<h2><span class="paso">Paso 4</span><br>El veredicto, con los números</h2>
+<img src="img/04-senal-de-compra.jpg" alt="Señal de compra para MRVL con los cuatro números">
+<p class="pie">Señal de compra: entrada, stop, objetivo y cantidad exacta.</p>
+<p>Los cuatro números salen de reglas fijas, no de un modelo:</p>
+<table>
+  <tr><th>Número</th><th>De dónde sale</th></tr>
+  <tr><td>Compra a</td><td>El precio actual, ajustado al <code>tickSize</code> del par</td></tr>
+  <tr><td>Stop loss</td><td>El precio menos un múltiplo del ATR (volatilidad real)</td></tr>
+  <tr><td>Objetivo</td><td>La distancia al stop, multiplicada por tu relación riesgo/beneficio</td></tr>
+  <tr><td>Cantidad</td><td><code>capital × riesgo% / (entrada − stop)</code>, limitada por tu capital</td></tr>
+</table>
+<p>
+  Debajo está la tabla de «Qué se cumplió y qué no», con las seis reglas una por una.
+  <strong>Tienen que cumplirse todas.</strong> Una buena noticia no compensa una vela fea: las
+  noticias solo pueden frenar la operación, nunca aprobarla.
+</p>
+
+<h2><span class="paso">Paso 5</span><br>Poner la orden</h2>
+<img src="img/05-entorno.jpg" alt="El aviso de que MRVL no se opera en Binance Testnet">
+<p class="pie">El sistema no te deja mandar una acción al sitio equivocado.</p>
+<p>
+  El entorno se elige en la barra lateral, más abajo. Hoy está en <strong>dinero de
+  mentira</strong>, y el interruptor de dinero real está apagado con una prueba que lo fija.
+  Cada orden pide tu confirmación explícita, una por una.
+</p>
+<div class="caja ojo">
+  <h4>El martes la bolsa estará cerrada</h4>
+  <p>
+    La presentación es a las 6:30 de la tarde y la bolsa de EE. UU. cierra a las 4. Cuando el
+    sistema sabe que está cerrada, mete un veto y no deja operar, porque «una orden puesta fuera
+    de horario se llena a la apertura, al precio que haya entonces». Para la parte de poner la
+    orden en vivo, usa <strong>cripto</strong>, que no cierra nunca. Y si sale el veto,
+    enséñalo: es de lo mejor que tiene el proyecto.
+  </p>
+</div>
+
+<h2><span class="paso">Paso 6</span><br>Comprobar si funciona</h2>
+<img src="img/06-funciona.jpg" alt="La pestaña ¿Funciona? con el win rate">
+<p class="pie">Siete decisiones guardadas, ninguna todavía juzgable.</p>
+<p>
+  Esta pestaña mira qué hizo el precio <em>después</em> de cada decisión y lo compara con lo
+  que saldría tirando una moneda sobre ese mismo activo. Fíjate en que pone <strong>«—»</strong>
+  y no «0 %»: lo primero dice «todavía no se sabe» y lo segundo diría «falla siempre».
+</p>
+<div class="caja mal">
+  <h4>Lo que casi nadie nota</h4>
+  <p>
+    <strong>Explorar no llena la bitácora; analizar sí.</strong> La pestaña «Qué mirar» no
+    guarda nada a propósito —es mirar, no decidir— así que si solo exploras, este tablero sigue
+    vacío. Para tener números hay que pasar por «Analizar».
+  </p>
+</div>
+
+<h2>Lo que conviene cambiar</h2>
+<p>
+  Esto salió de recorrer el sistema entero, no de leer el código. En orden de lo que más
+  estorba:
+</p>
+
+<h3>1. El veredicto te dice el activo, pero no te lleva</h3>
+<p>
+  «Qué mirar» dice «hoy miraría MRVL» y luego «ve a la pestaña Analizar, elígelo». Pero elegirlo
+  son tres pasos manuales: cambiar de pestaña, cambiar de mercado a acciones y escribir el
+  símbolo. Y la pestaña Analizar se abre siempre en Bitcoin. Un botón
+  <strong>«Analizar MRVL»</strong> que dejara todo puesto cerraría el círculo y quitaría el
+  único momento del flujo en el que hay que acordarse de algo.
+</p>
+
+<h3>2. Una columna promete una cosa y enseña otra</h3>
+<p>
+  En la tabla de resultados, la columna se titula <strong>«Qué dice la noticia»</strong> pero lo
+  que muestra es el nombre de la empresa: «Marvell Technology». Mientras tanto, la frase que el
+  asistente sí extrajo —«BofA mejoró su calificación de Neutral a Compra»— no se enseña en
+  ninguna parte. Es información buena que se está tirando.
+</p>
+
+<h3>3. Hay texto en inglés en una app en español</h3>
+<p>
+  Los selectores muestran <code>Choose or add an option</code>, <code>Choose an option</code> y
+  <code>Add: MRVL</code>. Son textos que pone Streamlit por su cuenta, así que no es un
+  descuido del proyecto, pero se ven. Si alguien pregunta el martes, esa es la respuesta
+  honesta.
+</p>
+
+<h3>4. Lo que resultó ser falsa alarma</h3>
+<p>
+  Durante la revisión parecía que los números importantes salían cortados: «152…», «162…»,
+  «0.2…». Era el panel estrecho en el que estaba mirando. <strong>Comprobado a 1440 px, que es
+  el ancho de una pantalla normal, se lee todo perfectamente.</strong> Queda escrito aquí
+  porque un hallazgo retirado también es parte de la revisión: si no se comprueba, se arregla
+  lo que no estaba roto.
+</p>
+
+<p class="fin">
+  Jev Trader — Axel Cisnero · U.T.P. — F.I.S.C. · Tópicos Especiales 2<br>
+  Recorrido hecho el 14 de diciembre de 2026 sobre la aplicación en funcionamiento.
+</p>
+
+</main>
+</body>
+</html>
