@@ -14,6 +14,64 @@ Arquitecto, Implementador, Tester, Revisor y DevOps.
 
 ---
 
+### 2026-12-14 · «Pego noticias y dime qué mirar» (#38, PR #39)
+
+**Agentes.** Implementador. Modelo: Opus 5.
+
+**El problema, en palabras de Axel.** *«Cuando cargo las noticias en cripto me dice que no tiene
+nada que ver, y si me pongo en acciones solo se enfoca en el stock señalado. Quiero que las
+noticias que cargue, el sistema me indique qué stock es mejor trabajar.»*
+
+**La causa, encontrada en el código.** `llm.PROMPT` empieza por `Activo: {symbol}`. El modelo
+recibe el activo ANTES que la noticia, así que hace lo que se le pide: busca qué dice esa
+noticia sobre ESE activo y, si no habla de él, responde que no hay nada relevante. El flujo era
+activo primero, noticia después.
+
+**Lo mismo explicaba la queja del móvil.** No era la carga de imágenes —se probó la pantalla a
+375 px y el botón de adjuntar funciona, y acepta varias—. Era que había que adivinar de qué
+activo hablaba la noticia antes de pegarla. Con quince noticias de un grupo, en un teléfono,
+eso es insufrible. Arreglar el flujo arregla las dos cosas.
+
+**Qué se hizo.** Una pestaña nueva, **Qué mirar**, que invierte el orden sin tocar la que ya
+funcionaba: se pega el material, el modelo dice QUÉ ACTIVOS se nombran, y el análisis de siempre
+—velas, indicadores, reglas y Jev— se corre sobre cada uno. El reparto no cambia, solo el orden:
+
+| Quién | Qué hace aquí |
+|---|---|
+| Modelo | lee el material y nombra activos. No ordena, no recomienda, no ve un precio |
+| Código | resuelve el símbolo, pide velas, corre las reglas |
+| Jev | contesta sobre cada activo |
+| Código | ordena por el puntaje de las reglas |
+
+**Dos fallos que encontró la primera prueba con noticias de verdad**, y que valen más que el
+código que los arregló:
+
+1. **Una señal BAJISTA se presentó como «lo mejor para operar hoy».** La comprobación era una
+   lista negra («vale todo lo que no diga NO OPERAR») y «SEÑAL BAJISTA — NO COMPRAR» no contiene
+   esa frase. Ahora es lista BLANCA: solo `COMPRAR` cuenta, y un veredicto nuevo se queda fuera
+   por defecto, que es el lado seguro del error.
+2. **La variable del bucle de alias pisaba el parámetro `simbolo`**, así que todo lo que no
+   encontraba alias se resolvía como el ÚLTIMO de la tabla: «Boeing» salía como QQQ. El sistema
+   habría analizado otra empresa y la habría enseñado como la de la noticia, que es la clase de
+   error que no se nota mirando la pantalla.
+
+**Y un tercero que solo apareció pulsando el botón.** Las 702 pruebas pasaban con la pestaña
+lanzando un `NameError`: el cuerpo de un botón solo se ejecuta cuando alguien lo pulsa, y
+ninguna prueba lo pulsaba. Usaba la temporalidad de la pestaña «Analizar», definida más abajo
+en el archivo. Ahora hay una prueba que lo pulsa, verificada deshaciendo el arreglo.
+
+**Decisiones que quedan escritas.** Explorar NO escribe en la bitácora: es mirar, no decidir, y
+guardar cuatro candidatos por tanda falsearía el win rate con decisiones que Axel no vio. Y
+cuando ningún candidato da señal, la pantalla dice «hoy no hay nada que operar» en vez de
+señalar el menos malo.
+
+**Cómo se probó.** 733 pruebas (eran 702). Probado en el navegador con noticias reales de
+Nvidia, Bitcoin y Tesla: los tres se extrajeron, se resolvieron y se analizaron. Nvidia venía
+con una noticia eufórica (+6 %) y salió NO OPERAR, que es exactamente la prueba de que mandan
+las reglas y no el tono del texto.
+
+---
+
 ### 2026-12-11 · Tema negro y dorado, sin emojis (#34, PR #35)
 
 **Agentes.** Arquitecto (definió el agente nuevo), Diseñador (lo hizo). Modelo: Opus 5.

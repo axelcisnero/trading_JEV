@@ -54,6 +54,15 @@ Las fechas van en `AAAA-MM-DD`. El detalle de qué hizo cada agente está en
   Testnet y Alpaca Paper, y nada más. Ya era así, pero ahora hay pruebas que lo fijan: si
   alguien quitara ese filtro, se pondrían rojas (#26).
 
+### Añadido
+- **Pestaña «Qué mirar»: pegas las noticias y te dice qué activo mirar.** Antes había que
+  elegir el activo ANTES de pegar la noticia, así que una noticia de Nvidia pegada con Bitcoin
+  seleccionado se descartaba entera. Ahora el material se lee primero, el asistente dice de qué
+  activos habla, y el análisis de siempre se corre sobre cada uno. Quién gana lo deciden las
+  reglas y Jev con precios reales, no el asistente (#38).
+- Alcanza empresas que no están en el desplegable: si la noticia habla de Boeing, se analiza
+  Boeing (#38).
+
 ### Corregido
 - **El tablero comparaba tu acierto contra la vara equivocada, y a tu favor.** El horizonte de
   la «línea base del azar» estaba escrito a mano como «días (swing)». Desde que la app arranca
