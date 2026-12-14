@@ -469,7 +469,10 @@ def extraer_activos(material: str, modelo: str | None = None, *,
     cli = cliente_ or cliente()
     mensaje = PROMPT_ACTIVOS.format(material=material or "(sin texto, solo capturas)")
 
-    imagenes, _ = preparar_imagenes(imagenes)
+    # El aviso NO se tira. Axel tiene 96 capturas de tres días en la carpeta de noticias y el
+    # tope son 25: callarse que se quedaron 15 fuera le haría decidir creyendo que se miró
+    # todo lo que subió.
+    imagenes, aviso = preparar_imagenes(imagenes)
     if imagenes:
         mensaje += AVISO_IMAGENES.format(cuantas=len(imagenes))
         contenido = [{"type": "text", "text": mensaje}] + [_parte_de_imagen(i) for i in imagenes]
@@ -487,8 +490,9 @@ def extraer_activos(material: str, modelo: str | None = None, *,
                                          "schema": ESQUEMA_ACTIVOS}},
     )
     uso = _uso_de(resp, modelo, time.perf_counter() - t0)
-    datos = _parse_json(resp.choices[0].message.content)
-    return Respuesta(datos=_normalizar_activos(datos), uso=uso)
+    datos = _normalizar_activos(_parse_json(resp.choices[0].message.content))
+    datos["aviso"] = aviso
+    return Respuesta(datos=datos, uso=uso)
 
 
 def _normalizar_activos(d: dict) -> dict:

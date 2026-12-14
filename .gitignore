@@ -42,3 +42,9 @@ eval_salida.txt
 
 # Las capturas de la evaluación se generan con eval/capturas.py
 eval/capturas/
+
+# Las noticias que le llegan a Axel por WhatsApp. No entran al repo: son material de un
+# grupo privado, lo escribieron otras personas, pesan 13 MB en capturas y caducan en días.
+# La app las lee cuando él las sube desde la pantalla, que además es lo único que funciona
+# en el VPS, donde esta carpeta no existe.
+noticias/

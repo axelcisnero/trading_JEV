@@ -95,6 +95,10 @@ class Exploracion:
     resumen: str = ""
     riesgos: list[str] = field(default_factory=list)
     error: str = ""
+    #: Lo que hubo que dejar fuera: capturas de más, archivos que no se pudieron leer. Se
+    #: enseña siempre. Un análisis hecho sobre la mitad del material que subiste, presentado
+    #: como si fuera sobre todo, es peor que no tener análisis.
+    avisos: list[str] = field(default_factory=list)
 
     @property
     def analizados(self) -> list[Candidato]:
@@ -202,7 +206,8 @@ def explorar(material: str, *, timeframe: str, horizonte: str, perfil: dec.Perfi
     except Exception as e:
         return Exploracion(error=config.redact(str(e)))
 
-    ex = Exploracion(resumen=leido.get("resumen", ""), riesgos=leido.get("riesgos", []))
+    ex = Exploracion(resumen=leido.get("resumen", ""), riesgos=leido.get("riesgos", []),
+                     avisos=[a for a in [leido.get("aviso", "")] if a])
 
     for bruto in leido.get("activos", []):
         simbolo, fuente = resolver(bruto["nombre"], bruto["simbolo"], bruto["tipo"])
