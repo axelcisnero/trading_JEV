@@ -58,6 +58,11 @@ class Peticion:
     #: pagó una vez por leer ese mismo texto.
     contexto_ya_hecho: dict | None = None
     usar_cache: bool = True
+    #: Explorar es mirar, no decidir. El modo «qué mirar» analiza varios activos de una tanda
+    #: de noticias y Axel no llega a ver casi ninguno: guardarlos todos llenaría la bitácora
+    #: de decisiones que nadie tomó y falsearía el win rate, que es justo el número con el que
+    #: después se decide si operar con dinero de verdad.
+    guardar_en_bitacora: bool = True
     #: Lo perdido hoy, en positivo. Si se deja en None lo pregunta a la bitácora: antes este
     #: campo valía 0.0 por defecto y nadie lo rellenaba nunca, así que el veto de pérdidas
     #: del día no lo podía disparar nadie.
@@ -191,9 +196,14 @@ def analizar(p: Peticion, *,
     # ---- 6. Auditor ----
     with traza.medir("Auditor", "guarda la decisión para poder medirla después", "código") as paso:
         try:
-            r.journal_id = journal.guardar(p.simbolo, p.timeframe, r.decision,
-                                           r.answers, r.state)
-            paso.devolvio = {"numero_en_la_bitacora": r.journal_id}
+            if not p.guardar_en_bitacora:
+                paso.estado = "omitido"
+                paso.nota = ("Exploración: se está mirando, no decidiendo. No entra en la "
+                             "bitácora para no falsear el win rate.")
+            else:
+                r.journal_id = journal.guardar(p.simbolo, p.timeframe, r.decision,
+                                               r.answers, r.state)
+                paso.devolvio = {"numero_en_la_bitacora": r.journal_id}
         except Exception as e:
             paso.estado = "error"
             paso.nota = config.redact(str(e))

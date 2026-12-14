@@ -985,3 +985,56 @@ def test_el_real_vuelve_a_aparecer_solo_si_se_enciende_el_interruptor(monkeypatc
 
     assert any("REAL" in e for e in _opciones_de_entorno(at)), \
         "con TRADING_ENABLED encendido el real sí debe poder elegirse"
+
+
+# ---------------- La pestaña «Qué mirar» ----------------
+
+def _pulsar_explorar(at):
+    return next(b for b in at.button if "Dime qué mirar" in b.label).click().run()
+
+
+def test_pulsar_dime_que_mirar_no_revienta(app, monkeypatch):
+    """Esta prueba existe por un fallo que las demás no podían ver.
+
+    El cuerpo de un botón solo se ejecuta cuando alguien lo pulsa, así que la pestaña se
+    pintaba perfecta en las 700 pruebas mientras el botón lanzaba un NameError: usaba la
+    temporalidad de la pestaña «Analizar», que se define MÁS ABAJO en el archivo. Se vio
+    pulsándolo en el navegador, no corriendo la suite.
+    """
+    import explorador
+
+    llamadas = []
+
+    def explorar_falso(material, **kw):
+        llamadas.append(kw)
+        e = explorador.Exploracion(resumen="un resumen de prueba")
+        c = explorador.Candidato(nombre="Nvidia", simbolo="NVDA")
+
+        class R:
+            error = ""
+            decision = {"accion": "COMPRAR", "puntaje": 70.0}
+        c.resultado = R()
+        e.candidatos.append(c)
+        return e
+
+    monkeypatch.setattr(explorador, "explorar", explorar_falso)
+    monkeypatch.setattr("llm.available", lambda: True)
+
+    at, _ = app
+    at.run()
+    caja = next(t for t in at.text_area if "Lo que te llegó" in (t.label or ""))
+    at = caja.set_value("Nvidia sube con fuerza tras sus resultados").run()
+    at = _pulsar_explorar(at)
+
+    assert not at.exception, f"la pestaña reventó: {at.exception}"
+    assert llamadas, "no se llegó a explorar"
+    assert llamadas[0]["timeframe"], "hay que pasarle una temporalidad propia"
+    assert llamadas[0]["horizonte"], "hay que pasarle un horizonte propio"
+
+
+def test_la_pestaña_que_mirar_existe_y_va_primera(app):
+    at, _ = app
+    etiquetas = [t.label for t in at.tabs]
+    assert "Qué mirar" in etiquetas
+    assert etiquetas.index("Qué mirar") < etiquetas.index("Analizar"), \
+        "explorar es el paso previo a analizar, así que va antes"

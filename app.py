@@ -15,6 +15,7 @@ import chat as asistente
 import config
 import decision as dec
 import estilo
+import explorador
 import manual
 import indicators
 import dashboard
@@ -646,8 +647,107 @@ def _manual() -> str | None:
     return manual.html()
 
 
-tab_analizar, tab_ops, tab_tablero, tab_manual, tab_ayuda = st.tabs(
-    ["Analizar", "Mis operaciones", "¿Funciona?", "Manual de uso", "Ayuda"])
+tab_explorar, tab_analizar, tab_ops, tab_tablero, tab_manual, tab_ayuda = st.tabs(
+    ["Qué mirar", "Analizar", "Mis operaciones", "¿Funciona?", "Manual de uso", "Ayuda"])
+
+
+# ================= QUÉ MIRAR =================
+
+with tab_explorar:
+    st.title("¿Qué miro hoy?")
+    st.markdown(
+        "Pega **todo lo que te llegó** —noticias, mensajes del grupo, capturas— sin elegir "
+        "activo. Te digo de qué activos hablan y corro el análisis de siempre sobre cada uno, "
+        "para enseñarte cuál sale mejor **con las reglas, no con la opinión del asistente**.")
+
+    if not asistente.llm.available():
+        st.warning(
+            "Para esto hace falta el asistente, que es quien lee el material y dice de qué "
+            "activos habla. Falta `OPENROUTER_API_KEY`: está explicado en la pestaña **Ayuda**.")
+    elif not jev_ok:
+        st.warning("Falta la clave de Jev, y sin ella no se puede analizar ningún candidato.")
+    else:
+        material = st.text_area(
+            "Lo que te llegó",
+            height=160,
+            placeholder="Pega aquí los titulares, los mensajes del grupo, lo que sea.",
+            key="material_explorar")
+        capturas = st.file_uploader(
+            "Capturas de noticias (puedes soltar varias a la vez)",
+            type=["png", "jpg", "jpeg", "webp"], accept_multiple_files=True,
+            key="capturas_explorar")
+
+        c1, c2 = st.columns(2)
+        # Esta pestaña tiene su propia temporalidad y su propio horizonte a propósito: no
+        # puede depender de lo que esté elegido en «Analizar», porque aquí todavía no se ha
+        # elegido activo y lo normal es explorar antes de entrar ahí.
+        tf_ex = TEMPORALIDADES[c1.selectbox("Temporalidad", list(TEMPORALIDADES), index=1,
+                                            key="tf_explorar")]
+        hz_ex = HORIZONTES[c2.selectbox("¿Cuánto aguantarías la operación?", list(HORIZONTES),
+                                        index=0, key="hz_explorar")]
+        cuantos = st.slider("¿Cuántos activos analizo como mucho?", 1, 6, 4,
+                            help="Cada uno cuesta velas y una pregunta a Jev, así que más "
+                                 "activos es más espera.")
+
+        if st.button("Dime qué mirar", type="primary", width="stretch",
+                     disabled=not (material or capturas)):
+            imagenes = [c.getvalue() for c in (capturas or [])]
+            with st.spinner("Leyendo lo que pegaste y analizando cada activo..."):
+                st.session_state["exploracion"] = explorador.explorar(
+                    material, timeframe=tf_ex, horizonte=hz_ex, perfil=perfil,
+                    imagenes=imagenes or None, maximo=cuantos)
+
+    ex = st.session_state.get("exploracion")
+    if ex is not None:
+        st.divider()
+        if ex.error:
+            st.error(f"No pude leer el material: {ex.error}")
+        elif not ex.candidatos:
+            st.info(
+                "No encontré ningún activo concreto en lo que pegaste. Puede que la noticia "
+                "hable del mercado en general, sin nombrar ninguna empresa ni moneda.")
+        else:
+            if ex.resumen:
+                st.markdown(f"**Lo que cuentan:** {ex.resumen}")
+
+            mejor = ex.mejor
+            if mejor is not None:
+                estilo.veredicto(
+                    f"Hoy miraría {mejor.simbolo}", "verde",
+                    f"Es el que da señal de compra de los {len(ex.analizados)} que analicé. "
+                    f"Ve a la pestaña Analizar, elígelo y súbele la captura de su gráfico.")
+            else:
+                estilo.veredicto(
+                    "Hoy no hay nada que operar", "gris",
+                    "Analicé los activos de los que hablan estas noticias y ninguno da señal "
+                    "de compra. Que la noticia sea buena no quiere decir que el precio lo "
+                    "esté. No operar también es operar bien.")
+
+            for c in ex.para_revisar:
+                st.info(f"**{c.simbolo}** quedó en zona gris: ni señal ni descarte. "
+                        f"Si quieres, míralo tú en **Analizar**.")
+
+            if ex.analizados:
+                st.markdown("#### Lo que salió, de mejor a peor")
+                st.dataframe(
+                    [{"Activo": c.simbolo, "Qué dice la noticia": c.nombre,
+                      "Veredicto": c.accion, "Puntaje": round(c.puntaje, 1)}
+                     for c in ex.analizados],
+                    hide_index=True, width="stretch")
+                st.caption(
+                    "El puntaje y el veredicto salen de las reglas y de Jev, mirando precios "
+                    "reales. El asistente solo dijo de qué activos habla el material: no ve "
+                    "ni un precio, y no decide nada de esta tabla.")
+
+            if ex.sin_analizar:
+                with st.expander(f"{len(ex.sin_analizar)} que no pude analizar"):
+                    for c in ex.sin_analizar:
+                        st.markdown(f"- **{c.nombre}** — {c.descartado}")
+
+            if ex.riesgos:
+                with st.expander("Lo que podría salir mal, según el material"):
+                    for r in ex.riesgos:
+                        st.markdown(f"- {r}")
 
 
 # ================= ANALIZAR =================
