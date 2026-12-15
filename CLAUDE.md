@@ -79,7 +79,11 @@ Verificado en el PC de Axel con Python 3.11 y las APIs reales: velas y filtros d
 el tamaño de posición con varios capitales y la bitácora. La pantalla de COMPRAR se verificó con
 `streamlit.testing.v1.AppTest` y respuestas simuladas, porque el mercado estaba bajista.
 
-Falta por probar en real: la ruta con captura de gráfico (assets/imagen).
+**Ruta con captura de gráfico verificada el 15-12-2026** contra la API real: Jev devuelve
+`grafico_alcista` (`noul`), aparece la séptima regla «Tu captura confirma» y la decisión se
+calcula con ella. 1,3 s. Ojo con un hueco que esto dejó a la vista: nada comprueba que la
+captura sea del activo que se está analizando, así que una captura de otra empresa entra sin
+quejarse.
 
 **Binance testnet verificado el 11-12-2026**, con las claves ya en el PC: firma HMAC a la
 primera, entrada límite que se llena, OCO con sus dos patas (`/v3/orderList/oco`), el tope

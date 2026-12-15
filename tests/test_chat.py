@@ -759,3 +759,36 @@ def test_una_sola_imagen_enorme_no_se_queda_en_cero():
     sola = _png_pesado(200)
     utiles, _ = llm.preparar_imagenes([sola])
     assert utiles == [sola]
+
+
+def test_la_explicacion_no_dice_que_no_hay_noticias_cuando_si_las_hay(monkeypatch):
+    """Salió probando el botón «Analizar NET» con las noticias reales.
+
+    La pantalla decía «riesgo por noticias 6%» —calculado con la noticia— y justo al lado la
+    explicación decía «no hay texto de contexto de noticias». La explicación solo miraba el
+    contexto que prepara el asistente en el chat, y la noticia que viene de «Qué mirar» no
+    pasa por ahí: va cruda a Jev. Decir en pantalla algo que no es cierto es peor que no
+    explicar nada.
+    """
+    monkeypatch.setattr(llm, "available", lambda: True)
+    cli = ClienteFalso("lo que sea")
+
+    chat.explicar({"accion": "COMPRAR", "checks": []}, {},
+                  None, "BofA mejoró su calificación de Neutral a Compra",
+                  cliente_=cli, modelo="x")
+
+    mandado = json.loads(cli.llamadas[0]["messages"][1]["content"])
+    assert "BofA" in mandado["contexto_de_noticias"], mandado["contexto_de_noticias"]
+
+
+def test_el_contexto_del_chat_sigue_teniendo_preferencia(monkeypatch):
+    """La otra mitad: el resumen del asistente es mejor que el texto crudo cuando existe."""
+    monkeypatch.setattr(llm, "available", lambda: True)
+    cli = ClienteFalso("lo que sea")
+
+    chat.explicar({"accion": "COMPRAR", "checks": []}, {},
+                  {"resumen_noticias": "lo que entendió el asistente"}, "el texto crudo",
+                  cliente_=cli, modelo="x")
+
+    mandado = json.loads(cli.llamadas[0]["messages"][1]["content"])
+    assert mandado["contexto_de_noticias"] == "lo que entendió el asistente"

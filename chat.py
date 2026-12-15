@@ -266,7 +266,7 @@ def _en_palabras(datos: dict) -> str:
 
 
 def explicar(decision: dict, answers: dict, contexto: dict | None = None,
-             *, cliente_=None, modelo: str | None = None) -> tuple[str, llm.Uso]:
+             noticias: str = "", *, cliente_=None, modelo: str | None = None) -> tuple[str, llm.Uso]:
     """El resultado contado en palabras. Recibe los números; no los toca.
 
     Devuelve ("", Uso()) si no hay LLM o si falla: la pantalla ya enseña el resultado completo
@@ -289,7 +289,11 @@ def explicar(decision: dict, answers: dict, contexto: dict | None = None,
                                                  "perdida_max", "ganancia_obj")
                     if decision.get(k) is not None},
         "como_lo_ve_jev": {k: v for k, v in (answers or {}).items()},
-        "contexto_de_noticias": (contexto or {}).get("resumen_noticias", ""),
+        # El contexto resumido si el asistente lo preparó, y si no el texto crudo que SÍ se
+        # le mandó a Jev. Sin esto, una noticia que llega por el camino de «Qué mirar» —que no
+        # pasa por el chat— hacía que la explicación dijera «no hay contexto de noticias»
+        # debajo de un «riesgo por noticias 6%» calculado justamente con esa noticia.
+        "contexto_de_noticias": (contexto or {}).get("resumen_noticias", "") or noticias,
     }
 
     t0 = time.perf_counter()

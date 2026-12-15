@@ -89,7 +89,7 @@ def etiqueta_de(mercado: str, simbolo: str) -> str:
     return simbolo
 
 
-def elegir_en_analizar(simbolo: str, fuente: str) -> None:
+def elegir_en_analizar(simbolo: str, fuente: str, por_que: str = "") -> None:
     """Deja el activo ya elegido en «Analizar», para no tener que buscarlo a mano.
 
     Corre como callback de un botón, es decir ANTES de que se dibuje nada: por eso puede
@@ -100,6 +100,15 @@ def elegir_en_analizar(simbolo: str, fuente: str) -> None:
     ss["mercado"] = mercado_destino
     ss[f"activo_{mercado_destino}"] = etiqueta_de(mercado_destino, simbolo)
     ss["vengo_de_explorar"] = simbolo
+    # Y la noticia se va con él. «Qué mirar» analizó NET CON lo que decía la noticia; si
+    # «Analizar» lo analiza sin ella, las dos pantallas pueden dar veredictos distintos del
+    # mismo activo en el mismo minuto. Peor todavía: las noticias solo pueden FRENAR una
+    # compra, nunca aprobarla, así que perderlas por el camino siempre afloja la decisión.
+    ss["noticia_de_explorar"] = (simbolo, por_que)
+    # Y además te LLEVA. Dejarlo elegido y no cambiar de pestaña hace que un botón grande
+    # parezca roto: Axel lo pulsó, no pasó nada visible y preguntó si debía hacer algo. Que
+    # por dentro funcionara no sirve de nada si lo que se ve es que no funciona.
+    ss["pestana"] = "Analizar"
 
 
 # Las seis temporalidades del PRD (RF3). Las etiquetas viven en markets/base.py.
@@ -681,7 +690,8 @@ def _manual() -> str | None:
 
 
 tab_explorar, tab_analizar, tab_ops, tab_tablero, tab_manual, tab_ayuda = st.tabs(
-    ["Qué mirar", "Analizar", "Mis operaciones", "¿Funciona?", "Manual de uso", "Ayuda"])
+    ["Qué mirar", "Analizar", "Mis operaciones", "¿Funciona?", "Manual de uso", "Ayuda"],
+    key="pestana", on_change="rerun")
 
 
 # ================= QUÉ MIRAR =================
@@ -796,10 +806,10 @@ with tab_explorar:
                 estilo.veredicto(
                     f"Hoy miraría {mejor.simbolo}", "verde",
                     f"Es el que da señal de compra de los {len(ex.analizados)} que analicé. "
-                    f"Pulsa el botón y abre la pestaña Analizar: ya estará elegido.")
+                    f"Pulsa el botón: te lleva con el activo y la noticia ya puestos.")
                 st.button(f"Analizar {mejor.simbolo}", type="primary", width="stretch",
                           key=f"ir_{mejor.simbolo}", on_click=elegir_en_analizar,
-                          args=(mejor.simbolo, mejor.fuente))
+                          args=(mejor.simbolo, mejor.fuente, mejor.por_que))
             else:
                 estilo.veredicto(
                     "Hoy no hay nada que operar", "gris",
@@ -811,7 +821,7 @@ with tab_explorar:
                 st.info(f"**{c.simbolo}** quedó en zona gris: ni señal ni descarte. "
                         f"Si quieres, míralo tú en **Analizar**.")
                 st.button(f"Analizar {c.simbolo}", key=f"ir_{c.simbolo}",
-                          on_click=elegir_en_analizar, args=(c.simbolo, c.fuente))
+                          on_click=elegir_en_analizar, args=(c.simbolo, c.fuente, c.por_que))
 
             if ex.analizados:
                 st.markdown("#### Lo que salió, de mejor a peor")
@@ -864,9 +874,18 @@ with tab_analizar:
     tf = TEMPORALIDADES[c2.selectbox("Temporalidad", list(TEMPORALIDADES), index=1)]
     horizonte = HORIZONTES[c3.selectbox("¿Cuánto aguantarías la operación?", list(HORIZONTES), index=0)]
 
+    # Cambiar de activo tira la noticia heredada: la de NET no vale para MRVL, y una
+    # noticia pegada al activo equivocado es peor que no tener ninguna.
+    heredada = ss.get("noticia_de_explorar") or ("", "")
+    if heredada[0] != simbolo:
+        heredada = ("", "")
+        ss.pop("noticia_de_explorar", None)
+
     if ss.pop("vengo_de_explorar", None) == simbolo:
-        st.success(f"Vienes de «Qué mirar»: {simbolo} ya está elegido. Súbele la captura de "
-                   f"su gráfico si quieres, y pulsa Analizar.")
+        st.success(
+            f"Vienes de «Qué mirar»: {simbolo} ya está elegido" +
+            (f", y me traje lo que decía la noticia. Solo queda pulsar Analizar."
+             if heredada[1] else ". Solo queda pulsar Analizar."))
 
     aviso_mercado(nombre_fuente)
 
@@ -958,6 +977,13 @@ with tab_analizar:
             st.rerun()
         noticias, redes = conv.texto_pegado, ""
         usar_llm = conv.contexto is not None
+
+    # Lo que venía de «Qué mirar», si aquí no se ha pegado nada. Lo que escriba Axel manda:
+    # si abre el chat y cuenta algo, eso es más fresco que el titular de hace un rato.
+    if heredada[1] and not noticias:
+        noticias = heredada[1]
+        st.caption(f"Analizo con lo que decía la noticia de {simbolo}: «{fuera(heredada[1])}». "
+                   f"Si cuentas algo en el chat de arriba, mando lo tuyo en su lugar.")
     else:
         # Si el asistente se apaga a mitad (se cae la clave, se quita LLM_MODEL), lo que Axel
         # ya había pegado en el chat no se tira: va tal cual a Jev, que es lo que promete el
@@ -1014,7 +1040,8 @@ with tab_analizar:
             # no los propone y no los puede cambiar.
             if hay_asistente and res.decision:
                 with st.spinner("Preparando la explicación..."):
-                    texto, uso = asistente.explicar(res.decision, res.answers, res.contexto)
+                    texto, uso = asistente.explicar(res.decision, res.answers, res.contexto,
+                                                    peticion.noticias)
                 ss.res["explicacion"] = texto
                 # Se guarda de qué números hablaba. La decisión se recalcula en cada rerun
                 # (cambiar el dinero, un veto nuevo), y un párrafo explicando una compra
