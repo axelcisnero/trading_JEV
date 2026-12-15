@@ -7,6 +7,14 @@ Las fechas van en `AAAA-MM-DD`. El detalle de qué hizo cada agente está en
 ## [No publicado]
 
 ### Añadido
+- **Se sueltan todas las noticias del día de una vez.** Había un tope de 25 capturas por
+  llamada y la respuesta honesta a «tengo 37» era «cárgalas en dos tandas», que sirve para uso
+  propio y no sirve para enseñarle el programa a nadie. Ahora se trocea por dentro y las
+  llamadas corren a la vez. Medido con las 38 del martes —36 capturas y 2 Word—: **36
+  segundos, 16 activos encontrados, 14 analizados** (#45).
+- **Barra de progreso de verdad.** Dice si está leyendo el material o analizando activos, y
+  cuántos van de cuántos. Con 38 archivos la espera deja de ser instantánea y un reloj que
+  gira no dice si queda mucho (#45).
 - **El veredicto de «Qué mirar» ahora te lleva al activo.** Decía «hoy miraría MRVL» y después
   te dejaba buscarlo: cambiar de pestaña, cambiar de mercado y escribir el símbolo, con
   «Analizar» abriendo siempre en Bitcoin. Un botón **«Analizar MRVL»** deja todo puesto, y los
@@ -32,6 +40,11 @@ Las fechas van en `AAAA-MM-DD`. El detalle de qué hizo cada agente está en
   `acceptance-criteria.md` (#7).
 
 ### Cambiado
+- **Se quitó el deslizador «¿cuántos activos analizo como mucho?»**. Era un tope que había que
+  entender para que el programa funcionara bien. El freno sigue existiendo, pero dentro: se
+  analizan todos los activos que salgan (#45).
+- **El mismo activo nombrado en dos tandas se analiza una vez.** Una tanda dice «Nvidia» y
+  otra «NVDA»: eran dos llamadas a Jev y una fila repetida en la comparación (#45).
 - **La columna «Qué dice la noticia» ya enseña la noticia.** Enseñaba el nombre de la empresa
   («Marvell Technology») mientras la frase que el asistente sí había extraído —«BofA mejoró su
   calificación de Neutral a Compra»— no se veía en ninguna parte. Ahora son dos columnas,

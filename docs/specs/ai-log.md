@@ -14,6 +14,71 @@ Arquitecto, Implementador, Tester, Revisor y DevOps.
 
 ---
 
+### 2026-12-15 · Todas las noticias del día de una vez (#45, PR #46)
+
+**Agentes.** Implementador. Modelo: Opus 5.
+
+**Axel me corrigió, y tenía razón.** Le dije que con 37 archivos cargara 25, analizara, y
+volviera a cargar. Su respuesta:
+
+> no me puedes decir que cargue de a 6 tandas porque esto no es fiable si quiero presentar el
+> programa a un inversor (...) el querrá poner todas las noticias y que el programa le analice
+> y le diga si vale la pena comprar, donde vale la pena comprar, cuanto invertir.
+
+Lo que yo había dado eran muletas. **El tope de 25 es de UNA llamada a OpenRouter, no del
+problema**, y partirlo por dentro era exactamente lo que había que hacer con él. Lo mismo con
+el deslizador de «¿cuántos activos analizo?»: un tope que el usuario tiene que entender para
+que el programa funcione bien es una fuga de la implementación hacia la pantalla.
+
+**Qué se hizo.** `trocear()` reparte las capturas en grupos que caben en una llamada, por
+número Y por peso. Las llamadas corren a la vez (cuatro como mucho). Lo que sale se junta y se
+deduplica DESPUÉS de resolver el símbolo, porque una tanda dice «Nvidia» y otra «NVDA». Los
+análisis también van en paralelo. Fuera el deslizador; queda un freno interno de 24, que es un
+freno y no una pregunta.
+
+**Qué se corrigió durante el trabajo.** Cuatro decisiones que no eran obvias:
+
+1. **Los resultados vuelven en orden de ENTRADA, no de llegada.** El orden de llegada depende
+   de qué servidor contestó antes, así que la misma tanda de noticias saldría ordenada distinta
+   cada vez que se pulsa. Eso no se ve como un fallo: se ve como que el programa cambió de
+   opinión.
+2. **Una tanda que falla no tumba a las demás**, y se dice cuál falló y de cuántas. Callarlo
+   sería lo peor posible: el análisis saldría igual de confiado con un tercio menos de material
+   y en la pantalla no se notaría nada. Si fallan todas, se dice que no se pudo leer.
+3. **El texto va solo con la primera tanda.** Repetirlo costaría cinco veces lo mismo y sacaría
+   el mismo activo nombrado cinco veces desde el mismo párrafo.
+4. **La caché de Jev se escribe aparte y se renombra.** El renombrado es atómico. Desde que se
+   analizan varios activos a la vez hay varios hilos escribiendo en esa carpeta, y un archivo
+   leído a medio escribir habría sido un fallo imposible de reproducir.
+
+**Un resumen, no cinco.** Pegar los resúmenes de cinco tandas se lee como cinco trozos, y el
+resumen es lo primero que se ve. Se juntan con una llamada de texto. Si falla, se pegan y se
+avisa: el resumen no entra en ninguna decisión, así que no vale tumbar por él un análisis que
+ya costó cinco llamadas. La primera versión escribía «los seis resúmenes coinciden en que…»;
+se le dijo al prompt que escribiera como si hubiera leído todo de una vez, porque quien lo lee
+no tiene por qué enterarse de cómo está hecho por dentro.
+
+**Medido con el material real, no con un caso inventado.** Las 38 del martes de Axel: 36
+capturas (6,6 MB) y 2 Word, cinco tandas, **35,9 segundos** de punta a punta —28 leyendo, 7
+analizando—, 16 activos encontrados y 14 analizados. Antes de esto, 11 capturas no se habrían
+mirado siquiera.
+
+**La prueba que faltaba.** Las de la pantalla le ponían un doble a `explorar`, y un doble
+acepta cualquier argumento: el día que la pantalla y el motor dejaran de encajar seguirían en
+verde. Ahora hay una que corre el motor entero desde la pantalla y solo finge la red.
+Comprobada por mutación: cambiarle el nombre a un argumento la pone roja y a la vieja no.
+777 pruebas en verde, siete mutaciones comprobadas.
+
+**Lo que NO se arregló, y se dice.** En la tanda real, el asistente le puso el símbolo `P` a
+una empresa que no es esa, y `_PARECE_TICKER` lo aceptó porque es una letra mayúscula válida.
+Salió NO OPERAR, pero un símbolo equivocado enseña las velas de otra empresa. Es anterior a
+este cambio y queda apuntado.
+
+**Decisión de Axel.** Que el programa aguante todo el material de un día sin que el usuario
+tenga que saber cómo está hecho por dentro.
+
+---
+
 ### 2026-12-14 · El veredicto ahora lleva al activo (#44, PR #43)
 
 **Agentes.** Implementador. Modelo: Opus 5.

@@ -8,6 +8,8 @@
 import base64
 import hashlib
 import json
+import os
+import threading
 import time
 from datetime import datetime
 from pathlib import Path
@@ -142,12 +144,17 @@ def ask(state: dict, image_bytes: bytes | None = None, image_format: str = "png"
         _raise_for(r)
         raw = r.json()
         from_cache = False
-        path.write_text(json.dumps({
+        # Se escribe aparte y se renombra. El renombrado es atómico, así que nadie puede
+        # leer un archivo a medio escribir: desde que se exploran varios activos a la vez,
+        # hay varios hilos escribiendo en esta carpeta.
+        tmp = path.with_suffix(f".{os.getpid()}-{threading.get_ident()}.tmp")
+        tmp.write_text(json.dumps({
             "fecha": datetime.now().isoformat(timespec="seconds"),
             "segundos": segundos,
             "request": _payload_sin_imagen(payload),
             "response": raw,
         }, ensure_ascii=False, indent=2), encoding="utf-8")
+        os.replace(tmp, path)
 
     info = {
         "request": _payload_sin_imagen(payload),

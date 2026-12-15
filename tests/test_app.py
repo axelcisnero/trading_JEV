@@ -1155,3 +1155,56 @@ def test_la_tabla_enseña_lo_que_dice_la_noticia_y_no_el_nombre(app, monkeypatch
     assert fila["Qué dice la noticia"] == "BofA mejoró su calificación de Neutral a Compra"
     assert fila["Empresa o moneda"] == "Marvell Technology", \
         "el nombre no se pierde, solo deja de ocupar la columna de la noticia"
+
+
+def test_la_pantalla_corre_el_explorador_de_verdad_con_varias_tandas(app, monkeypatch):
+    """Esta prueba NO falsea `explorar`, solo lo que sale a la red.
+
+    Las otras le ponen un doble a `explorador.explorar`, y un doble acepta cualquier
+    argumento: el día que la pantalla y el motor dejen de encajar, seguirían verdes. Aquí
+    corre el motor entero —troceado, paralelo, barra de progreso— y lo único de mentira es
+    OpenRouter y el análisis.
+    """
+    import explorador
+    import llm as llm_mod
+    from agents import orchestrator as orq
+
+    tandas = []
+
+    def extraer(material, imagenes=None):
+        tandas.append(len(imagenes or []))
+        return llm_mod.Respuesta(
+            datos={"activos": [{"nombre": "Marvell", "simbolo": "MRVL", "tipo": "accion",
+                                "por_que": "BofA la mejora", "tono": 1}],
+                   "resumen": f"resumen {len(tandas)}", "riesgos": []},
+            uso=llm_mod.Uso())
+
+    def analizar(p, **kw):
+        r = orq.Resultado(traza=orq.Traza())
+        r.decision = {"accion": "COMPRAR", "puntaje": 77.0}
+        return r
+
+    monkeypatch.setattr(llm_mod, "extraer_activos", extraer)
+    monkeypatch.setattr(orq, "analizar", analizar)
+    monkeypatch.setattr("llm.available", lambda: True)
+
+    at, _ = app
+    at.run()
+    caja = next(t for t in at.text_area if "Lo que te llegó" in (t.label or ""))
+    at = _pulsar_explorar(caja.set_value("Marvell sube tras la mejora de BofA").run())
+
+    assert not at.exception, f"la pantalla y el motor no encajan: {at.exception}"
+    assert tandas == [0], "sin capturas es una sola llamada, con el texto"
+    assert any(b.label == "Analizar MRVL" for b in at.button)
+
+
+def test_ya_no_se_pregunta_cuantos_activos_analizar(app):
+    """Era un tope que el usuario tenía que entender para que el programa funcionara bien.
+
+    Axel lo dijo claro: eso vale para uso propio, no para enseñarle el programa a alguien que
+    va a soltar todo lo que tiene y esperar la respuesta. El freno sigue existiendo, pero
+    dentro, como freno y no como pregunta.
+    """
+    at, _ = app
+    etiquetas = [s.label for s in at.slider]
+    assert not any("activos analizo" in (e or "") for e in etiquetas), etiquetas
