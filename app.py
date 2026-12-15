@@ -70,6 +70,38 @@ ACTIVOS = {
     }),
 }
 
+def mercado_de(fuente: str) -> str:
+    """De qué mercado es una fuente. `markets/` habla de fuentes; la pantalla, de mercados."""
+    return next((m for m, (f, _) in ACTIVOS.items() if f == fuente), "Cripto")
+
+
+def etiqueta_de(mercado: str, simbolo: str) -> str:
+    """La etiqueta del catálogo para ese símbolo, o el símbolo tal cual si no está en él.
+
+    El selector de «Analizar» guarda lo que se ve («Nvidia (NVDA)»), no el símbolo. Si al
+    venir de «Qué mirar» se metiera «NVDA» habiendo ya «Nvidia (NVDA)» en la lista,
+    quedarían dos entradas para el mismo activo y la segunda parecería escrita a mano.
+    """
+    _, catalogo_del_mercado = ACTIVOS[mercado]
+    for etiqueta, sim in catalogo_del_mercado.items():
+        if sim == simbolo:
+            return etiqueta
+    return simbolo
+
+
+def elegir_en_analizar(simbolo: str, fuente: str) -> None:
+    """Deja el activo ya elegido en «Analizar», para no tener que buscarlo a mano.
+
+    Corre como callback de un botón, es decir ANTES de que se dibuje nada: por eso puede
+    escribir el estado de dos controles que todavía no existen en esta pasada. Si se
+    hiciera después, Streamlit lo rechazaría por tocar un widget ya instanciado.
+    """
+    mercado_destino = mercado_de(fuente)
+    ss["mercado"] = mercado_destino
+    ss[f"activo_{mercado_destino}"] = etiqueta_de(mercado_destino, simbolo)
+    ss["vengo_de_explorar"] = simbolo
+
+
 # Las seis temporalidades del PRD (RF3). Las etiquetas viven en markets/base.py.
 TEMPORALIDADES = etiquetas(("15m", "1h", "4h", "1d", "1w", "1M"))
 
@@ -744,7 +776,10 @@ with tab_explorar:
                 estilo.veredicto(
                     f"Hoy miraría {mejor.simbolo}", "verde",
                     f"Es el que da señal de compra de los {len(ex.analizados)} que analicé. "
-                    f"Ve a la pestaña Analizar, elígelo y súbele la captura de su gráfico.")
+                    f"Pulsa el botón y abre la pestaña Analizar: ya estará elegido.")
+                st.button(f"Analizar {mejor.simbolo}", type="primary", width="stretch",
+                          key=f"ir_{mejor.simbolo}", on_click=elegir_en_analizar,
+                          args=(mejor.simbolo, mejor.fuente))
             else:
                 estilo.veredicto(
                     "Hoy no hay nada que operar", "gris",
@@ -755,14 +790,20 @@ with tab_explorar:
             for c in ex.para_revisar:
                 st.info(f"**{c.simbolo}** quedó en zona gris: ni señal ni descarte. "
                         f"Si quieres, míralo tú en **Analizar**.")
+                st.button(f"Analizar {c.simbolo}", key=f"ir_{c.simbolo}",
+                          on_click=elegir_en_analizar, args=(c.simbolo, c.fuente))
 
             if ex.analizados:
                 st.markdown("#### Lo que salió, de mejor a peor")
                 st.dataframe(
-                    [{"Activo": c.simbolo, "Qué dice la noticia": c.nombre,
+                    [{"Activo": c.simbolo, "Empresa o moneda": c.nombre,
+                      "Qué dice la noticia": c.por_que,
                       "Veredicto": c.accion, "Puntaje": round(c.puntaje, 1)}
                      for c in ex.analizados],
-                    hide_index=True, width="stretch")
+                    hide_index=True, width="stretch",
+                    column_config={"Qué dice la noticia": st.column_config.TextColumn(
+                        width="large", help="Lo que el asistente entendió de la noticia. No "
+                                            "es la decisión: la decisión es el veredicto.")})
                 st.caption(
                     "El puntaje y el veredicto salen de las reglas y de Jev, mirando precios "
                     "reales. El asistente solo dijo de qué activos habla el material: no ve "
@@ -802,6 +843,10 @@ with tab_analizar:
     # acierta antes de la presentación. Con 1h el horizonte son 12 velas: medio día.
     tf = TEMPORALIDADES[c2.selectbox("Temporalidad", list(TEMPORALIDADES), index=1)]
     horizonte = HORIZONTES[c3.selectbox("¿Cuánto aguantarías la operación?", list(HORIZONTES), index=0)]
+
+    if ss.pop("vengo_de_explorar", None) == simbolo:
+        st.success(f"Vienes de «Qué mirar»: {simbolo} ya está elegido. Súbele la captura de "
+                   f"su gráfico si quieres, y pulsa Analizar.")
 
     aviso_mercado(nombre_fuente)
 
