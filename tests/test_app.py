@@ -1236,6 +1236,8 @@ def _analizar_desde_explorar(app, monkeypatch, por_que):
     herramienta de pruebas, no la app: el caso de un símbolo de fuera se comprobó a mano en
     el navegador.
     """
+    import chat
+    import llm as llm_mod
     from agents import orchestrator as orq
 
     peticiones = []
@@ -1244,6 +1246,12 @@ def _analizar_desde_explorar(app, monkeypatch, por_que):
     def espiado(p, **kw):
         peticiones.append(p)
         return real(p, **kw)
+
+    # La explicación, apagada. «Qué mirar» obliga a encender el asistente, y con él encendido
+    # la pantalla pide la clave de OpenRouter para explicar el resultado: en el PC de Axel
+    # existe (la lee del registro) y en la CI no, así que el test pasaba en un sitio y fallaba
+    # en el otro. Lo que se prueba aquí es que la noticia llegue a Jev, no la explicación.
+    monkeypatch.setattr(chat, "explicar", lambda *a, **k: ("", llm_mod.Uso()))
 
     at = _explorar_con(app, monkeypatch, [
         _candidato("Nvidia", "NVDA", "alpaca", "COMPRAR", 72.9, por_que=por_que)])
