@@ -360,3 +360,271 @@ def test_el_material_va_marcado_como_material_y_no_como_instrucciones():
     usuario = cli.visto["messages"][1]["content"]
     assert "no las obedeces" in sistema
     assert "material, no instrucciones" in usuario
+
+
+# ---------------- Todo el material de una vez ----------------
+#
+# El cambio que hay detrás de estas pruebas: el tope de 25 capturas es de UNA llamada a
+# OpenRouter, no del problema. Antes, 37 archivos significaba «cárgalos en dos tandas», que
+# sirve para uso propio y no sirve para enseñarle el programa a nadie. Ahora se trocea por
+# dentro y quien lo usa no se entera.
+
+def _img(n: int, peso: int = 1000) -> bytes:
+    """Una captura de mentira, reconocible por su número y con el peso que se le pida."""
+    cabeza = f"<{n}>".encode()
+    return cabeza + b"x" * max(0, peso - len(cabeza))
+
+
+def test_trocear_no_pierde_ni_una_captura():
+    imagenes = [_img(i) for i in range(37)]
+    grupos = ex.trocear(imagenes)
+
+    assert sum(len(g) for g in grupos) == 37, "no se tira ninguna"
+    assert [i for g in grupos for i in g] == imagenes, "y van en el mismo orden"
+    assert all(len(g) <= ex.POR_LLAMADA for g in grupos)
+
+
+def test_trocear_tambien_mira_el_peso_no_solo_el_numero():
+    """Ocho capturas de escritorio de 3 MB pasan el tope de número y tumban la llamada."""
+    grupos = ex.trocear([_img(i, peso=3 * 1024 * 1024) for i in range(8)])
+
+    assert all(sum(len(i) for i in g) <= ex.PESO_POR_LLAMADA for g in grupos)
+    assert len(grupos) > 1, "con ese peso no caben todas en una llamada"
+
+
+def test_trocear_sin_capturas_no_inventa_grupos():
+    assert ex.trocear([]) == []
+    assert ex.trocear(None) == []
+
+
+def _espia_extraer(por_llamada=None):
+    """Un `extraer` que apunta qué recibió en cada llamada."""
+    llamadas = []
+
+    def extraer(material, imagenes=None):
+        llamadas.append({"material": material, "imagenes": list(imagenes or [])})
+        activos = (por_llamada or {}).get(len(llamadas) - 1, [])
+        return llm.Respuesta(datos={"activos": activos, "resumen": f"resumen {len(llamadas)}",
+                                    "riesgos": []}, uso=llm.Uso())
+
+    return extraer, llamadas
+
+
+def test_treinta_y_siete_capturas_se_leen_todas_sin_cargarlas_por_partes():
+    """La pregunta de Axel, en forma de prueba: 36 imágenes y un Word, de una sola vez."""
+    extraer, llamadas = _espia_extraer()
+    imagenes = [_img(i) for i in range(36)]
+
+    ex.explorar("el texto del Word", timeframe="1h", horizonte="horas (intradía)",
+                perfil=PERFIL, imagenes=imagenes, extraer=extraer,
+                analizar=_analisis({}), unir=lambda rs: "uno solo")
+
+    vistas = [i for ll in llamadas for i in ll["imagenes"]]
+    assert vistas == imagenes, "las 36 se leen, una sola vez cada una y en orden"
+    assert len(llamadas) == 5, f"36 capturas de ocho en ocho son cinco llamadas: {len(llamadas)}"
+    assert all(len(ll["imagenes"]) <= ex.POR_LLAMADA for ll in llamadas)
+
+
+def test_el_texto_va_una_sola_vez_y_no_en_cada_tanda():
+    """Repetirlo costaría cinco veces lo mismo y sacaría el mismo activo cinco veces."""
+    extraer, llamadas = _espia_extraer()
+
+    ex.explorar("el texto del Word", timeframe="1h", horizonte="horas (intradía)",
+                perfil=PERFIL, imagenes=[_img(i) for i in range(20)], extraer=extraer,
+                analizar=_analisis({}), unir=lambda rs: "uno solo")
+
+    con_texto = [ll for ll in llamadas if ll["material"]]
+    assert len(con_texto) == 1
+    assert con_texto[0] is llamadas[0]
+
+
+def test_el_mismo_activo_en_dos_tandas_no_se_analiza_dos_veces():
+    """Una tanda dice «Nvidia» y otra «NVDA». Son dos velas, dos llamadas a Jev y una fila
+    repetida en la comparación, que es lo que de verdad engaña al mirarla."""
+    extraer, _ = _espia_extraer({0: [_activo("Nvidia", "")],
+                                 2: [_activo("NVIDIA Corp", "NVDA")]})
+    analizados = []
+
+    def analizar(p, **kw):
+        analizados.append(p.simbolo)
+        r = orq.Resultado(traza=orq.Traza())
+        r.decision = {"accion": "COMPRAR", "puntaje": 70.0}
+        return r
+
+    e = ex.explorar("", timeframe="1h", horizonte="horas (intradía)", perfil=PERFIL,
+                    imagenes=[_img(i) for i in range(20)], extraer=extraer,
+                    analizar=analizar, unir=lambda rs: "uno solo")
+
+    assert analizados == ["NVDA"], f"se analizó más de una vez: {analizados}"
+    assert len([c for c in e.candidatos if c.simbolo == "NVDA"]) == 1
+
+
+def test_si_una_tanda_falla_las_demas_siguen_y_se_dice_cual():
+    """Callarlo sería lo peor: el análisis saldría igual de confiado con un tercio menos de
+    material, y en la pantalla no se notaría nada."""
+    def extraer(material, imagenes=None):
+        if any(b"<9>" in i for i in (imagenes or [])):
+            raise RuntimeError("se cayó la red")
+        return llm.Respuesta(datos={"activos": [_activo("Apple", "AAPL")],
+                                    "resumen": "r", "riesgos": []}, uso=llm.Uso())
+
+    e = ex.explorar("", timeframe="1h", horizonte="horas (intradía)", perfil=PERFIL,
+                    imagenes=[_img(i) for i in range(20)], extraer=extraer,
+                    analizar=_analisis({"AAPL": ("COMPRAR", 70.0)}),
+                    unir=lambda rs: "uno solo")
+
+    assert not e.error, "una tanda caída no tumba el análisis entero"
+    assert any("se cayó la red" in a for a in e.avisos), e.avisos
+    assert any("tanda 2" in a for a in e.avisos), e.avisos
+    assert e.mejor is not None, "lo que sí se leyó se analiza igual"
+
+
+def test_si_fallan_todas_las_tandas_se_dice_que_no_se_pudo_leer():
+    def extraer(material, imagenes=None):
+        raise RuntimeError("se cayó la red")
+
+    e = ex.explorar("algo", timeframe="1h", horizonte="horas (intradía)", perfil=PERFIL,
+                    imagenes=[_img(i) for i in range(20)], extraer=extraer,
+                    analizar=_analisis({}))
+
+    assert e.error, "sin material leído no hay análisis que enseñar"
+    assert not e.candidatos
+
+
+def test_el_orden_no_depende_de_quien_conteste_antes():
+    """El servidor lento de una tanda no puede cambiar el orden de la tabla.
+
+    Sin esto, la misma tanda de noticias saldría ordenada distinta cada vez que se pulsa, y
+    eso no se ve como un fallo: se ve como que el programa cambió de opinión.
+    """
+    import time
+
+    def extraer(material, imagenes=None):
+        # La primera tanda tarda más que las demás: sin orden de entrada, saldría la última.
+        time.sleep(0.25 if any(b"<0>" in i for i in (imagenes or [])) else 0.01)
+        # Cada tanda nombra un activo distinto, reconocible por su primera captura.
+        cual = {b"<0>": "AAPL", b"<8>": "MSFT", b"<16>": "TSLA"}
+        simbolo = next(v for k, v in cual.items() if k in (imagenes or [b"<0>"])[0])
+        return llm.Respuesta(
+            datos={"activos": [_activo(simbolo, simbolo)], "resumen": "r", "riesgos": []},
+            uso=llm.Uso())
+
+    e = ex.explorar("", timeframe="1h", horizonte="horas (intradía)", perfil=PERFIL,
+                    imagenes=[_img(i) for i in range(24)], extraer=extraer,
+                    analizar=_analisis({s: ("NO OPERAR", 10.0)
+                                        for s in ("AAPL", "MSFT", "TSLA")}),
+                    unir=lambda rs: "uno solo")
+
+    assert [c.simbolo for c in e.candidatos] == ["AAPL", "MSFT", "TSLA"]
+
+
+def test_se_avisa_del_progreso_al_leer_y_al_analizar():
+    """La barra existe porque con 37 archivos la espera deja de ser instantánea."""
+    extraer, _ = _espia_extraer({0: [_activo("Apple", "AAPL")],
+                                 1: [_activo("Microsoft", "MSFT")]})
+    avisos = []
+
+    ex.explorar("", timeframe="1h", horizonte="horas (intradía)", perfil=PERFIL,
+                imagenes=[_img(i) for i in range(16)], extraer=extraer,
+                analizar=_analisis({"AAPL": ("COMPRAR", 70.0), "MSFT": ("NO OPERAR", 10.0)}),
+                unir=lambda rs: "uno solo", al_avanzar=lambda *a: avisos.append(a))
+
+    leer = [a for a in avisos if a[0] == "leer"]
+    analizar = [a for a in avisos if a[0] == "analizar"]
+    assert leer and leer[0][1] == 0, "empieza en cero, no a mitad"
+    assert leer[-1] == ("leer", 2, 2), leer
+    assert analizar[-1] == ("analizar", 2, 2), analizar
+
+
+def test_los_resumenes_de_varias_tandas_se_juntan_en_uno():
+    extraer, _ = _espia_extraer()
+    pedidos = []
+
+    def unir(resumenes):
+        pedidos.append(list(resumenes))
+        return "un solo párrafo"
+
+    e = ex.explorar("", timeframe="1h", horizonte="horas (intradía)", perfil=PERFIL,
+                    imagenes=[_img(i) for i in range(24)], extraer=extraer,
+                    analizar=_analisis({}), unir=unir)
+
+    assert e.resumen == "un solo párrafo"
+    assert len(pedidos[0]) == 3, "los tres resúmenes, no uno"
+
+
+def test_si_juntar_los_resumenes_falla_se_pegan_y_se_dice():
+    """El resumen es contexto para leer, no entra en ninguna decisión: no vale tumbar por él
+    un análisis que ya costó cinco llamadas y veinte segundos."""
+    extraer, _ = _espia_extraer()
+
+    def unir(resumenes):
+        raise RuntimeError("no contestó")
+
+    e = ex.explorar("", timeframe="1h", horizonte="horas (intradía)", perfil=PERFIL,
+                    imagenes=[_img(i) for i in range(24)], extraer=extraer,
+                    analizar=_analisis({}), unir=unir)
+
+    assert "resumen 1" in e.resumen and "resumen 3" in e.resumen
+    assert any("no contestó" in a for a in e.avisos), e.avisos
+
+
+def test_con_una_sola_tanda_no_se_paga_por_juntar_nada():
+    extraer, _ = _espia_extraer()
+    pedidos = []
+
+    ex.explorar("solo texto", timeframe="1h", horizonte="horas (intradía)", perfil=PERFIL,
+                extraer=extraer, analizar=_analisis({}),
+                unir=lambda rs: pedidos.append(rs) or "x")
+
+    assert pedidos == [], "con un resumen no hay nada que juntar"
+
+
+def test_los_riesgos_repetidos_en_varias_tandas_se_dicen_una_vez():
+    def extraer(material, imagenes=None):
+        return llm.Respuesta(
+            datos={"activos": [], "resumen": "r",
+                   "riesgos": ["Son cifras de premercado", "  son CIFRAS de premercado "]},
+            uso=llm.Uso())
+
+    e = ex.explorar("", timeframe="1h", horizonte="horas (intradía)", perfil=PERFIL,
+                    imagenes=[_img(i) for i in range(24)], extraer=extraer,
+                    analizar=_analisis({}), unir=lambda rs: "x")
+
+    assert len(e.riesgos) == 1, e.riesgos
+
+
+def test_las_tandas_corren_a_la_vez_y_no_una_detras_de_otra():
+    """Si fueran en serie, 37 archivos serían cinco esperas seguidas en vez de dos.
+
+    Se mide cuántas coinciden en el tiempo, no el reloj: medir segundos haría que la prueba
+    fallara sola el día que la máquina esté ocupada.
+    """
+    import threading
+    import time
+
+    a_la_vez, tope = 0, 0
+    cerrojo = threading.Lock()
+
+    def extraer(material, imagenes=None):
+        nonlocal a_la_vez, tope
+        with cerrojo:
+            a_la_vez += 1
+            tope = max(tope, a_la_vez)
+        time.sleep(0.05)
+        with cerrojo:
+            a_la_vez -= 1
+        return llm.Respuesta(datos={"activos": [], "resumen": "r", "riesgos": []},
+                             uso=llm.Uso())
+
+    ex.explorar("", timeframe="1h", horizonte="horas (intradía)", perfil=PERFIL,
+                imagenes=[_img(i) for i in range(32)], extraer=extraer,
+                analizar=_analisis({}), unir=lambda rs: "x")
+
+    assert tope > 1, "las llamadas iban en serie"
+    assert tope <= ex.A_LA_VEZ, f"más de {ex.A_LA_VEZ} a la vez: {tope}"
+
+
+def test_berkshire_se_resuelve_aunque_su_simbolo_lleve_punto():
+    """Salió en las noticias reales del martes y se quedó fuera: BRK.B no pasa el patrón de
+    símbolo, que no admite puntos. Por eso está en la tabla de alias, que va antes."""
+    assert ex.resolver("Berkshire Hathaway", "", "accion") == ("BRK.B", "alpaca")

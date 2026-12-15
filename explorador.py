@@ -18,6 +18,7 @@ El reparto no cambia, solo el orden en que se usa:
 from __future__ import annotations
 
 import re
+from concurrent.futures import ThreadPoolExecutor, as_completed
 from dataclasses import dataclass, field
 
 import config
@@ -40,6 +41,9 @@ ALIAS = {
     # Acciones e índices
     "apple": "AAPL", "nvidia": "NVDA", "microsoft": "MSFT", "tesla": "TSLA",
     "amazon": "AMZN", "google": "GOOGL", "alphabet": "GOOGL", "meta": "META",
+    # Lleva punto, así que `_PARECE_TICKER` nunca lo dejaría pasar. Salió en las noticias
+    # reales del martes y se quedó sin analizar por eso.
+    "berkshire hathaway": "BRK.B", "berkshire": "BRK.B",
     "facebook": "META", "netflix": "NFLX", "s&p 500": "SPY", "sp500": "SPY",
     "s&p500": "SPY", "nasdaq": "QQQ", "nasdaq 100": "QQQ",
 }
@@ -49,6 +53,24 @@ _SUFIJOS_CRIPTO = ("USDT", "USDC", "BUSD")
 
 #: Un símbolo de bolsa plausible. Sirve para no salir a pedir velas de «EL BANCO CENTRAL».
 _PARECE_TICKER = re.compile(r"^[A-Z]{1,5}$")
+
+#: Cuántas capturas van en CADA llamada al asistente. El tope de la API son 25, pero el tope
+#: de la API no es el tope del problema: con 36 capturas se hacen cinco llamadas cortas que
+#: corren a la vez, en vez de una enorme que tarda un minuto y deja once fuera. Quien usa la
+#: app suelta todo lo que tiene y no se entera de que esto existe.
+POR_LLAMADA = 8
+
+#: Y el peso, que es el otro tope de la API (12 MB por petición). Se deja margen porque el
+#: base64 infla un tercio, y porque una captura de escritorio pesa diez veces una de móvil.
+PESO_POR_LLAMADA = 8 * 1024 * 1024
+
+#: Cuántas llamadas a la vez, al leer y al analizar. Más no acelera —OpenRouter, Binance y Jev
+#: acaban marcando el ritmo— y multiplica lo que se rompe cuando una falla.
+A_LA_VEZ = 4
+
+#: El tope duro de activos analizados. No es una preferencia que el usuario elige: es el freno
+#: que impide que un material raro dispare cien llamadas a Jev sin que nadie lo haya pedido.
+TOPE = 24
 
 #: Los únicos veredictos que valen como «esto se puede operar». Es una lista BLANCA a
 #: propósito. Con una lista negra («todo lo que no diga NO OPERAR») la primera prueba de
@@ -186,31 +208,143 @@ def _con_fuente(simbolo: str) -> tuple[str, str]:
     return simbolo, "binance" if simbolo.endswith(_SUFIJOS_CRIPTO) else "alpaca"
 
 
-def explorar(material: str, *, timeframe: str, horizonte: str, perfil: dec.Perfil,
-             imagenes: list[bytes] | None = None, maximo: int = 4,
-             extraer=None, analizar=None) -> Exploracion:
-    """Lee el material, saca los activos y corre el análisis de siempre sobre cada uno.
+def trocear(imagenes, por_llamada: int = POR_LLAMADA,
+            peso: int = PESO_POR_LLAMADA) -> list[list[bytes]]:
+    """Las capturas repartidas en grupos que caben en una llamada.
 
-    `maximo` existe porque cada activo cuesta velas y una llamada a Jev. Cuatro es el tope por
-    defecto: con seis la pantalla tarda tanto que parece colgada.
+    **No se tira ninguna.** Antes, pasarse de 25 significaba que las primeras se quedaban
+    fuera con un aviso, y la respuesta honesta a «tengo 37» era «cárgalas en dos tandas». Eso
+    sirve para uso propio y no sirve para enseñarle el programa a nadie: quien lo use suelta
+    lo que tiene y espera que el programa se arregle. El tope de 25 es de la API, y partir
+    por dentro es exactamente lo que había que hacer con él.
+    """
+    grupos: list[list[bytes]] = []
+    actual: list[bytes] = []
+    suma = 0
+    for img in imagenes or []:
+        if actual and (len(actual) >= por_llamada or suma + len(img) > peso):
+            grupos.append(actual)
+            actual, suma = [], 0
+        actual.append(img)
+        suma += len(img)
+    if actual:
+        grupos.append(actual)
+    return grupos
+
+
+def _en_paralelo(tareas, trabajo, al_avanzar=None, etapa: str = ""):
+    """Corre `trabajo` sobre cada tarea a la vez, y avisa según van cayendo.
+
+    Devuelve los resultados EN EL ORDEN DE ENTRADA, no en el de llegada: el orden de llegada
+    depende de qué servidor contestó antes, y eso haría que la misma tanda saliera distinta
+    cada vez. Un resultado es `(valor, None)` o `(None, error)`; una tarea que revienta no se
+    lleva por delante a las demás.
+
+    Nada de aquí dentro toca Streamlit. El aviso de progreso se dispara en el hilo principal,
+    donde sí se puede pintar.
+    """
+    tareas = list(tareas)
+    if not tareas:
+        return []
+    salida: list = [None] * len(tareas)
+    hechos = 0
+    if al_avanzar:
+        al_avanzar(etapa, 0, len(tareas))
+    with ThreadPoolExecutor(max_workers=min(A_LA_VEZ, len(tareas))) as pool:
+        futuros = {pool.submit(trabajo, t): n for n, t in enumerate(tareas)}
+        for f in as_completed(futuros):
+            n = futuros[f]
+            try:
+                salida[n] = (f.result(), None)
+            except Exception as e:                      # noqa: BLE001 - se reporta, no se traga
+                salida[n] = (None, config.redact(str(e)))
+            hechos += 1
+            if al_avanzar:
+                al_avanzar(etapa, hechos, len(tareas))
+    return salida
+
+
+def _leer_material(material: str, imagenes, extraer, al_avanzar):
+    """Lee TODO el material, en tantas llamadas como haga falta, y junta lo que sale.
+
+    Devuelve `(activos, resumenes, riesgos, avisos, hubo_alguna_buena)`.
+    """
+    grupos = trocear(imagenes) or [[]]
+    # El texto va SOLO con el primer grupo. Repetirlo en cada llamada costaría cinco veces lo
+    # mismo y haría que el mismo activo saliera nombrado cinco veces desde el mismo párrafo.
+    tareas = [(material if n == 0 else "", g) for n, g in enumerate(grupos)]
+
+    def una(tarea):
+        texto, imgs = tarea
+        return extraer(texto, imagenes=imgs or None).datos
+
+    resultados = _en_paralelo(tareas, una, al_avanzar, "leer")
+
+    activos, resumenes, riesgos, avisos = [], [], [], []
+    buenas = 0
+    for n, (datos, error) in enumerate(resultados):
+        if error:
+            avisos.append(
+                f"La tanda {n + 1} de {len(tareas)} ({len(tareas[n][1])} capturas) no se pudo "
+                f"leer: {error}. Lo demás sí se analizó.")
+            continue
+        buenas += 1
+        activos.extend(datos.get("activos", []))
+        if datos.get("resumen"):
+            resumenes.append(datos["resumen"])
+        riesgos.extend(datos.get("riesgos", []))
+        if datos.get("aviso"):
+            avisos.append(datos["aviso"])
+    return activos, resumenes, riesgos, avisos, buenas
+
+
+def _sin_repetir(cosas: list[str]) -> list[str]:
+    """Las mismas frases en el mismo orden, sin las repetidas. Cinco tandas repiten riesgos."""
+    vistas, salida = set(), []
+    for c in cosas:
+        clave = " ".join(str(c).lower().split())
+        if clave and clave not in vistas:
+            vistas.add(clave)
+            salida.append(c)
+    return salida
+
+
+def explorar(material: str, *, timeframe: str, horizonte: str, perfil: dec.Perfil,
+             imagenes: list[bytes] | None = None, maximo: int = TOPE,
+             extraer=None, analizar=None, unir=None, al_avanzar=None) -> Exploracion:
+    """Lee TODO el material de una vez y corre el análisis de siempre sobre cada activo.
+
+    Se sueltan 37 archivos y salen 37 analizados, no los 25 que caben en una llamada. Por
+    dentro son varias llamadas en paralelo; por fuera es un botón. `maximo` ya no es una
+    opción de la pantalla sino un freno: `TOPE` llamadas a Jev es mucho, cien sería absurdo.
 
     Las decisiones de aquí NO se guardan en la bitácora. Explorar es mirar; la bitácora mide
-    decisiones tomadas, y llenarla de cuatro filas por cada tanda de noticias falsearía el win
-    rate con análisis que Axel ni llegó a ver.
+    decisiones tomadas, y llenarla de veinte filas por cada tanda de noticias falsearía el win
+    rate con análisis que nadie llegó a ver.
     """
     extraer = extraer or llm.extraer_activos
     analizar = analizar or orq.analizar
+    unir = unir or llm.unir_resumenes
 
-    try:
-        leido = extraer(material, imagenes=imagenes).datos
-    except Exception as e:
-        return Exploracion(error=config.redact(str(e)))
+    brutos, resumenes, riesgos, avisos, buenas = _leer_material(
+        material, imagenes, extraer, al_avanzar)
 
-    ex = Exploracion(resumen=leido.get("resumen", ""), riesgos=leido.get("riesgos", []),
-                     avisos=[a for a in [leido.get("aviso", "")] if a])
+    if not buenas:
+        return Exploracion(error=avisos[0] if avisos else "No pude leer el material.")
 
-    for bruto in leido.get("activos", []):
+    ex = Exploracion(riesgos=_sin_repetir(riesgos)[:12], avisos=avisos)
+    ex.resumen = _juntar_resumenes(resumenes, unir, ex)
+
+    # Deduplicar DESPUÉS de resolver: cada llamada ya quita sus repetidos, pero una tanda
+    # puede decir «Nvidia» y otra «NVDA», y eso son dos velas, dos llamadas a Jev y el mismo
+    # activo contado dos veces en la comparación.
+    vistos: set[str] = set()
+    for bruto in brutos:
         simbolo, fuente = resolver(bruto["nombre"], bruto["simbolo"], bruto["tipo"])
+        clave = simbolo or _limpiar(bruto["nombre"])
+        if clave in vistos:
+            continue
+        vistos.add(clave)
         c = Candidato(nombre=bruto["nombre"], simbolo=simbolo, fuente=fuente,
                       por_que=bruto.get("por_que", ""), tono=bruto.get("tono", 0))
         if not simbolo:
@@ -222,20 +356,41 @@ def explorar(material: str, *, timeframe: str, horizonte: str, perfil: dec.Perfi
         if c.simbolo and c not in pendientes:
             c.descartado = f"Se analizan {maximo} como mucho; este se quedó fuera."
 
-    for c in pendientes:
-        try:
-            r = analizar(orq.Peticion(
-                simbolo=c.simbolo, timeframe=timeframe, horizonte=horizonte, perfil=perfil,
-                nombre_fuente=c.fuente, noticias=c.por_que,
-                usar_llm=False,          # el material ya se leyó una vez, arriba
-                guardar_en_bitacora=False,
-            ))
-        except Exception as e:
-            c.descartado = config.redact(str(e))
-            continue
-        if r.error:
+    def analizar_uno(c: Candidato):
+        return analizar(orq.Peticion(
+            simbolo=c.simbolo, timeframe=timeframe, horizonte=horizonte, perfil=perfil,
+            nombre_fuente=c.fuente, noticias=c.por_que,
+            usar_llm=False,          # el material ya se leyó una vez, arriba
+            guardar_en_bitacora=False,
+        ))
+
+    for c, (r, error) in zip(pendientes,
+                             _en_paralelo(pendientes, analizar_uno, al_avanzar, "analizar")):
+        if error:
+            c.descartado = error
+        elif r.error:
             c.descartado = config.redact(r.error)
-            continue
-        c.resultado = r
+        else:
+            c.resultado = r
 
     return ex
+
+
+def _juntar_resumenes(resumenes: list[str], unir, ex: Exploracion) -> str:
+    """Un solo párrafo con lo que cuentan todas las tandas.
+
+    Pegar cinco resúmenes uno detrás de otro se lee como lo que es —cinco trozos— y lo
+    primero que ve quien abre la pantalla es el resumen. Por eso se juntan con una llamada de
+    texto, que es barata. **Si falla, se pegan y ya**: el resumen es contexto para leer, no
+    entra en ninguna decisión, así que no vale la pena tumbar el análisis entero por él.
+    """
+    resumenes = [r for r in resumenes if r]
+    if len(resumenes) <= 1:
+        return resumenes[0] if resumenes else ""
+    try:
+        return unir(resumenes)
+    except Exception as e:                              # noqa: BLE001
+        ex.avisos.append(
+            f"No pude juntar los resúmenes de las {len(resumenes)} tandas en uno "
+            f"({config.redact(str(e))}), así que van seguidos.")
+        return " ".join(resumenes)

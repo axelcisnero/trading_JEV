@@ -709,8 +709,9 @@ with tab_explorar:
             "Capturas y documentos (puedes soltar varios a la vez)",
             type=["png", "jpg", "jpeg", "webp", "docx", "txt", "md"],
             accept_multiple_files=True, key="capturas_explorar",
-            help="Las capturas las leo como imágenes. De los Word y los .txt saco el texto, "
-                 "así no tienes que abrirlos y copiar a mano.")
+            help="Suelta todo lo que tengas de hoy: no hay tope. Las capturas las leo como "
+                 "imágenes y de los Word y los .txt saco el texto, así no tienes que abrirlos "
+                 "y copiar a mano.")
 
         # Los documentos se leen aquí, no al pulsar el botón: así los problemas («este Word
         # está vacío») salen mientras todavía se puede cambiar el archivo.
@@ -737,19 +738,38 @@ with tab_explorar:
                                             key="tf_explorar")]
         hz_ex = HORIZONTES[c2.selectbox("¿Cuánto aguantarías la operación?", list(HORIZONTES),
                                         index=0, key="hz_explorar")]
-        cuantos = st.slider("¿Cuántos activos analizo como mucho?", 1, 6, 4,
-                            help="Cada uno cuesta velas y una pregunta a Jev, así que más "
-                                 "activos es más espera.")
+        if capturas:
+            # Se dice ANTES de pulsar, no después: así se ve que están todas contadas. El
+            # número de tandas es información, no una decisión que haya que tomar.
+            tandas = len(explorador.trocear([c.getvalue() for c in capturas]))
+            st.caption(
+                f"{len(capturas)} captura(s), que leo en {tandas} tanda(s) a la vez. "
+                f"No hace falta cargarlas por partes.")
 
         todo = "\n\n".join(t for t in (material, texto_de_papeles) if t)
 
         if st.button("Dime qué mirar", type="primary", width="stretch",
                      disabled=not (todo or capturas)):
             imagenes = [c.getvalue() for c in capturas]
-            with st.spinner("Leyendo lo que pegaste y analizando cada activo..."):
+            barra = st.progress(0.0, text="Empezando...")
+
+            # Esto corre en el hilo principal, no en los que leen y analizan: `explorar` los
+            # va llamando según caen los resultados. Pintar desde un hilo de trabajo sería
+            # exactamente lo que Streamlit no deja hacer.
+            def avanzar(etapa: str, hechos: int, total: int) -> None:
+                if etapa == "leer":
+                    texto = (f"Leyendo el material: {hechos} de {total} tanda(s)"
+                             if total > 1 else "Leyendo el material...")
+                else:
+                    texto = f"Analizando activos: {hechos} de {total}"
+                barra.progress(hechos / total if total else 1.0, text=texto)
+
+            try:
                 ex_nueva = explorador.explorar(
                     todo, timeframe=tf_ex, horizonte=hz_ex, perfil=perfil,
-                    imagenes=imagenes or None, maximo=cuantos)
+                    imagenes=imagenes or None, al_avanzar=avanzar)
+            finally:
+                barra.empty()
             # Un documento ilegible es parte de lo que no se miró, igual que una captura de
             # más: va al mismo sitio, para que se vea junto y no en dos lugares distintos.
             ex_nueva.avisos.extend(problemas)
