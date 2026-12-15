@@ -58,6 +58,10 @@ BIEN_FUERA, SE_ESCAPO = "bien fuera", "se escapó"
 SIN_DESENLACE = "sin desenlace"      # ni objetivo ni stop en todo el horizonte
 NO_DECIDIO = "no decidió"            # el sistema se apartó: no es ni acierto ni fallo suyo
 SIN_DATOS = "sin datos"
+#: Todavía no ha pasado el tiempo: no es un veredicto, es un «vuelve luego». Tiene estado
+#: propio porque `para_evaluar` salta cualquier fila ya sellada, así que guardar esto como
+#: «sin datos» congelaba para siempre una decisión cuyo único problema era ser reciente.
+AUN_PRONTO = "aún pronto"
 
 #: Acciones en las que el sistema NO emitió un juicio sobre el mercado. «REVISIÓN MANUAL» es
 #: el sistema diciendo «esto lo miras tú», y «DETENIDO POR RIESGO» es un tope de riesgo que
@@ -136,7 +140,7 @@ def evaluar_operacion(entrada: float, stop: float, take_profit: float, cantidad:
     máximo del tramo esté por encima del objetivo.
     """
     if velas is None or velas.empty:
-        return Veredicto(SIN_DATOS, detalle="No hay velas posteriores a la decisión.")
+        return Veredicto(AUN_PRONTO, detalle="No hay velas posteriores a la decisión todavía.")
 
     velas = _en_utc(velas)
     dentro = velas.iloc[:limite]
@@ -218,7 +222,7 @@ def evaluar_espera(precio: float, atr: float, velas: pd.DataFrame, limite: int) 
     antes la rama por defecto era el acierto, que es como se fabrica un win rate bonito.
     """
     if velas is None or velas.empty:
-        return Veredicto(SIN_DATOS, detalle="No hay velas posteriores a la decisión.")
+        return Veredicto(AUN_PRONTO, detalle="No hay velas posteriores a la decisión todavía.")
     if not precio or precio <= 0:
         return Veredicto(SIN_DATOS, detalle="No guardé el precio de aquel momento.")
     if not atr or atr <= 0:
@@ -374,10 +378,11 @@ def evaluar_pendientes(traer_velas=velas_desde):
     la pantalla no diga «revisadas 7» cuando tres se cayeron.
 
     Reevalúa lo que quedó `sin resolver`, porque una operación que seguía viva la semana
-    pasada puede haber terminado ya. Lo demás no se vuelve a tocar.
+    pasada puede haber terminado ya, y lo que quedó `aún pronto`, que es una decisión recién
+    tomada sobre la que todavía no ha pasado nada. Lo demás no se vuelve a tocar.
     """
     hechos, fallos = [], []
-    for fila in journal.para_evaluar(estados_vivos=(SIN_RESOLVER,)):
+    for fila in journal.para_evaluar(estados_vivos=(SIN_RESOLVER, AUN_PRONTO)):
         try:
             velas, completa = traer_velas(fila["simbolo"], fila["timeframe"] or "4h",
                                           datetime.fromisoformat(fila["fecha"]),

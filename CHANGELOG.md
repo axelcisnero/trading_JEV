@@ -40,6 +40,13 @@ Las fechas van en `AAAA-MM-DD`. El detalle de qué hizo cada agente está en
   `acceptance-criteria.md` (#7).
 
 ### Corregido
+- **Evaluar una decisión demasiado pronto ya no la condena.** «No hay velas todavía» se
+  guardaba como «sin datos», que es definitivo, así que una decisión recién tomada quedaba
+  sellada y no se volvía a mirar nunca. Como el tablero evalúa en cada carga, abrir
+  «¿Funciona?» después de analizar algo quemaba esa decisión: el uso normal de la app
+  destruía sus propios datos de medición. Ahora eso es «aún pronto» y se reintenta (#49).
+
+### Corregido
 - **La noticia ahora viaja con el activo.** «Qué mirar» analizaba NET con lo que decía la
   noticia y «Analizar» lo analizaba sin ella: dos veredictos distintos del mismo activo en el
   mismo minuto. Y como las noticias solo pueden frenar una compra, nunca aprobarla, perderlas

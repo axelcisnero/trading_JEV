@@ -32,6 +32,7 @@ COLORES = {ev.GANO: estilo.SEMANTICOS["verde"], ev.BIEN_FUERA: estilo.SEMANTICOS
            ev.PERDIO: estilo.SEMANTICOS["rojo"], ev.SE_ESCAPO: estilo.SEMANTICOS["rojo"],
            ev.AMBIGUO: estilo.PALETA["texto_suave"], ev.SIN_RESOLVER: estilo.PALETA["texto_suave"],
            ev.NO_SE_LLENO: estilo.PALETA["texto_suave"], ev.SIN_DATOS: estilo.PALETA["texto_suave"],
+           ev.AUN_PRONTO: estilo.PALETA["texto_suave"],
            ev.SIN_DESENLACE: estilo.PALETA["texto_suave"],
            ev.NO_DECIDIO: estilo.PALETA["texto_suave"]}
 
