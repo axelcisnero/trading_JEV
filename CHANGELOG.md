@@ -39,6 +39,16 @@ Las fechas van en `AAAA-MM-DD`. El detalle de qué hizo cada agente está en
 - Specs finales: `architecture.md`, `business-rules.md`, `api.md`, `data-model.md` y
   `acceptance-criteria.md` (#7).
 
+### Corregido
+- **La noticia ahora viaja con el activo.** «Qué mirar» analizaba NET con lo que decía la
+  noticia y «Analizar» lo analizaba sin ella: dos veredictos distintos del mismo activo en el
+  mismo minuto. Y como las noticias solo pueden frenar una compra, nunca aprobarla, perderlas
+  por el camino aflojaba la decisión siempre hacia el mismo lado (#47).
+- **El botón «Analizar X» ahora te lleva.** Dejaba el activo elegido y se quedaba en la misma
+  pestaña, así que parecía que no hacía nada (#47).
+- **La explicación ya no dice que no hay noticias cuando sí las hay.** Decía «no hay texto de
+  contexto de noticias» encima de un «riesgo por noticias 6%» calculado con esa noticia (#47).
+
 ### Cambiado
 - **Se quitó el deslizador «¿cuántos activos analizo como mucho?»**. Era un tope que había que
   entender para que el programa funcionara bien. El freno sigue existiendo, pero dentro: se

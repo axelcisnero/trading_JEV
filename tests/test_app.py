@@ -1208,3 +1208,84 @@ def test_ya_no_se_pregunta_cuantos_activos_analizar(app):
     at, _ = app
     etiquetas = [s.label for s in at.slider]
     assert not any("activos analizo" in (e or "") for e in etiquetas), etiquetas
+
+
+def test_el_boton_ademas_de_elegir_te_lleva_a_la_pestaña(app, monkeypatch):
+    """Dejarlo elegido no bastaba.
+
+    Axel pulsó «Analizar NET», no vio pasar nada y preguntó si el botón debía hacer algo.
+    Hacía: elegía el activo en la otra pestaña. Pero un botón grande que al pulsarlo no
+    enseña nada es un botón roto, por mucho que por dentro haya funcionado.
+    """
+    at = _explorar_con(app, monkeypatch, [
+        _candidato("Cloudflare", "NET", "alpaca", "COMPRAR", 72.9)])
+
+    at = next(b for b in at.button if b.label == "Analizar NET").click().run()
+
+    assert not at.exception
+    assert at.session_state["pestana"] == "Analizar", \
+        "elegir el activo y quedarse en la otra pestaña es el fallo que esto arregla"
+
+
+def _analizar_desde_explorar(app, monkeypatch, por_que):
+    """Pulsa «Analizar NVDA» desde «Qué mirar» y devuelve lo que llega al orquestador.
+
+    Se usa Nvidia, que SÍ está en el catálogo, por un límite de `AppTest`: al preparar la
+    siguiente pasada hace `options.index(valor)` y revienta con un símbolo escrito desde
+    fuera, aunque el `selectbox` de verdad lo acepta (`accept_new_options=True`). Es la
+    herramienta de pruebas, no la app: el caso de un símbolo de fuera se comprobó a mano en
+    el navegador.
+    """
+    import chat
+    import llm as llm_mod
+    from agents import orchestrator as orq
+
+    peticiones = []
+    real = orq.analizar
+
+    def espiado(p, **kw):
+        peticiones.append(p)
+        return real(p, **kw)
+
+    # La explicación, apagada. «Qué mirar» obliga a encender el asistente, y con él encendido
+    # la pantalla pide la clave de OpenRouter para explicar el resultado: en el PC de Axel
+    # existe (la lee del registro) y en la CI no, así que el test pasaba en un sitio y fallaba
+    # en el otro. Lo que se prueba aquí es que la noticia llegue a Jev, no la explicación.
+    monkeypatch.setattr(chat, "explicar", lambda *a, **k: ("", llm_mod.Uso()))
+
+    at = _explorar_con(app, monkeypatch, [
+        _candidato("Nvidia", "NVDA", "alpaca", "COMPRAR", 72.9, por_que=por_que)])
+    at = next(b for b in at.button if b.label == "Analizar NVDA").click().run()
+    monkeypatch.setattr(orq, "analizar", espiado)
+    at = next(b for b in at.button if "Analizar ahora" in b.label).click().run()
+    return at, peticiones
+
+
+def test_la_noticia_viaja_con_el_activo_a_analizar(app, monkeypatch):
+    """Este es el fallo de verdad, no el botón que parecía no hacer nada.
+
+    «Qué mirar» analiza el activo CON lo que decía la noticia y dice COMPRAR. Si al pulsar el
+    botón «Analizar» lo analizaba SIN ella, las dos pantallas podían dar veredictos distintos
+    del mismo activo en el mismo minuto. Y como las noticias solo pueden FRENAR una compra,
+    nunca aprobarla, perderlas por el camino aflojaba la decisión siempre hacia el mismo lado.
+    """
+    at, peticiones = _analizar_desde_explorar(
+        app, monkeypatch, "BofA mejoró su calificación de Neutral a Compra")
+
+    assert not at.exception, at.exception
+    assert peticiones, "no se llegó a analizar"
+    assert "BofA" in peticiones[0].noticias, \
+        f"la noticia no llegó a Jev: {peticiones[0].noticias!r}"
+
+
+def test_cambiar_de_activo_tira_la_noticia_heredada(app, monkeypatch):
+    """Una noticia pegada al activo equivocado es peor que no tener ninguna."""
+    at = _explorar_con(app, monkeypatch, [
+        _candidato("Nvidia", "NVDA", "alpaca", "COMPRAR", 72.9, por_que="algo de Nvidia")])
+    at = next(b for b in at.button if b.label == "Analizar NVDA").click().run()
+
+    selector = next(s for s in at.selectbox if s.label == "Qué activo")
+    at = selector.set_value("Apple (AAPL)").run()
+
+    assert not any("algo de Nvidia" in (c.value or "") for c in at.caption), \
+        "la noticia de Nvidia no puede quedarse pegada a Apple"

@@ -14,6 +14,60 @@ Arquitecto, Implementador, Tester, Revisor y DevOps.
 
 ---
 
+### 2026-12-15 · El botón no llevaba, y la noticia se quedaba atrás (#47, PR #48)
+
+**Agentes.** Implementador. Modelo: Opus 5.
+
+**Lo encontró Axel usándolo**, no una prueba:
+
+> Le doy analizar net pero no hace nada, debe hacer algo?
+
+Hacía algo: dejaba NET elegido en la otra pestaña. Pero un botón grande que al pulsarlo no
+enseña nada es un botón roto, por mucho que por dentro funcione. Y en la misma tanda olió la
+segunda, que era la grave:
+
+> me sale pega aqui lo que has leido o arrastra una captura, en teoria ya eso se hizo en el
+> paso anterior
+
+**La noticia no viajaba.** «Qué mirar» analizaba el activo CON lo que decía la noticia y decía
+COMPRAR; «Analizar» lo analizaba SIN ella. Dos veredictos distintos del mismo activo en el
+mismo minuto. Y como las noticias solo pueden FRENAR una compra, nunca aprobarla, perderlas
+por el camino aflojaba la decisión **siempre hacia el mismo lado**: el peligroso.
+
+**Lo que se descartó en el intento anterior, revisado.** El 14-12 no se cambió de pestaña por
+código porque `st.tabs` con `key` y `on_change="rerun"` vuelve las pestañas perezosas y se
+supuso que eso rompería las pruebas que buscan `at.button[0]`. Se midió en vez de suponer:
+**cero fallos de 65**. La suposición era cara y falsa, y el que la pagó fue Axel pulsando un
+botón que no hacía nada.
+
+**La tercera, de la misma raíz.** La explicación decía «No hay texto de contexto de noticias»
+justo encima de un «riesgo por noticias 6%» calculado con esa noticia. `chat.explicar()` solo
+miraba el contexto que prepara el chat, y la noticia heredada va cruda a Jev. Decir en
+pantalla algo que no es cierto es peor que no explicar nada.
+
+**Nada de esto es estado oculto.** La noticia heredada se enseña entera debajo del chat, y lo
+que Axel escriba manda sobre ella. Cambiar de activo la tira: una noticia pegada al activo
+equivocado es peor que no tener ninguna.
+
+**Un límite de la herramienta, no de la app.** `AppTest` revienta con `options.index(valor)`
+cuando el símbolo no está en el catálogo, aunque el `selectbox` de verdad lo acepta. Las
+pruebas usan un símbolo del catálogo y el caso de fuera se comprobó a mano en el navegador,
+de punta a punta: NET, señal de compra, entrada 344,96, stop 329,46, objetivo 375,96.
+
+**Y de paso, lo que llevaba desde noviembre sin probarse.** La ruta con captura de gráfico
+nunca se había ejercitado contra la API real: de 68 respuestas de Jev en caché, **cero**
+llevaban imagen. Se probó: Jev devuelve `grafico_alcista`, aparece la séptima regla «Tu
+captura confirma» y la decisión se calcula con ella, en 1,3 s. La prueba dejó a la vista un
+hueco que queda apuntado: **nada comprueba que la captura sea del activo que se analiza**, así
+que una captura de otra empresa entra sin quejarse.
+
+782 pruebas en verde, seis nuevas, tres mutaciones comprobadas.
+
+**Decisión de Axel.** Que el botón lleve de verdad, y que lo que pega una vez no haya que
+pegarlo otra.
+
+---
+
 ### 2026-12-15 · Todas las noticias del día de una vez (#45, PR #46)
 
 **Agentes.** Implementador. Modelo: Opus 5.
