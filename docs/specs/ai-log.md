@@ -14,6 +14,46 @@ Arquitecto, Implementador, Tester, Revisor y DevOps.
 
 ---
 
+### 2026-12-15 · Evaluar demasiado pronto condenaba la decisión (#49, PR #50)
+
+**Agentes.** Implementador. Modelo: Opus 5.
+
+**Lo destapó un destrozo mío.** Axel pidió sembrar la bitácora del VPS para que «¿Funciona?»
+tuviera datos en la presentación. Corrí siete análisis reales de cripto y, acto seguido,
+`evaluar_pendientes()`. Como acababan de tomarse no había velas posteriores, y las siete
+quedaron anotadas «sin datos».
+
+Ahí estaba el fallo: esa anotación es **definitiva**. `para_evaluar()` salta toda fila con
+`auto_estado` fuera de los estados vivos, y solo `sin resolver` lo era. Las siete no se
+habrían vuelto a mirar jamás, ni cuando ya hubiera con qué juzgarlas.
+
+**Y no hacía falta mi script para provocarlo.** El tablero llama al evaluador en cada carga,
+así que bastaba con que Axel abriera «¿Funciona?» justo después de analizar algo. El uso
+normal de la app destruía sus propios datos de medición, que es exactamente lo que esa
+pestaña existe para no hacer.
+
+**La causa es una palabra que significaba dos cosas.** `SIN_DATOS` cubría «todavía no ha
+pasado nada» —temporal, se arregla esperando— y «no se puede saber» —no guardé el precio de
+entonces, o la decisión es tan vieja que las velas ya no caben—. Lo primero ahora es
+`AUN_PRONTO`, con estado propio, y se reintenta. Lo segundo sigue siendo definitivo, para no
+pagar una llamada al mercado en cada carga del tablero por algo que no va a cambiar.
+
+**Lo que NO se hizo, y es lo importante.** La tentación era rellenar la bitácora con
+decisiones fechadas hacia atrás, para que mañana el tablero enseñe un win rate. Sería
+inventar un historial que nunca ocurrió, y el proyecto tiene escrito que «un evaluador
+optimista es peor que ninguno, porque Axel va a decidir con esos números si opera con dinero
+de verdad». Las siete decisiones son de ahora mismo, con velas de Binance de ahora mismo, y
+hasta que pasen sus doce horas el win rate seguirá diciendo «—».
+
+`AUN_PRONTO` se dejó fuera de `RESUELTOS` a propósito y hay una prueba que lo fija: si colara
+ahí, el tablero contaría como acierto algo que todavía no ha pasado.
+
+785 pruebas en verde, cuatro nuevas, dos mutaciones comprobadas.
+
+**Decisión de Axel.** Sembrar la bitácora para la presentación. El arreglo salió de ahí.
+
+---
+
 ### 2026-12-15 · El botón no llevaba, y la noticia se quedaba atrás (#47, PR #48)
 
 **Agentes.** Implementador. Modelo: Opus 5.

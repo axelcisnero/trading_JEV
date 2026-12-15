@@ -141,9 +141,22 @@ def test_sin_precio_guardado_no_se_inventa_nada():
     assert ev.evaluar_espera(0.0, 2.0, velas([(110, 90)]), limite=30).estado == ev.SIN_DATOS
 
 
-def test_sin_velas_no_se_inventa_nada():
-    assert ev.evaluar_operacion(**COMPRA, velas=velas([]), limite=30).estado == ev.SIN_DATOS
-    assert ev.evaluar_espera(100.0, 2.0, None, limite=30).estado == ev.SIN_DATOS
+def test_sin_velas_todavia_es_aun_pronto_y_no_sin_datos():
+    """«No ha pasado nada todavía» no es lo mismo que «no se puede saber».
+
+    Salió sembrando la bitácora del VPS: siete decisiones recién tomadas se evaluaron al
+    momento, no había velas posteriores y quedaron selladas como «sin datos». Como
+    `para_evaluar` salta toda fila ya sellada, esas siete no se habrían vuelto a mirar
+    nunca: su único problema era ser recientes.
+    """
+    assert ev.evaluar_operacion(**COMPRA, velas=velas([]), limite=30).estado == ev.AUN_PRONTO
+    assert ev.evaluar_espera(100.0, 2.0, None, limite=30).estado == ev.AUN_PRONTO
+
+
+def test_aun_pronto_no_cuenta_como_resuelto():
+    """Si colara en RESUELTOS, el tablero contaría como acierto algo que no ha pasado."""
+    assert ev.AUN_PRONTO not in ev.RESUELTOS
+    assert not ev.Veredicto(ev.AUN_PRONTO).resuelto
 
 
 # ----------------------------------------------------------------- despacho y cuentas
@@ -311,3 +324,32 @@ def test_lo_que_no_se_va_a_juzgar_nunca_no_dice_que_es_pronto():
                    velas([(101, 99), (102, 98)]))
     assert r.estado == ev.NO_DECIDIO
     assert "pronto" not in r.detalle
+
+
+def test_lo_que_quedo_aun_pronto_se_vuelve_a_mirar(bitacora):
+    """La prueba de que descongela: primero sin velas, luego con ellas.
+
+    Sin esto, evaluar una decisión demasiado temprano la condena: queda sellada y
+    `para_evaluar` no vuelve a pasar por ella ni cuando ya hay con qué juzgarla.
+    """
+    id_ = _guardar()
+
+    hechos, _ = ev.evaluar_pendientes(traer_velas=lambda *a: (velas([]), True))
+    assert hechos[0][1].estado == ev.AUN_PRONTO
+
+    # Pasa el tiempo y ahora sí hay velas: la misma fila tiene que volver a entrar.
+    hechos, _ = ev.evaluar_pendientes(traer_velas=lambda *a: (velas([(121, 110)] * 40), True))
+    assert [i for i, _ in hechos] == [id_], "la fila sellada no volvió a mirarse"
+    assert hechos[0][1].estado != ev.AUN_PRONTO
+
+
+def test_lo_que_de_verdad_no_se_puede_saber_sigue_sin_reabrirse(bitacora):
+    """La otra mitad: «sin datos» de verdad —una decisión tan vieja que las velas ya no
+    caben— sigue siendo definitivo, y no se reintenta en cada carga del tablero."""
+    _guardar()
+
+    hechos, _ = ev.evaluar_pendientes(traer_velas=lambda *a: (velas([(121, 110)] * 40), False))
+    assert hechos[0][1].estado == ev.SIN_DATOS
+
+    hechos, _ = ev.evaluar_pendientes(traer_velas=lambda *a: (velas([(121, 110)] * 40), True))
+    assert hechos == [], "una decisión imposible de juzgar no puede reabrirse sola"
