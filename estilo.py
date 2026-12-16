@@ -7,7 +7,7 @@ claro sobre fondo oscuro y el dorado reservado para rellenos y bordes, nunca par
 pequeño sobre negro (para eso está el dorado claro, que sí contrasta).
 
 **Dónde vive cada cosa.** Lo que Streamlit sabe hacer por tema va en `.streamlit/config.toml`
-—colores, bordes, radios, tipografía, tamaños de los títulos—, porque así lo aplica él mismo a
+(colores, bordes, radios, tipografía, tamaños de los títulos), porque así lo aplica él mismo a
 todos sus widgets, incluidos los que el CSS no alcanza. Aquí queda solo lo que el tema no
 cubre: el banner del veredicto, las tarjetas de las métricas y un poco de aire. Cuanto menos
 CSS, menos se rompe al subir de versión.
@@ -19,7 +19,7 @@ CSS, menos se rompe al subir de versión.
   fondo propio. Darles fondo exigiría adivinar la clase que genera Emotion, que cambia con
   cada versión.
 - Los avisos (`st.error`, `st.warning`, `st.success`, `st.info`) se tiñen por tema
-  —`redColor`, `orangeColor`, `greenColor`, `blueColor`— y no por CSS: cada tipo usa una clase
+  (`redColor`, `orangeColor`, `greenColor`, `blueColor`) y no por CSS: cada tipo usa una clase
   distinta y acertarlas a ciegas es justo el CSS que se rompe solo.
 - En el VPS, `/opt/trader/conf` se monta encima de `/app/.streamlit`, así que el `config.toml`
   del repo NO llega al contenedor. El tema va además en las banderas `--theme.*` del

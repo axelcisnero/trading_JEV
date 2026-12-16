@@ -74,10 +74,10 @@ def test_una_senal_bajista_no_se_presenta_como_lo_mejor():
     """El fallo que apareció en la primera prueba con noticias de verdad.
 
     La comprobación era una lista negra, «todo lo que no diga NO OPERAR vale», y
-    «SEÑAL BAJISTA — NO COMPRAR» no contiene esa frase. La pantalla llegó a anunciar
+    «SEÑAL BAJISTA: NO COMPRAR» no contiene esa frase. La pantalla llegó a anunciar
     «hoy miraría BTCUSDT» señalando una señal de venta.
     """
-    e = _con(("BTCUSDT", "SEÑAL BAJISTA — NO COMPRAR", 14.4),
+    e = _con(("BTCUSDT", "SEÑAL BAJISTA: NO COMPRAR", 14.4),
              ("NVDA", "NO OPERAR", 54.2))
     assert e.mejor is None, "ninguno de los dos es operable"
 

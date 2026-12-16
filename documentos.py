@@ -6,7 +6,7 @@ y con tres días de noticias eso es exactamente la fricción que esta parte del 
 quitar.
 
 Lee `.docx`, `.txt` y `.md`. No usa ninguna librería nueva: un `.docx` es un zip con un XML
-dentro, y para lo que hace falta aquí —el texto corrido— eso se resuelve con la biblioteca
+dentro, y para lo que hace falta aquí (el texto corrido) eso se resuelve con la biblioteca
 estándar. Añadir `python-docx` por esto sería pagar una dependencia para no escribir veinte
 líneas.
 

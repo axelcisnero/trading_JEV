@@ -15,8 +15,8 @@ cantidad = capital × riesgo% / (entrada − stop)
 El tamaño de la posición sale de esa fórmula, en `decision.py`, y de ningún otro sitio. Ni el
 LLM ni Jev tienen forma de escribirlo. Está acotado además por:
 
-- **el capital disponible** — spot, sin apalancamiento (`max_pct_capital = 100 %`);
-- **los filtros del par** — `stepSize`, `tickSize`, `minQty`, `minNotional`;
+- **el capital disponible** ( spot, sin apalancamiento (`max_pct_capital = 100 %`);
+- **los filtros del par** ) `stepSize`, `tickSize`, `minQty`, `minNotional`;
 - **el tope por orden** (`MAX_ORDER_USD`, 50 USD por defecto), que se comprueba **antes** de
   salir a la red.
 
@@ -72,7 +72,7 @@ Y una séptima **solo si Axel subió una captura del gráfico**: *Tu captura con
 |---|---|---|
 | **COMPRAR** | pasan todas | con entrada, stop, objetivo y cantidad |
 | **REVISIÓN MANUAL** | falla **solo** «Jev lo ve con claridad», y la confianza está dentro de la zona gris | el sistema no se moja: lo mira Axel |
-| **SEÑAL BAJISTA — NO COMPRAR** | Jev dice `short` con confianza suficiente y tendencia ≤ 1,5 | en spot no se puede abrir corto |
+| **SEÑAL BAJISTA: NO COMPRAR** | Jev dice `short` con confianza suficiente y tendencia ≤ 1,5 | en spot no se puede abrir corto |
 | **NO OPERAR** | falla cualquier otra cosa | se dice **cuál** falló |
 | **DETENIDO POR RIESGO** | un veto (sección 5) | la orden no sale, pase lo que pase |
 
@@ -126,7 +126,7 @@ que no se pudo comprobar, pero no se inventa un motivo para detener: un veto fal
 Axel a ignorar los vetos.
 
 `perdido_hoy()` solo cuenta lo que ya está cerrado y anotado. Eso hace la cuenta **baja de
-más** —una operación abierta que va perdiendo no se sabe cómo acabará— y es un sesgo conocido
+más** (una operación abierta que va perdiendo no se sabe cómo acabará) y es un sesgo conocido
 y aceptado a propósito, por el lado conservador.
 
 ---

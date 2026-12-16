@@ -13,7 +13,7 @@ A 11-12-2026: **654 pruebas** con pytest, verdes, en cada push y PR (GitHub Acti
 
 ---
 
-## RF1 — Login solo para Axel ✅
+## RF1: Login solo para Axel ✅
 
 | Criterio | Estado | Comprobado con |
 |---|:--:|---|
@@ -22,7 +22,7 @@ A 11-12-2026: **654 pruebas** con pytest, verdes, en cada push y PR (GitHub Acti
 | Hay botón de cerrar sesión | ✅ | `tests/test_auth.py` |
 | La cookie usa un `cookie_secret` aleatorio | ✅ | `.streamlit/secrets.toml`, solo en el VPS, nunca en Git |
 
-## RF2 — Despliegue en el VPS ⚠️
+## RF2: Despliegue en el VPS ⚠️
 
 | Criterio | Estado | Comprobado con |
 |---|:--:|---|
@@ -40,13 +40,13 @@ A 11-12-2026: **654 pruebas** con pytest, verdes, en cada push y PR (GitHub Acti
 > y los valores por defecto de intradía (#28).
 >
 > Por eso el criterio no se marca ✅ a secas: un despliegue que existe pero va una semana
-> por detrás no es lo que pide el RF2, y en la demo se notaría — la app publicada todavía
+> por detrás no es lo que pide el RF2, y en la demo se notaría ( la app publicada todavía
 > dice «las órdenes las pones tú» y enseña tres pestañas en vez de cuatro.
 >
 > **Actualizarlo es un `git pull` y un `docker compose up -d --build`**, descritos en
 > [`../../deploy.md`](../../deploy.md). Queda en E8.
 
-## RF3 — Mercados y temporalidades ✅
+## RF3 ) Mercados y temporalidades ✅
 
 | Criterio | Estado | Comprobado con |
 |---|:--:|---|
@@ -55,7 +55,7 @@ A 11-12-2026: **654 pruebas** con pytest, verdes, en cada push y PR (GitHub Acti
 | Cambiar símbolo o temporalidad recarga en < 3 s | ✅ | verificado a mano contra las APIs reales |
 | Acciones: avisa si el mercado está cerrado y del retraso de 15 min | ✅ | `tests/test_alpaca.py` |
 
-## RF4 — Gráfico de velas ✅
+## RF4 ( Gráfico de velas ✅
 
 | Criterio | Estado | Comprobado con |
 |---|:--:|---|
@@ -63,7 +63,7 @@ A 11-12-2026: **654 pruebas** con pytest, verdes, en cada push y PR (GitHub Acti
 | Líneas de entrada, stop y objetivo con su precio | ✅ | idem |
 | Las líneas coinciden con los números de la decisión | ✅ | idem. **Con un veto no se pintan**, a propósito |
 
-## RF5 — Chat con el asistente ⚠️
+## RF5 ) Chat con el asistente ⚠️
 
 | Criterio | Estado | Comprobado con |
 |---|:--:|---|
@@ -84,7 +84,7 @@ A 11-12-2026: **654 pruebas** con pytest, verdes, en cada push y PR (GitHub Acti
 > pararlo hasta después de la presentación, porque lo que protege de verdad es que ningún
 > modelo toca la cantidad. Queda en el issue #19.
 
-## RF6 — Decisión con Jev ✅
+## RF6: Decisión con Jev ✅
 
 | Criterio | Estado | Comprobado con |
 |---|:--:|---|
@@ -93,7 +93,7 @@ A 11-12-2026: **654 pruebas** con pytest, verdes, en cada push y PR (GitHub Acti
 | Sin regresiones | ✅ | 23 pruebas de `decision.py` |
 | Llamada real verificada | ✅ | `jev-latest` resuelve a `jev-1.14.0` |
 
-## RF7 — Gestión de riesgo ✅
+## RF7: Gestión de riesgo ✅
 
 | Criterio | Estado | Comprobado con |
 |---|:--:|---|
@@ -103,7 +103,7 @@ A 11-12-2026: **654 pruebas** con pytest, verdes, en cada push y PR (GitHub Acti
 | Acciones enteras cuando no hay fracciones | ✅ | con mensaje que lo explica |
 | Vetos de riesgo | ✅ | `tests/test_riesgo.py` (25 pruebas) |
 
-## RF8 — Ejecución de órdenes ⚠️
+## RF8: Ejecución de órdenes ⚠️
 
 | Criterio | Estado | Comprobado con |
 |---|:--:|---|
@@ -121,7 +121,7 @@ A 11-12-2026: **654 pruebas** con pytest, verdes, en cada push y PR (GitHub Acti
 > dos compras donde debía haber una. Ahora se pregunta al bróker **antes** de mandar, y se
 > volvió a probar: tres clics, una compra.
 
-## RF9 — Bitácora, evaluación y dashboard ✅
+## RF9: Bitácora, evaluación y dashboard ✅
 
 | Criterio | Estado | Comprobado con |
 |---|:--:|---|
@@ -138,7 +138,7 @@ A 11-12-2026: **654 pruebas** con pytest, verdes, en cada push y PR (GitHub Acti
 > geometría que una compra, y el dashboard enseña **al lado la línea base del azar**, que es lo
 > único que hace interpretable el porcentaje.
 
-## RF10 — Agentes, orquestador y MCP ✅
+## RF10: Agentes, orquestador y MCP ✅
 
 | Criterio | Estado | Comprobado con |
 |---|:--:|---|
@@ -171,10 +171,10 @@ A 11-12-2026: **654 pruebas** con pytest, verdes, en cada push y PR (GitHub Acti
 | E8 | **Actualizar** el VPS: lleva la versión del 10-12 y le falta una semana de trabajo | issue #8 |
 | E8 | La orden real mínima, hecha por Axel | issue #8 |
 | E8 | Cinco láminas, vídeo de respaldo y ensayo cronometrado | issue #8 |
-| — | La métrica fina de resistencia a inyección | issue #19 |
-| — | Calibrar umbrales y pesos con 30+ decisiones | después de la presentación |
+| ( | La métrica fina de resistencia a inyección | issue #19 |
+| ) | Calibrar umbrales y pesos con 30+ decisiones | después de la presentación |
 
 **Y una limitación que conviene decir en voz alta en la presentación:** con el horizonte
 «unos días», una decisión tarda 5 días en resolverse. A 5 días de la demo, eso da para una
 sola tanda. El dashboard dirá honestamente «todavía no se sabe» en vez de inventarse un
-porcentaje — y eso es el comportamiento correcto, no un fallo.
+porcentaje, y eso es el comportamiento correcto, no un fallo.

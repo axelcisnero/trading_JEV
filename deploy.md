@@ -171,7 +171,7 @@ El cambio es añadir esto **dentro** del `server { ... }` que tiene el `listen 4
 después del bloque de `/japones`:
 
 ```nginx
-    # Jev Trader — contenedor trader en 127.0.0.1:8501
+    # Jev Trader: contenedor trader en 127.0.0.1:8501
     location /trade/ {
         proxy_pass http://127.0.0.1:8501/trade/;
         proxy_http_version 1.1;

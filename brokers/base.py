@@ -5,7 +5,7 @@ Arriba de esta capa nadie sabe si la orden va a Binance o a Alpaca. Pero, a dife
 
 **Las protecciones viven en `Broker.place_entry`, no en la pantalla.** `place_entry` es
 concreto y no se sobrescribe; lo que cada bróker implementa es `_enviar_entrada`. Así no hay
-ningún camino —ni una pantalla con un fallo, ni un bróker nuevo, ni un test— por el que una
+ningún camino (ni una pantalla con un fallo, ni un bróker nuevo, ni un test) por el que una
 orden llegue a una API sin haber pasado por `_comprobar`.
 
 Lo que se comprueba, en orden:
@@ -53,13 +53,13 @@ class Entorno:
 
 ENTORNOS: dict[str, Entorno] = {
     e.clave: e for e in (
-        Entorno("binance_testnet", "Binance Testnet — dinero de mentira", False,
+        Entorno("binance_testnet", "Binance Testnet: dinero de mentira", False,
                 "https://testnet.binance.vision/api",
                 ("BINANCE_TESTNET_API_KEY", "BINANCE_TESTNET_API_SECRET")),
-        Entorno("alpaca_paper", "Alpaca Paper — dinero de mentira", False,
+        Entorno("alpaca_paper", "Alpaca Paper: dinero de mentira", False,
                 "https://paper-api.alpaca.markets",
                 ("ALPACA_API_KEY", "ALPACA_API_SECRET")),
-        Entorno("binance_real", "Binance REAL — dinero de verdad", True,
+        Entorno("binance_real", "Binance REAL: dinero de verdad", True,
                 "https://api.binance.com/api",
                 ("BINANCE_API_KEY", "BINANCE_API_SECRET")),
     )
@@ -173,7 +173,7 @@ class Broker(ABC):
         if not e.disponible:
             faltan = [n for n in e.claves if not config.secret_available(n)]
             raise OrdenRechazada(
-                f"Faltan las claves de {e.etiqueta.split('—')[0].strip()}: "
+                f"Faltan las claves de {e.etiqueta.split(':')[0].strip()}: "
                 f"{', '.join(faltan)}. Están explicadas en la pestaña de Ayuda.")
         if orden.cantidad <= 0 or orden.precio <= 0:
             raise OrdenRechazada("La cantidad y el precio tienen que ser mayores que cero.")
@@ -250,7 +250,7 @@ class Broker(ABC):
         """Las ejecuciones de una orden: cantidad, precio y COMISIÓN de cada una.
 
         Hace falta para el dinero de verdad. El `cummulativeQuoteQty` de la orden es bruto,
-        así que usarlo tal cual deja la pérdida más pequeña de lo que fue — y ese número
+        así que usarlo tal cual deja la pérdida más pequeña de lo que fue, y ese número
         alimenta el tope de pérdida diaria, donde equivocarse por optimismo es justo el lado
         peligroso.
         """

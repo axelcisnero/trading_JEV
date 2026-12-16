@@ -133,12 +133,12 @@ def test_se_ofrecen_las_seis_temporalidades_del_prd(app):
     """RF3: las seis, en orden de más rápida a más lenta."""
     at, _ = app
     opciones = [o for s in at.selectbox for o in s.options if "Velas de" in o]
-    assert opciones == ["Velas de 15 minutos — muy rápido",
-                        "Velas de 1 hora — recomendado",
-                        "Velas de 4 horas — tranquilo",
-                        "Velas de 1 día — muy tranquilo",
-                        "Velas de 1 semana — a largo plazo",
-                        "Velas de 1 mes — panorama general"]
+    assert opciones == ["Velas de 15 minutos: muy rápido",
+                        "Velas de 1 hora: recomendado",
+                        "Velas de 4 horas: tranquilo",
+                        "Velas de 1 día: muy tranquilo",
+                        "Velas de 1 semana: a largo plazo",
+                        "Velas de 1 mes: panorama general"]
 
 
 def test_arranca_en_intradia_con_velas_de_una_hora(app):
@@ -153,7 +153,7 @@ def test_arranca_en_intradia_con_velas_de_una_hora(app):
     """
     at, _ = app
     tf = [s for s in at.selectbox if s.label == "Temporalidad"][0]
-    assert tf.value == "Velas de 1 hora — recomendado"
+    assert tf.value == "Velas de 1 hora: recomendado"
 
     h = [s for s in at.selectbox if s.label.startswith("¿Cuánto aguantarías")][0]
     assert h.value == "Unas horas (intradía)"
@@ -412,7 +412,7 @@ def test_sin_analizar_todavia_no_hay_panel(app):
 def test_la_traza_guardada_es_dato_plano_y_sin_la_captura(app):
     """Lo que el panel dibuja es lo que Axel podría compartir en una captura de pantalla.
 
-    Tiene que ser JSON de verdad —nada de objetos sueltos— y no puede traer los bytes de la
+    Tiene que ser JSON de verdad (nada de objetos sueltos) y no puede traer los bytes de la
     imagen que subió. La limpieza está probada en test_orchestrator; aquí se comprueba que lo
     que llega a la pantalla pasó por ella.
     """
@@ -1077,7 +1077,7 @@ def _explorar_con(app, monkeypatch, candidatos):
 def test_el_boton_deja_el_activo_elegido_en_analizar(app, monkeypatch):
     """Antes la pantalla decía «hoy miraría MRVL» y te dejaba buscarlo tú.
 
-    Eran tres pasos a mano —cambiar de pestaña, cambiar de mercado y escribir el símbolo— y
+    Eran tres pasos a mano (cambiar de pestaña, cambiar de mercado y escribir el símbolo) y
     «Analizar» siempre abría en Bitcoin. En una demo de cuatro minutos ese es justo el
     momento en el que hay que acordarse de algo de memoria.
     """
@@ -1162,7 +1162,7 @@ def test_la_pantalla_corre_el_explorador_de_verdad_con_varias_tandas(app, monkey
 
     Las otras le ponen un doble a `explorador.explorar`, y un doble acepta cualquier
     argumento: el día que la pantalla y el motor dejen de encajar, seguirían verdes. Aquí
-    corre el motor entero —troceado, paralelo, barra de progreso— y lo único de mentira es
+    corre el motor entero (troceado, paralelo, barra de progreso) y lo único de mentira es
     OpenRouter y el análisis.
     """
     import explorador

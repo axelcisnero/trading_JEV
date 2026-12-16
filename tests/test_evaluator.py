@@ -296,8 +296,8 @@ def test_una_decision_demasiado_vieja_no_se_juzga_con_el_tramo_equivocado(bitaco
 def test_la_fecha_de_la_bitacora_se_lleva_a_utc():
     """El PC de Axel va 5 horas por detrás de UTC y las velas de Binance son UTC.
 
-    Comparando a pelo, la ventana metía velas ANTERIORES a la decisión —en 15m, cinco horas
-    de ellas— justo donde se decide si la entrada se llenó y si saltó el stop.
+    Comparando a pelo, la ventana metía velas ANTERIORES a la decisión (en 15m, cinco horas
+    de ellas) justo donde se decide si la entrada se llenó y si saltó el stop.
     """
     local = datetime(2026, 12, 11, 8, 13, 0)             # naive = hora local
     utc = ev.a_utc(local)
@@ -344,8 +344,8 @@ def test_lo_que_quedo_aun_pronto_se_vuelve_a_mirar(bitacora):
 
 
 def test_lo_que_de_verdad_no_se_puede_saber_sigue_sin_reabrirse(bitacora):
-    """La otra mitad: «sin datos» de verdad —una decisión tan vieja que las velas ya no
-    caben— sigue siendo definitivo, y no se reintenta en cada carga del tablero."""
+    """La otra mitad: «sin datos» de verdad (una decisión tan vieja que las velas ya no
+    caben) sigue siendo definitivo, y no se reintenta en cada carga del tablero."""
     _guardar()
 
     hechos, _ = ev.evaluar_pendientes(traer_velas=lambda *a: (velas([(121, 110)] * 40), False))

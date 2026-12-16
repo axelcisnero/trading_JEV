@@ -1,4 +1,4 @@
-# Guion de la demo — 4 minutos
+# Guion de la demo: 4 minutos
 
 Presentación: **16-12-2026, 6:30 p. m., Salón 3-320.**
 **Entrega en Teams antes de las 5:30 p. m.**, una hora antes.
@@ -46,7 +46,7 @@ Esto es lo más importante del documento. **No va a salir una señal de compra.*
 - Los **7 cripto** del catálogo: NO OPERAR, con 2 o 3 reglas de 6.
 - Las **acciones**: NO OPERAR o SEÑAL BAJISTA.
 - Y a las 6:30 p. m. la bolsa de EE. UU. lleva **2,5 horas cerrada**. No hay veto por eso
-  —las acciones se analizan igual—, pero **Jev lo sabe y se pone más conservador**: con la
+  (las acciones se analizan igual), pero **Jev lo sabe y se pone más conservador**: con la
   bolsa cerrada, Apple baja de 2 reglas cumplidas a 1. Medido fingiendo ese momento.
 
 **No lo escondas: es tu mejor momento.** Dilo así:
@@ -130,7 +130,7 @@ respuesta: no hubo compras, así que no hay ganancias ni pérdidas que dibujar.
 Tienes cuatro, elige **dos** por tiempo. Las dos primeras son las más fuertes:
 
 1. **La app destruía sus propios datos de medición.** El evaluador marcaba «sin datos» una
-   decisión recién tomada —todavía no habían pasado las velas— y esa marca era definitiva.
+   decisión recién tomada (todavía no habían pasado las velas) y esa marca era definitiva.
    Abrir la pestaña «¿Funciona?» justo después de analizar algo quemaba esa decisión para
    siempre. La pestaña que existe para medir si el sistema funciona se estaba comiendo las
    pruebas.
@@ -162,7 +162,7 @@ Déjala en la 2 mientras hablas del reparto de responsabilidades.
 
 **¿Por qué Jev y no solo el LLM?**
 Un LLM genera texto plausible y no es consistente entre llamadas. Jev contesta preguntas
-tipadas —opción, puntaje, probabilidad— sobre un estado estructurado, y da una confianza que
+tipadas (opción, puntaje, probabilidad) sobre un estado estructurado, y da una confianza que
 mide la claridad de la lectura. Eso sí se puede auditar.
 
 **¿Y si el modelo se equivoca?**
@@ -170,7 +170,7 @@ No puede mover el monto. Es `capital × riesgo% / (entrada − stop)`, en códig
 capital y por los filtros del par. Y hay vetos que apagan la operación antes del bróker.
 
 **¿Jev ve el gráfico?**
-Ve las **12 últimas velas como números** —apertura, máximo, mínimo, cierre— más RSI, tres EMAs,
+Ve las **12 últimas velas como números** (apertura, máximo, mínimo, cierre) más RSI, tres EMAs,
 ATR, MACD y volumen. La imagen no la ve. Por eso subir una captura es opcional: añade una
 séptima regla que **también** tiene que cumplirse, así que solo puede hacer la decisión más
 exigente, nunca más fácil. Sirve si la captura lleva tus propias líneas, porque eso no está en

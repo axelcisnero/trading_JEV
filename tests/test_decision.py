@@ -93,7 +93,7 @@ def test_senal_bajista_avisa_que_no_se_puede_ir_corto(answers_compra, indicadore
                        "probabilities": {"long": 0.10, "short": 0.80, "no_operar": 0.10}},
          "fuerza_tendencia": {"score": 0.5}}
     d = dec.decidir(a, indicadores, filtros, perfil(), "BTCUSDT")
-    assert d["accion"] == "SEÑAL BAJISTA — NO COMPRAR"
+    assert d["accion"] == "SEÑAL BAJISTA: NO COMPRAR"
     assert any("spot" in n for n in d["notas"])
 
 

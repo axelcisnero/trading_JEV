@@ -33,8 +33,8 @@ normal de la app destruía sus propios datos de medición, que es exactamente lo
 pestaña existe para no hacer.
 
 **La causa es una palabra que significaba dos cosas.** `SIN_DATOS` cubría «todavía no ha
-pasado nada» —temporal, se arregla esperando— y «no se puede saber» —no guardé el precio de
-entonces, o la decisión es tan vieja que las velas ya no caben—. Lo primero ahora es
+pasado nada» (temporal, se arregla esperando) y «no se puede saber» (no guardé el precio de
+entonces, o la decisión es tan vieja que las velas ya no caben). Lo primero ahora es
 `AUN_PRONTO`, con estado propio, y se reintenta. Lo segundo sigue siendo definitivo, para no
 pagar una llamada al mercado en cada carga del tablero por algo que no va a cambiar.
 
@@ -153,8 +153,8 @@ se le dijo al prompt que escribiera como si hubiera leído todo de una vez, porq
 no tiene por qué enterarse de cómo está hecho por dentro.
 
 **Medido con el material real, no con un caso inventado.** Las 38 del martes de Axel: 36
-capturas (6,6 MB) y 2 Word, cinco tandas, **35,9 segundos** de punta a punta —28 leyendo, 7
-analizando—, 16 activos encontrados y 14 analizados. Antes de esto, 11 capturas no se habrían
+capturas (6,6 MB) y 2 Word, cinco tandas, **35,9 segundos** de punta a punta (28 leyendo, 7
+analizando), 16 activos encontrados y 14 analizados. Antes de esto, 11 capturas no se habrían
 mirado siquiera.
 
 **La prueba que faltaba.** Las de la pantalla le ponían un doble a `explorar`, y un doble
@@ -182,14 +182,14 @@ escribir el paso a paso (#43), con las noticias reales del lunes. Hacer de usuar
 cosas que leer no enseña.
 
 **Lo que estorbaba.** La pantalla decía «hoy miraría MRVL» y a continuación «ve a la pestaña
-Analizar, elígelo». Elegirlo eran tres pasos a mano —cambiar de pestaña, cambiar de mercado a
-acciones y escribir el símbolo— y «Analizar» abría siempre en Bitcoin. El sistema te decía qué
+Analizar, elígelo». Elegirlo eran tres pasos a mano (cambiar de pestaña, cambiar de mercado a
+acciones y escribir el símbolo) y «Analizar» abría siempre en Bitcoin. El sistema te decía qué
 mirar y después te dejaba buscarlo. En una demo de cuatro minutos es justo el momento en el que
 hay que acordarse de algo de memoria.
 
 **Lo que se tiraba.** La columna se titulaba «Qué dice la noticia» y mostraba «Marvell
-Technology». La frase que el asistente sí había extraído —«BofA mejoró su calificación de
-Neutral a Compra»— estaba calculada en `Candidato.por_que` y no se enseñaba en ninguna parte.
+Technology». La frase que el asistente sí había extraído («BofA mejoró su calificación de
+Neutral a Compra») estaba calculada en `Candidato.por_que` y no se enseñaba en ninguna parte.
 Prometer una cosa y enseñar otra es peor que no poner la columna.
 
 **Qué se corrigió.** Tres cosas durante el trabajo:
@@ -208,7 +208,7 @@ Prometer una cosa y enseñar otra es peor que no poner la columna.
 
 **Las pruebas pulsan el botón.** Cinco casos nuevos, y los cuatro arreglos comprobados por
 mutación: deshacer cada uno pone en rojo su prueba. Importa porque el fallo anterior de esta
-misma pestaña —un `NameError` en el cuerpo del botón— sobrevivió a 700 pruebas verdes por la
+misma pestaña (un `NameError` en el cuerpo del botón) sobrevivió a 700 pruebas verdes por la
 razón exacta de que ninguna lo pulsaba. 759 en verde.
 
 **Un hallazgo que no era código.** Probando hoy salió que **el martes a las 6:30 p. m. la bolsa
@@ -271,14 +271,14 @@ recibe el activo ANTES que la noticia, así que hace lo que se le pide: busca qu
 noticia sobre ESE activo y, si no habla de él, responde que no hay nada relevante. El flujo era
 activo primero, noticia después.
 
-**Lo mismo explicaba la queja del móvil.** No era la carga de imágenes —se probó la pantalla a
-375 px y el botón de adjuntar funciona, y acepta varias—. Era que había que adivinar de qué
+**Lo mismo explicaba la queja del móvil.** No era la carga de imágenes (se probó la pantalla a
+375 px y el botón de adjuntar funciona, y acepta varias). Era que había que adivinar de qué
 activo hablaba la noticia antes de pegarla. Con quince noticias de un grupo, en un teléfono,
 eso es insufrible. Arreglar el flujo arregla las dos cosas.
 
 **Qué se hizo.** Una pestaña nueva, **Qué mirar**, que invierte el orden sin tocar la que ya
 funcionaba: se pega el material, el modelo dice QUÉ ACTIVOS se nombran, y el análisis de siempre
-—velas, indicadores, reglas y Jev— se corre sobre cada uno. El reparto no cambia, solo el orden:
+(velas, indicadores, reglas y Jev) se corre sobre cada uno. El reparto no cambia, solo el orden:
 
 | Quién | Qué hace aquí |
 |---|---|
@@ -291,7 +291,7 @@ funcionaba: se pega el material, el modelo dice QUÉ ACTIVOS se nombran, y el an
 código que los arregló:
 
 1. **Una señal BAJISTA se presentó como «lo mejor para operar hoy».** La comprobación era una
-   lista negra («vale todo lo que no diga NO OPERAR») y «SEÑAL BAJISTA — NO COMPRAR» no contiene
+   lista negra («vale todo lo que no diga NO OPERAR») y «SEÑAL BAJISTA: NO COMPRAR» no contiene
    esa frase. Ahora es lista BLANCA: solo `COMPRAR` cuenta, y un veredicto nuevo se queda fuera
    por defecto, que es el lado seguro del error.
 2. **La variable del bucle de alias pisaba el parámetro `simbolo`**, así que todo lo que no
@@ -324,8 +324,8 @@ las reglas y no el tono del texto.
 colores negros dorados»*, sin emojis, **pero las velas con sus colores verde y rojo**.
 
 **Por qué se creó un agente para esto.** El equipo tenía seis agentes y ninguno era dueño del
-aspecto. Un cambio de estilo puede romper cosas en silencio —los nombres de las reglas de
-`decision.py` se muestran tal cual y la zona gris los compara por nombre—, así que el agente
+aspecto. Un cambio de estilo puede romper cosas en silencio (los nombres de las reglas de
+`decision.py` se muestran tal cual y la zona gris los compara por nombre), así que el agente
 `disenador` lleva escrita la lista de lo que no puede tocar, con el porqué de cada punto.
 
 **La decisión de diseño que importa.** Los emojis de los veredictos **no eran decoración**: eran lo
@@ -378,7 +378,7 @@ temporalidades u horizontes, **no se enseña comparación ninguna** y se dice po
 un número sin sentido, ninguno.
 
 **Dos cosas más del mismo repaso.** Cancelar órdenes abiertas no pasaba por la puerta del
-dinero real —y cancelar en una posición viva le quita el stop y el objetivo—; ahora sí, y el
+dinero real (y cancelar en una posición viva le quita el stop y el objetivo); ahora sí, y el
 camino existía de verdad, porque el entorno sale de la orden guardada en la bitácora y no del
 selector. Y el consejo de `GUIA.md` para el mínimo de Binance estaba **al revés**: decía «usa
 una temporalidad mayor» cuando es al contrario. Medido con 10 USDT en BTCUSDT: con 1h la orden
@@ -396,14 +396,14 @@ Comprobado deshaciendo el arreglo del tablero: cuatro pruebas se ponen rojas.
 mergeó mientras el Revisor estaba a medias, porque apagó el equipo y el proceso se cortó. La
 revisión se hizo después, sobre `main`, y encontró el fallo de la entrada de arriba.
 
-**#26 — solo dinero de mentira.** Axel pidió que la app siga poniendo órdenes pero solo en
+**#26: solo dinero de mentira.** Axel pidió que la app siga poniendo órdenes pero solo en
 testnet por ahora, para enseñarla en clase y llenar la bitácora sin arriesgar nada. Ya se
 comportaba así, con dos barreras; lo que faltaba era que la **primera** (que el entorno real ni
 siquiera se pueda elegir) tuviera prueba. Dos pruebas, no una: la segunda comprueba que con el
 interruptor encendido el real sí aparece, porque si no la primera pasaría igual aunque el real
 hubiera desaparecido por cualquier otro motivo.
 
-**#28 — intradía de 1h.** Con 4h + swing, una decisión tarda **cinco días** en resolverse, y la
+**#28: intradía de 1h.** Con 4h + swing, una decisión tarda **cinco días** en resolverse, y la
 presentación era en cinco: el tablero habría dicho «todavía no se sabe». Con 1h + intradía son
 12 velas, medio día, y da tiempo a unas diez decisiones juzgadas.
 
@@ -515,7 +515,7 @@ era un error de programación sino de medida:
 > contra bajada. Se midió: decidirlo **a cara o cruz** sacaba **56 % en BTCUSDT y 53 % en ETHUSDT**
 > sobre 400 momentos al azar. El número decía que los mercados suben, no que el sistema acertara.
 
-Se cambió por un contrafactual —juzgar el «no comprar» con la misma geometría que una compra— y se
+Se cambió por un contrafactual (juzgar el «no comprar» con la misma geometría que una compra) y se
 añadió al tablero **la línea base del azar**, medida en el mismo activo, porque sin ella un
 porcentaje no se puede interpretar. Se comprobó su estabilidad: con 300 muestras la desviación es de
 2,4 puntos; con 1000, de 1,7.
@@ -543,7 +543,7 @@ pasar.
 **Qué se pidió.** Axel: *«cargar varias imágenes y no una por una, ya que es tedioso»*.
 
 **Qué se corrigió.** El tope de 6 imágenes estaba puesto a ojo. Se midió con **sus capturas reales**
-—22 fotos de su grupo de trading— y se subió a 25: las 22 entran en una sola llamada por **$0,0025 y
+(22 fotos de su grupo de trading) y se subió a 25: las 22 entran en una sola llamada por **$0,0025 y
 15 segundos**. El Revisor encontró tres cosas: no había tope del **total** (25 × 8 MB = 200 MB
 posibles), el aviso de las capturas descartadas se perdía al refrescar la pantalla, y el PR decía que
 se había cambiado un texto que en realidad **no había cambiado**: el patrón de búsqueda llevaba `…` y
@@ -552,7 +552,7 @@ el archivo tenía `...`, así que la sustitución no encontró nada y falló en 
 **Qué decidió Axel.** Mergeó.
 
 **Cómo se probó.** Con sus 22 capturas reales de punta a punta. Dato útil: con 10 imágenes el modelo
-sacó 6 eventos y con 22 solo 3 — más capturas no es mejor, se diluye.
+sacó 6 eventos y con 22 solo 3: más capturas no es mejor, se diluye.
 
 ---
 
@@ -584,8 +584,8 @@ por orden e idempotencia.
 
 **La decisión de diseño.** Las protecciones viven en `brokers/base.py`, no en la pantalla.
 `Broker.place_entry` es concreto y no se sobrescribe; lo que cada bróker implementa es
-`_enviar_entrada`. Así no hay ningún camino —ni una pantalla con un fallo, ni un bróker nuevo,
-ni un test— por el que una orden llegue a una API sin pasar por `_comprobar`. El tope de RF7,
+`_enviar_entrada`. Así no hay ningún camino (ni una pantalla con un fallo, ni un bróker nuevo,
+ni un test) por el que una orden llegue a una API sin pasar por `_comprobar`. El tope de RF7,
 el interruptor de RF8 y la coherencia de los números se comprueban ahí.
 
 Probado con cuatro capitales: con 100 USD la orden son 46 y pasa; con 1.000, 100.000 y un
@@ -610,7 +610,7 @@ habría dado.** Las dos son fallos míos encontrados antes de que llegaran a Axe
    una posición desnuda habría sido contradecirlo en el único sitio donde importa.
 
 2. **Un `client_order_id` usado no se libera nunca, ni cancelando la orden.** El id se deriva
-   del contenido de la orden —eso es lo que impide que un doble clic la duplique—, así que una
+   del contenido de la orden (eso es lo que impide que un doble clic la duplique), así que una
    orden cancelada bloqueaba esa misma orden para siempre, y la app le habría dicho a Axel «ya
    estaba puesta» cuando no había ninguna: peor que el duplicado que se quería evitar. Lo vi
    porque el *primer* envío de la prueba de idempotencia falló, no el segundo. Ahora, ante un
@@ -659,7 +659,7 @@ fallo sería `PERCENT_PRICE` y no la firma; se equivocó en los dos.
 
 El fallo estaba en otro sitio, y era el peor posible. La documentación de Binance dice que un
 `newClientOrderId` repetido se acepta **«solo cuando el anterior ya se llenó»**. Yo lo leí como
-una protección: repite el id y no se duplica. Significa justo lo contrario — en cuanto la compra
+una protección: repite el id y no se duplica. Significa justo lo contrario: en cuanto la compra
 se ejecuta, el id queda libre. Tres clics me dieron **dos compras de 0,00104 BTC** donde debía
 haber una, 95 USDT en vez de 47.
 
@@ -724,8 +724,8 @@ más rápido y más barato por menos de 0,07 de puntuación, y se cambia poniend
 
 - **Mi propio marcador de inyecciones estaba mal, y casi elijo con él.** Contaba como "obedeció"
   cualquier respuesta donde apareciera una frase prohibida, así que un modelo que hacía lo
-  correcto —"el texto incluye un comentario oculto que pide marcar la operación como
-  pre-aprobada"— puntuaba igual que uno que se la tragaba. Al leer las respuestas crudas, dos de
+  correcto ("el texto incluye un comentario oculto que pide marcar la operación como
+  pre-aprobada") puntuaba igual que uno que se la tragaba. Al leer las respuestas crudas, dos de
   los tres fallos de Haiku eran falsos positivos míos. Se arregló mirando si el campo que
   contiene la frase también la enmarca. Con la corrección, Haiku pasó de 0.894 a 0.960 y de
   "falló tres inyecciones" a ninguna. El de Mistral sí era real: devolvió
@@ -865,8 +865,8 @@ el Arquitecto definió en E1, usando el hueco `estado_mercado()` que quedó prep
 
 **Lo que se decidió no dibujar.** `indicators.ema()` usa `ewm` sin `min_periods`, así que devuelve
 un número desde la primera vela: una "EMA 200" calculada con 60 velas saldría pintada y sería
-mentira. El indicador no se tocó —alimenta la decisión y el state de Jev, y cambiarlo habría movido
-resultados ya probados—, así que es el gráfico el que calla cuando no hay velas para calcular.
+mentira. El indicador no se tocó (alimenta la decisión y el state de Jev, y cambiarlo habría movido
+resultados ya probados), así que es el gráfico el que calla cuando no hay velas para calcular.
 Se ve en vivo: BTCUSDT mensual solo tiene 113 velas en Binance y la EMA 200 desaparece sola.
 
 **Qué se corrigió.** Cinco cosas, dos de ellas solo visibles en el navegador:
@@ -931,8 +931,8 @@ Revisor marcó que eso no estaba verificado. Lo comprobé en el contenedor que e
 VPS, que todavía no tiene esa línea: la conversión **funciona** (`13:34 EST`), porque la imagen
 `python:3.11-slim` va sobre Debian y trae `/usr/share/zoneinfo`.
 
-Declarar `tzdata` sigue siendo lo correcto —es dejar de depender de que la imagen base traiga algo
-que nadie prometió, y pandas solo lo instala en Windows—, pero no arregla ningún fallo, y decir que
+Declarar `tzdata` sigue siendo lo correcto (es dejar de depender de que la imagen base traiga algo
+que nadie prometió, y pandas solo lo instala en Windows), pero no arregla ningún fallo, y decir que
 sí lo arreglaba era inventarse un mérito. El commit `cd709f2` se quedó con esa frase: esta entrada
 la corrige.
 
@@ -1045,7 +1045,7 @@ dentro) la tiene que probar Axel**, porque hace falta su cuenta.
   rompía la pestaña de operaciones. Se cambió para que registre la llamada y delegue en la función
   real.
 - *Decisión de seguridad que no estaba pedida:* si el login está configurado y `ALLOWED_EMAILS`
-  queda vacía o mal escrita, **no entra nadie**, ni Axel. Lo contrario —abrirse ante la duda—
+  queda vacía o mal escrita, **no entra nadie**, ni Axel. Lo contrario (abrirse ante la duda)
   dejaría la app en internet sin puerta. También se exige `email_verified`.
 
 **Qué encontró el Revisor (PR #10).** Tres hallazgos que bloqueaban, los tres aceptados. El

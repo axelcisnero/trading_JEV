@@ -1,4 +1,4 @@
-# PRD — Jev Trader, Fase 3: arquitectura, diseño y construcción
+# PRD: Jev Trader, Fase 3: arquitectura, diseño y construcción
 
 **Dueño y único usuario:** Axel Cisnero
 **Curso:** Tópicos Especiales 2

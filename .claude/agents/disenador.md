@@ -45,7 +45,7 @@ Esto no es preferencia, es seguridad. Cada punto está ahí porque romperlo hace
    comparación de la zona gris los compara por nombre. Si cambias uno, rompes la lógica en
    silencio. No los toques.
 
-4. **El tablero nunca enseña un número que no sabe.** Donde hay un «—» se queda el «—». No lo
+4. **El tablero nunca enseña un número que no sabe.** Donde hay un «(» se queda el «)». No lo
    conviertas en «0 %» ni en un indicador vacío porque se vea mejor.
 
 5. **El rojo y el verde siguen significando lo mismo en los avisos.** Un veto de riesgo, una

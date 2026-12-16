@@ -7,8 +7,8 @@ aprendiendo con los números delante, que es exactamente para lo que quiere la h
 **Tres decisiones de honestidad, porque es muy fácil escribir un evaluador que miente.**
 
 1. **Si una vela toca el take profit Y el stop, no se sabe cuál llegó primero.** Una vela
-   OHLC no guarda el orden dentro de la vela. Inventarlo —suponer que ganó, que es la
-   tentación— infla el win rate con lo que no se sabe. Aquí eso se llama `ambiguo` y se
+   OHLC no guarda el orden dentro de la vela. Inventarlo (suponer que ganó, que es la
+   tentación) infla el win rate con lo que no se sabe. Aquí eso se llama `ambiguo` y se
    cuenta aparte.
 2. **Una decisión cuyo horizonte todavía no ha pasado no es una pérdida: está sin resolver.**
    Contarla como fallo haría parecer malo al sistema por ir lento, y contarla como acierto
@@ -80,8 +80,8 @@ def a_utc(cuando: datetime) -> pd.Timestamp:
 
     `journal.py` guarda `datetime.now()` SIN zona, o sea hora local del PC de Axel, que va
     5 horas por detrás de UTC; las velas de Binance vienen en UTC, también sin zona.
-    Compararlas a pelo mete en la ventana velas ANTERIORES a la decisión —en 15m, cinco
-    horas de ellas— justo donde se decide si la entrada se llenó y si saltó el stop. El
+    Compararlas a pelo mete en la ventana velas ANTERIORES a la decisión (en 15m, cinco
+    horas de ellas) justo donde se decide si la entrada se llenó y si saltó el stop. El
     proyecto ya resuelve esto igual en `agents/riesgo.py` y en `chart.py`.
     """
     if cuando.tzinfo is None:
@@ -209,7 +209,7 @@ def evaluar_espera(precio: float, atr: float, velas: pd.DataFrame, limite: int) 
     **Esto estaba mal y lo medí.** Antes comparaba la subida máxima con la bajada máxima del
     tramo contra un ATR: con eso, un «no comprar» echado a cara o cruz sacaba 56 % en BTCUSDT
     y 53 % en ETHUSDT sobre 400 momentos al azar. O sea que el número medía que los mercados
-    suben, no que el sistema acertara. Para lo que Axel quiere —saber si fiarse— eso no vale.
+    suben, no que el sistema acertara. Para lo que Axel quiere (saber si fiarse) eso no vale.
 
     Ahora se mide con la MISMA vara que una compra de verdad: se construye la operación que
     el sistema habría puesto (entrada al precio del momento, stop a 1,5 ATR, objetivo al

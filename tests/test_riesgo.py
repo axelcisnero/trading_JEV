@@ -29,7 +29,7 @@ RECIENTES = velas_hasta(timedelta(minutes=5))
 
 # ---------------- Cuándo no hay nada que vetar ----------------
 
-@pytest.mark.parametrize("accion", ["NO OPERAR", "SEÑAL BAJISTA — NO COMPRAR", "REVISIÓN MANUAL"])
+@pytest.mark.parametrize("accion", ["NO OPERAR", "SEÑAL BAJISTA: NO COMPRAR", "REVISIÓN MANUAL"])
 def test_si_no_hay_compra_no_hay_nada_que_detener(accion):
     d = {**COMPRA, "accion": accion}
     assert riesgo.revisar(d, df=velas_hasta(timedelta(days=30)), capital=10) == []

@@ -55,8 +55,8 @@ a preguntarle a Jev.
 
 ## 5. Poner la orden
 
-**La app puede poner la orden por ti, pero nunca sola.** Te enseña un resumen —qué, cuánto, a qué
-precio, cuánto puedes perder y en qué entorno— y hasta que no marques la casilla y pulses el botón no
+**La app puede poner la orden por ti, pero nunca sola.** Te enseña un resumen (qué, cuánto, a qué
+precio, cuánto puedes perder y en qué entorno) y hasta que no marques la casilla y pulses el botón no
 sale nada. Con dinero real, además, tienes que escribir el símbolo a mano.
 
 Si prefieres hacerlo tú, los pasos salen igualmente en pantalla: primero una orden límite de compra,
