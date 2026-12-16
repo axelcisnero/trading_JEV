@@ -5,7 +5,7 @@ adivinar de qué va la noticia ANTES de leerla, y hace que una noticia de Nvidia
 Bitcoin seleccionado se descarte entera por no hablar de Bitcoin.
 
 Aquí el orden se invierte: pegas lo que te llegó, el modelo dice QUÉ ACTIVOS se nombran, y el
-análisis de siempre —velas, indicadores, reglas y Jev— se corre sobre cada uno. La comparación
+análisis de siempre (velas, indicadores, reglas y Jev) se corre sobre cada uno. La comparación
 final la deciden las reglas con precios reales, no el modelo: él no ve ni un precio.
 
 El reparto no cambia, solo el orden en que se usa:
@@ -64,8 +64,8 @@ POR_LLAMADA = 8
 #: base64 infla un tercio, y porque una captura de escritorio pesa diez veces una de móvil.
 PESO_POR_LLAMADA = 8 * 1024 * 1024
 
-#: Cuántas llamadas a la vez, al leer y al analizar. Más no acelera —OpenRouter, Binance y Jev
-#: acaban marcando el ritmo— y multiplica lo que se rompe cuando una falla.
+#: Cuántas llamadas a la vez, al leer y al analizar. Más no acelera (OpenRouter, Binance y Jev
+#: acaban marcando el ritmo) y multiplica lo que se rompe cuando una falla.
 A_LA_VEZ = 4
 
 #: El tope duro de activos analizados. No es una preferencia que el usuario elige: es el freno
@@ -74,7 +74,7 @@ TOPE = 24
 
 #: Los únicos veredictos que valen como «esto se puede operar». Es una lista BLANCA a
 #: propósito. Con una lista negra («todo lo que no diga NO OPERAR») la primera prueba de
-#: verdad señaló «SEÑAL BAJISTA — NO COMPRAR» como lo mejor de la tanda, porque esa frase no
+#: verdad señaló «SEÑAL BAJISTA: NO COMPRAR» como lo mejor de la tanda, porque esa frase no
 #: contiene «NO OPERAR». Un veredicto nuevo que alguien añada mañana se quedaría fuera por
 #: defecto, que es el lado seguro del error.
 OPERABLES = ("COMPRAR",)
@@ -379,7 +379,7 @@ def explorar(material: str, *, timeframe: str, horizonte: str, perfil: dec.Perfi
 def _juntar_resumenes(resumenes: list[str], unir, ex: Exploracion) -> str:
     """Un solo párrafo con lo que cuentan todas las tandas.
 
-    Pegar cinco resúmenes uno detrás de otro se lee como lo que es —cinco trozos— y lo
+    Pegar cinco resúmenes uno detrás de otro se lee como lo que es (cinco trozos) y lo
     primero que ve quien abre la pantalla es el resumen. Por eso se juntan con una llamada de
     texto, que es barata. **Si falla, se pegan y ya**: el resumen es contexto para leer, no
     entra en ninguna decisión, así que no vale la pena tumbar el análisis entero por él.

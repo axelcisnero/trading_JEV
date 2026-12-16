@@ -15,8 +15,8 @@ logs, la caché, la bitácora ni una captura.
 python tools/revisar_secretos.py
 ```
 
-Revisa todo lo que podría acabar en el repo —registrado, preparado y **también lo que aún no tiene
-`git add`**, porque esta revisión se corre antes de commitear— y busca:
+Revisa todo lo que podría acabar en el repo (registrado, preparado y **también lo que aún no tiene
+`git add`**, porque esta revisión se corre antes de commitear) y busca:
 
 - archivos que nunca deben estar en el repo: `.env`, `secrets.toml`, `*.db`, `*.pem`, `*.key`,
   `_plantillas/`, `jev_cache/`

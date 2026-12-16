@@ -249,8 +249,8 @@ def test_la_cantidad_sale_de_la_formula_aunque_jev_responda_cualquier_cosa(
         peticion, entorno, monkeypatch, indicadores):
     """La promesa del CLAUDE.md: cantidad = capital x riesgo% / (entrada - stop).
 
-    Aquí se supone lo peor: que Jev devuelva lo que devuelva —seguridad máxima, números
-    inventados, campos de más que parecen montos—, la cantidad no cambia, porque no se lee
+    Aquí se supone lo peor: que Jev devuelva lo que devuelva (seguridad máxima, números
+    inventados, campos de más que parecen montos), la cantidad no cambia, porque no se lee
     de ahí. Es la única prueba que cubre el caso de que el propio Decisor esté comprometido.
     """
     from decimal import Decimal

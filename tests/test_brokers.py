@@ -616,8 +616,8 @@ def test_el_tope_se_lee_cada_vez_y_la_basura_no_lo_anula(monkeypatch):
 def test_el_tope_lee_de_verdad_la_variable():
     """Que el tope se LEA, no solo que exista la función.
 
-    Sin esto, sustituir `_tope_por_orden` por `lambda: 50.0` —una función que ignora su
-    variable, que es exactamente el fallo original— dejaba la suite entera en verde.
+    Sin esto, sustituir `_tope_por_orden` por `lambda: 50.0` (una función que ignora su
+    variable, que es exactamente el fallo original) dejaba la suite entera en verde.
     """
     import os
     from unittest import mock

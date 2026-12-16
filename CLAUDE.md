@@ -1,4 +1,4 @@
-# Jev Trader — contexto del proyecto para Claude Code
+# Jev Trader: contexto del proyecto para Claude Code
 
 > **Fase 3 en curso.** El alcance, los requisitos, el plan por etapas y las instrucciones de trabajo
 > están en `docs/PRD-fase3.md`. Léelo después de este archivo y sigue sus etapas en orden.
@@ -21,10 +21,10 @@ Idioma de la app y de las respuestas: **español**.
 | Componente | Hace | NO hace |
 |---|---|---|
 | `markets/` (código) | Velas y reglas del activo, una clase por fuente | Decidir, calcular montos |
-| `indicators.py` (código) | RSI, EMA, ATR, MACD y el resumen del state | — |
+| `indicators.py` (código) | RSI, EMA, ATR, MACD y el resumen del state | ( |
 | LLM (OpenRouter) | Chat, resumir noticias/redes en JSON, preguntar datos faltantes, explicar resultados | Decidir comprar/vender ni calcular montos |
 | Jev | Responder preguntas tipadas (choice/score/noul/box) sobre el state | Generar texto |
-| `decision.py` (código) | Reglas, umbrales, tamaño de posición por riesgo fijo, niveles y pasos | — |
+| `decision.py` (código) | Reglas, umbrales, tamaño de posición por riesgo fijo, niveles y pasos | ) |
 | Axel | Confirmar cualquier orden real | — |
 
 El **monto nunca lo decide un modelo**: `cantidad = capital × riesgo% / (entrada − stop)`, limitado al capital (spot, sin apalancamiento) y a los filtros del par (stepSize, tickSize, minNotional).
@@ -95,6 +95,16 @@ compras donde debía haber una. Desde entonces se pregunta ANTES de mandar.
 `market.py` partido en `markets/` (adaptador por fuente) + `indicators.py`, sin cambiar lo que ve
 Axel, y 85 tests con pytest en verde. Dos arreglos de paso: `SECRET_NAMES` ya incluye las claves de
 Alpaca, y las reglas del par se muestran como `0.00000001` en vez de `1E-8`.
+
+### Cómo se escribe (texto de pantalla, docs y commits)
+- **Nada de guiones largos (—) como puntuación.** Axel los lee como señal de texto escrito por
+  una IA, y esto lo presenta y lo defiende él. Un inciso va entre paréntesis o entre comas; un
+  separador de etiqueta («Velas de 1 hora: recomendado») va con dos puntos.
+- La excepción es el guion suelto que significa **«aquí no hay dato»**: el win rate sin resolver
+  dice «—» y una celda vacía de una tabla también. Ese no es estilo, es información, y
+  cambiarlo por «0 %» sería decir «falla siempre» donde hay que decir «todavía no se sabe».
+- El guion corto (–) entre números («5–6 preguntas», «0–0,4») es tipografía correcta y se queda.
+- Sin emojis, como el resto de la app.
 
 ### Decisiones de interfaz (no deshacer sin motivo)
 - La barra lateral pide solo **dinero** y **estilo** (Prudente / Normal / Atrevido). Cada estilo fija

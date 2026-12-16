@@ -79,7 +79,7 @@ def dinero_real(fills_compra: list[dict], fills_venta: list[dict], quote: str,
 
     **Lanza `DineroDesconocido` en vez de devolver un número flojo.** Antes devolvía
     `(pnl, exacto)` y el `exacto` se perdía por el camino: acababa escribiéndose el PnL bruto,
-    que es MEJOR de lo que fue, y `perdido_hoy()` —el tope de pérdida diaria— no tenía forma
+    que es MEJOR de lo que fue, y `perdido_hoy()` (el tope de pérdida diaria) no tenía forma
     de saberlo. Un tope que se cree una pérdida más pequeña deja operar cuando habría que
     parar, y ese es el lado en el que no se puede fallar.
 

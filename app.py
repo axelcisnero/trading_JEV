@@ -1,4 +1,4 @@
-"""Jev Trader — pantalla principal.
+"""Jev Trader: pantalla principal.
 
 Arrancar con doble clic en «Jev Trader.bat», o:  streamlit run app.py
 
@@ -144,10 +144,10 @@ PERFIL_AYUDA = ["Pocas señales, stop ancho, arriesgas poco.",
 VEREDICTOS = {
     "COMPRAR": ("Señal de compra", "verde",
                 "Se cumplen todas tus condiciones. Abajo tienes el precio, el stop y la cantidad exacta."),
-    "REVISIÓN MANUAL": ("Dudoso — míralo tú", "ambar",
+    "REVISIÓN MANUAL": ("Dudoso: míralo tú", "ambar",
                         "Casi todo apunta a comprar, pero Jev no lo ve claro. "
                         "Mira el gráfico o espera a la siguiente vela."),
-    "SEÑAL BAJISTA — NO COMPRAR": ("El mercado apunta hacia abajo", "rojo",
+    "SEÑAL BAJISTA: NO COMPRAR": ("El mercado apunta hacia abajo", "rojo",
                                    "No es momento de comprar. En spot no puedes ponerte corto."),
     "NO OPERAR": ("No operar ahora", "gris",
                   "Falta alguna condición. Quedarse fuera también es operar bien."),
@@ -303,7 +303,7 @@ def panel_de_la_traza(traza: list[dict]):
     ESTADOS = {"omitido": "OMITIDO", "error": "ERROR", "veto": "DETENIDO"}
     for i, paso in enumerate(traza, 1):
         marca = ESTADOS.get(paso["estado"], "")
-        titulo = f"{i}. {paso['agente']} — {paso['rol']}" + (f"  ·  {marca}" if marca else "")
+        titulo = f"{i}. {paso['agente']}: {paso['rol']}" + (f"  ·  {marca}" if marca else "")
         with st.expander(titulo, icon=ICONOS.get(paso["estado"], ":material/circle:")):
             st.caption(f"Trabaja con: {paso['con_que']} · {paso['segundos']:g} s")
             if paso["nota"]:
@@ -409,7 +409,7 @@ def panel_de_la_orden(d: dict, r: dict, entorno, divisa: str) -> None:
         es_cripto = r.get("tipo_activo", "cripto") == "cripto"
         if es_cripto != entorno.clave.startswith("binance"):
             st.error(f"**{r['simbolo']}** es {'cripto' if es_cripto else 'una acción'} y "
-                     f"{entorno.etiqueta.split('—')[0].strip()} no opera eso. Cambia el "
+                     f"{entorno.etiqueta.split(':')[0].strip()} no opera eso. Cambia el "
                      f"entorno en la barra lateral.")
             return
         # Se le pregunta al bróker por qué no, sin mandar nada: así el motivo sale antes de
@@ -594,7 +594,7 @@ def _boton_de_cancelar(simbolo: str, entorno, hay_posicion: bool = False) -> Non
     sello = f"{simbolo}_{entorno.clave}"
     seguro = st.checkbox("Sé que esto quita la protección", key=f"seguro_cancelar_{sello}")
     if st.button(f"Cancelar órdenes abiertas de {simbolo} en "
-                 f"{entorno.etiqueta.split('—')[0].strip()}", disabled=not seguro,
+                 f"{entorno.etiqueta.split(':')[0].strip()}", disabled=not seguro,
                  key=f"cancelar_{sello}"):
         try:
             res = brokers.crear(entorno.clave).cancel_open(simbolo)
@@ -699,7 +699,7 @@ tab_explorar, tab_analizar, tab_ops, tab_tablero, tab_manual, tab_ayuda = st.tab
 with tab_explorar:
     st.title("¿Qué miro hoy?")
     st.markdown(
-        "Pega **todo lo que te llegó** —noticias, mensajes del grupo, capturas— sin elegir "
+        "Pega **todo lo que te llegó** (noticias, mensajes del grupo, capturas) sin elegir "
         "activo. Te digo de qué activos hablan y corro el análisis de siempre sobre cada uno, "
         "para enseñarte cuál sale mejor **con las reglas, no con la opinión del asistente**.")
 
@@ -842,7 +842,7 @@ with tab_explorar:
             if ex.sin_analizar:
                 with st.expander(f"{len(ex.sin_analizar)} que no pude analizar"):
                     for c in ex.sin_analizar:
-                        st.markdown(f"- **{c.nombre}** — {c.descartado}")
+                        st.markdown(f"- **{c.nombre}**: {c.descartado}")
 
             if ex.riesgos:
                 with st.expander("Lo que podría salir mal, según el material"):
@@ -1260,7 +1260,7 @@ with tab_ayuda:
     st.title("Ayuda")
     st.markdown("""
 ### Qué hace esta app
-1. Lee las velas reales del mercado —Binance para cripto, Alpaca para acciones— y calcula los
+1. Lee las velas reales del mercado (Binance para cripto, Alpaca para acciones) y calcula los
    indicadores (RSI, medias, ATR, MACD).
 2. Le pasa todo eso a **Jev**, que responde preguntas concretas: ¿sube o baja?, ¿qué tan fuerte es la
    tendencia?, ¿hay malas noticias?, ¿el precio está estirado?

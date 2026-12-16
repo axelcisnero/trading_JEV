@@ -1,6 +1,6 @@
 """El chat con el asistente (RF5).
 
-Lo que se prueba aquí no es que el modelo conteste bien —eso lo mide `eval/`—, sino que
+Lo que se prueba aquí no es que el modelo conteste bien (eso lo mide `eval/`), sino que
 **diga lo que diga, no pueda hacer daño**:
 
 - lo que dice sale de un JSON con esquema fijo, no de texto libre
@@ -764,7 +764,7 @@ def test_una_sola_imagen_enorme_no_se_queda_en_cero():
 def test_la_explicacion_no_dice_que_no_hay_noticias_cuando_si_las_hay(monkeypatch):
     """Salió probando el botón «Analizar NET» con las noticias reales.
 
-    La pantalla decía «riesgo por noticias 6%» —calculado con la noticia— y justo al lado la
+    La pantalla decía «riesgo por noticias 6%» (calculado con la noticia) y justo al lado la
     explicación decía «no hay texto de contexto de noticias». La explicación solo miraba el
     contexto que prepara el asistente en el chat, y la noticia que viene de «Qué mirar» no
     pasa por ahí: va cruda a Jev. Decir en pantalla algo que no es cierto es peor que no

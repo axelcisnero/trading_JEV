@@ -18,8 +18,8 @@ error se traduce abajo a algo que se entienda.
 
 **Un id repetido no significa «ya está puesta».** En Alpaca se comprobó que un
 `client_order_id` usado no se libera ni cancelando la orden, así que un id derivado del
-contenido bloqueaba para siempre esa misma orden. Binance documenta otra cosa —el id se libera
-cuando la orden se llena— pero no dice qué pasa al cancelarla, y suponerlo es justo el error
+contenido bloqueaba para siempre esa misma orden. Binance documenta otra cosa (el id se libera
+cuando la orden se llena) pero no dice qué pasa al cancelarla, y suponerlo es justo el error
 que se cometió con Alpaca. Así que aquí se hace lo mismo: ante un id repetido se PREGUNTA por
 la orden anterior y se decide con la respuesta. Probado contra el testnet real el 11-12-2026.
 
@@ -123,7 +123,7 @@ class BinanceBroker(Broker):
         donde debía haber una.
 
         Así que el identificador no basta como candado. Antes de mandar nada se pregunta si
-        ese id ya se usó, y si existe —viva, llena o a medias— no se manda. Cuesta una
+        ese id ya se usó, y si existe (viva, llena o a medias) no se manda. Cuesta una
         petición más por orden; comprar dos veces cuesta bastante más.
         """
         cliente_id = orden.cliente_id or id_de_orden(orden)
@@ -190,7 +190,7 @@ class BinanceBroker(Broker):
         """La orden que ya usó ese id.
 
         `None` significa «Binance dice que no existe», y solo eso. Si no se pudo preguntar
-        —red, permisos, límite de peticiones— se lanza `NoPudePreguntar`, porque tratar eso
+        (red, permisos, límite de peticiones) se lanza `NoPudePreguntar`, porque tratar eso
         como «no existe» y reintentar con un id nuevo es como se acaba con dos compras.
         """
         try:

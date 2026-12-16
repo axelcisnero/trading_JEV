@@ -170,7 +170,7 @@ def _solape(x: float, y: float, ancho: float, puestas=(), margen: int = 5) -> fl
 
 def _hueco(p1, p2, ancho: float, puestas, desp: int = 0):
     """Donde poner la etiqueta: el primer sitio libre sobre la flecha, apartandola a un lado
-    si hace falta. Si NINGUNO esta libre —pasa en tramos cortos entre dos cajas— se devuelve
+    si hace falta. Si NINGUNO esta libre (pasa en tramos cortos entre dos cajas) se devuelve
     el que menos pisa, que es mejor que dejarla encima del titulo de una caja.
     """
     import math

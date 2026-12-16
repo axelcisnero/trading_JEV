@@ -184,9 +184,9 @@ def abiertas() -> list[dict]:
 
     Una operación sale de aquí cuando el bróker dice que acabó **y además quedó anotada** con
     su resultado. Antes bastaba lo primero, y eso abría un agujero feo: si el bróker decía
-    «ganada» pero no se podían leer las ejecuciones, la fila se retiraba SIN cerrarse —sin
+    «ganada» pero no se podían leer las ejecuciones, la fila se retiraba SIN cerrarse (sin
     resultado, sin PnL, fuera de las estadísticas, fuera de `perdido_hoy()` y sin que nadie
-    volviera a preguntar por ella nunca—. El dinero se perdía de vista en silencio.
+    volviera a preguntar por ella nunca). El dinero se perdía de vista en silencio.
     """
     with _conn() as c:
         c.row_factory = sqlite3.Row

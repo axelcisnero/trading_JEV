@@ -26,7 +26,7 @@ pantalla; el monto lo calcula `decision.py`.
 
 ---
 
-## 1. Jev — TypeSafe System One
+## 1. Jev: TypeSafe System One
 
 **Para qué.** Es el que decide. Recibe el `state` (indicadores, mercado, horizonte, noticias o su
 resumen) y responde **preguntas tipadas**. No escribe texto: devuelve opciones, puntajes y
@@ -99,7 +99,7 @@ proyecto:
 | `choice` | **objeto**: las claves son las opciones | la opción elegida en `choice`, más `probabilities` y `confidence` | `direccion`: `long` / `short` / `no_operar` |
 | `score` | **lista ordenada**, índice 0 = nivel más bajo | `score` numérico | `fuerza_tendencia`, 0 «Bajista fuerte» … 4 «Alcista fuerte» |
 | `noul` | opcional, con `true`/`false` | `noul`, probabilidad de 0 a 1 | `noticia_negativa`, `sentimiento_favorable`, `sobreextendido`, `grafico_alcista` |
-| `box` | — | — | **no se usa.** Está en la API y en el `CLAUDE.md`; ninguna pregunta del proyecto lo necesita |
+| `box` | ( | ) | **no se usa.** Está en la API y en el `CLAUDE.md`; ninguna pregunta del proyecto lo necesita |
 
 #### Lo que lee `decision.py` de la respuesta
 
@@ -116,7 +116,7 @@ answers["sobreextendido"]["noul"]
 answers["grafico_alcista"]["noul"]                 -> si hubo captura
 ```
 
-Un campo de más en la respuesta —aunque se llame «cantidad»— no se mira. Hay un test que fuerza
+Un campo de más en la respuesta (aunque se llame «cantidad») no se mira. Hay un test que fuerza
 justo eso: Jev devuelve números inventados y campos que parecen montos, y la cantidad sigue
 saliendo de `capital × riesgo% / (entrada − stop)` con los redondeos del par.
 
@@ -163,7 +163,7 @@ análisis**: no hay decisión sin Jev. La pantalla enseña el mensaje, no una tr
 
 ## 2. OpenRouter
 
-**Para qué.** Ordenar lo que Axel pega —noticias, posts, capturas— en un JSON con esquema fijo,
+**Para qué.** Ordenar lo que Axel pega (noticias, posts, capturas) en un JSON con esquema fijo,
 preguntarle lo que falte, y después explicar en castellano llano un resultado **que ya está
 calculado**. No decide y no calcula.
 
@@ -235,7 +235,7 @@ lo que usan los dos caminos: el chat y `eval/`.
 | `MAXIMO_POR_IMAGEN` | 8 MiB | Por imagen. El comentario decía antes «por petición», y con 25 permitidas eso dejaba pasar 200 MB en una llamada |
 | `MAXIMO_TOTAL` | 12 MiB | El de la petición entera, que es el que la tumba. 25 capturas legales de medio mega pasan todos los topes individuales y la hunden. El base64 infla un tercio: 12 MB viajan como ~16 MB |
 | `MAXIMO_IMAGENES` | 25 | Por conversación. Cada vuelta las reenvía todas. **Pasarse NO es un error**: se usan las últimas y se dice en voz alta cuáles quedaron fuera. Lo era, y dejaba la conversación muerta sin forma de quitar una captura desde la pantalla |
-| `MAXIMO_PIXELES` | 40 000 000 | Un PNG de 20000×20000 pesa 1 MB —pasa cualquier tope de bytes— y revienta al decodificarlo. Se lee solo la cabecera con Pillow; sin Pillow esta comprobación se salta y queda el tope de bytes |
+| `MAXIMO_PIXELES` | 40 000 000 | Un PNG de 20000×20000 pesa 1 MB (pasa cualquier tope de bytes) y revienta al decodificarlo. Se lee solo la cabecera con Pillow; sin Pillow esta comprobación se salta y queda el tope de bytes |
 | `MAXIMO_PREGUNTAS` | 4 | Lo que pide el RF5. Se recorta en `_normalizar()` |
 
 Pasarse de peso o de píxeles sí es un error: `ImagenIlegible`, con un texto que se le enseña a Axel
@@ -265,7 +265,7 @@ que el total ya no sea el gasto real. La pantalla enseña lo que lleva costado l
 
 Dos caminos que no se mezclan: lectura sin clave y órdenes firmadas.
 
-### 3.1 Público — velas y reglas (`markets/binance.py`)
+### 3.1 Público: velas y reglas (`markets/binance.py`)
 
 **Sin API key.** Timeout 15 s. Se prueban dos hosts en orden, y si los dos fallan se lanza
 `RuntimeError("No se pudo consultar Binance: …")`:
@@ -294,7 +294,7 @@ dos razones: `decision.py` los usa con `Decimal` para no perder precisión, y se
 en pantalla. El mapa de temporalidades es directo: Binance usa los mismos códigos que el proyecto
 (`15m`, `1h`, `4h`, `1d`, `1w`, `1M`).
 
-### 3.2 Firmado — órdenes (`brokers/binance_broker.py`)
+### 3.2 Firmado: órdenes (`brokers/binance_broker.py`)
 
 **No se usa el SDK oficial:** `requests.Session` + `hmac`, para firmar exactamente la cadena que
 se envía.
@@ -402,7 +402,7 @@ cancelación. **La orden real mínima la hace Axel**, como dice el PRD.
 **Paper trading solamente.** `ENTORNOS` no tiene ninguna entrada de Alpaca real, y la cuenta real
 de Alpaca está fuera de alcance en [`outcome.md`](outcome.md). Las claves de Axel son de paper.
 
-### Autenticación — los dos caminos, las mismas cabeceras
+### Autenticación: los dos caminos, las mismas cabeceras
 
 ```
 APCA-API-KEY-ID: <ALPACA_API_KEY>
@@ -423,8 +423,8 @@ llamadas.
 |---|---|---|
 | `GET /v2/stocks/{symbol}/bars` | `timeframe`, `limit`, `start`, `feed=iex`, `adjustment=split`, `sort=desc` | Sin `start`, Alpaca devuelve **solo el día de hoy**: una vela en diario y ninguna EMA. Se piden en orden descendente y se devuelven ascendentes |
 | `GET /v2/stocks/{symbol}/trades/latest` | `feed=iex` | `trade.p` |
-| `GET /v2/assets/{symbol}` | — | `tradable`, `fractionable`, `min_order_size`, `price_increment` |
-| `GET /v2/clock` | — | `is_open`, `next_open`, `next_close` |
+| `GET /v2/assets/{symbol}` | ( | `tradable`, `fractionable`, `min_order_size`, `price_increment` |
+| `GET /v2/clock` | ) | `is_open`, `next_open`, `next_close` |
 
 Tres cosas que no son obvias:
 
@@ -512,8 +512,8 @@ primera versión solo buscaba «exist» y no reconocía ni su propio caso.
 | `get_order_list` | Hereda de `brokers/base.py`: lanza `NoPudePreguntar` | `seguimiento.py` **no puede cerrar** una operación de Alpaca |
 | `get_fills` | Igual | Sin ejecuciones no hay comisión y por tanto no hay PnL exacto |
 
-Es la decisión correcta —un bróker que no sabe contestar no puede hacer que el seguimiento dé una
-operación por cerrada, y mejor sin cifra que con una inventada— pero significa que el cierre
+Es la decisión correcta (un bróker que no sabe contestar no puede hacer que el seguimiento dé una
+operación por cerrada, y mejor sin cifra que con una inventada) pero significa que el cierre
 automático de RF9 funciona hoy **solo en Binance**. Está anotado también en
 [`architecture.md`](architecture.md), sección 10.
 
@@ -531,7 +531,7 @@ dinero de mentira.
 
 ---
 
-## 5. MCP — servidor propio, de solo lectura
+## 5. MCP: servidor propio, de solo lectura
 
 **Para qué.** Exponer datos de mercado a un modelo con tools, en vez de meterle los números dentro
 del prompt. La diferencia importa: pidiéndolos a una tool, vienen del mismo código que usa la

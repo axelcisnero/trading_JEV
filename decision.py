@@ -76,7 +76,7 @@ def decidir(a: dict, ind: dict, filtros: dict, perfil: Perfil, simbolo: str,
     if fallan:
         bajista = d["choice"] == "short" and conf >= perfil.umbral_confianza and tend <= 1.5
         if bajista:
-            res["accion"] = "SEÑAL BAJISTA — NO COMPRAR"
+            res["accion"] = "SEÑAL BAJISTA: NO COMPRAR"
             res["notas"].append("En spot no se puede abrir un short. Si ya tienes el activo, "
                                 "considera reducir la posición o subir tu stop.")
         else:

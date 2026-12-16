@@ -11,8 +11,8 @@ tarea, no el 15 de diciembre de memoria.
 
 ## Dónde
 
-- `docs/specs/ai-log.md` — una entrada por tarea, la más reciente arriba.
-- `CHANGELOG.md` — una línea por cambio que se note, bajo `## [No publicado]`.
+- `docs/specs/ai-log.md` ( una entrada por tarea, la más reciente arriba.
+- `CHANGELOG.md` ) una línea por cambio que se note, bajo `## [No publicado]`.
 
 ## Entrada del ai-log
 

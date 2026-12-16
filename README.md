@@ -129,7 +129,7 @@ proxy del VPS, desde el 10-12-2026.
 docker compose up -d --build
 ```
 
-Los pasos completos —proxy, primer arranque y cómo actualizar— están en
+Los pasos completos (proxy, primer arranque y cómo actualizar) están en
 [deploy.md](deploy.md). Tres cosas que conviene saber:
 
 - Los secretos **no** van en la imagen: el VPS los carga de un `.env` fuera del repo
@@ -158,8 +158,8 @@ en [`.claude/agents/`](.claude/agents/):
 El ciclo es siempre el mismo: **issue → rama → PR → CI → revisión de otro agente → Axel
 mergea**. Ningún agente aprueba su propio trabajo y **ninguno mergea**: eso lo decide Axel.
 Los commits llevan el rol delante (`[agente:implementador] fix: …`), así que el historial dice
-quién hizo cada cosa. El registro por tarea —qué agente, qué modelo, qué se aceptó, qué se
-corrigió y qué decidió Axel— está en [`docs/specs/ai-log.md`](docs/specs/ai-log.md).
+quién hizo cada cosa. El registro por tarea (qué agente, qué modelo, qué se aceptó, qué se
+corrigió y qué decidió Axel) está en [`docs/specs/ai-log.md`](docs/specs/ai-log.md).
 
 **¿Funciona la parte de «sin sacrificar calidad»?** La respuesta honesta está en el ai-log: el
 revisor encontró fallos reales en casi todos los PR, varios de ellos sobre dinero. Un ejemplo

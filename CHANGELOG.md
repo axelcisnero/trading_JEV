@@ -10,7 +10,7 @@ Las fechas van en `AAAA-MM-DD`. El detalle de qué hizo cada agente está en
 - **Se sueltan todas las noticias del día de una vez.** Había un tope de 25 capturas por
   llamada y la respuesta honesta a «tengo 37» era «cárgalas en dos tandas», que sirve para uso
   propio y no sirve para enseñarle el programa a nadie. Ahora se trocea por dentro y las
-  llamadas corren a la vez. Medido con las 38 del martes —36 capturas y 2 Word—: **36
+  llamadas corren a la vez. Medido con las 38 del martes (36 capturas y 2 Word): **36
   segundos, 16 activos encontrados, 14 analizados** (#45).
 - **Barra de progreso de verdad.** Dice si está leyendo el material o analizando activos, y
   cuántos van de cuántos. Con 38 archivos la espera deja de ser instantánea y un reloj que
@@ -32,8 +32,8 @@ Las fechas van en `AAAA-MM-DD`. El detalle de qué hizo cada agente está en
 - **La comparación con el azar.** Al lado de tu porcentaje, el tablero mide qué saca decidir al
   azar en ese activo. Sin eso, un «aciertas el 74 %» no se puede interpretar (#6).
 - **Seguimiento de órdenes:** un botón pregunta al bróker cómo terminaron las operaciones,
-  calcula lo que ganaste o perdiste **de verdad** —comisiones incluidas, convertidas a su
-  precio si se cobraron en otra moneda— y cierra la bitácora sola (#23).
+  calcula lo que ganaste o perdiste **de verdad** (comisiones incluidas, convertidas a su
+  precio si se cobraron en otra moneda) y cierra la bitácora sola (#23).
 - **Subir muchas capturas de golpe.** El tope pasó de 6 a 25, medido con las capturas reales:
   22 entran en una llamada por $0,0025 y 15 segundos (#17).
 - Specs finales: `architecture.md`, `business-rules.md`, `api.md`, `data-model.md` y
@@ -63,13 +63,13 @@ Las fechas van en `AAAA-MM-DD`. El detalle de qué hizo cada agente está en
 - **El mismo activo nombrado en dos tandas se analiza una vez.** Una tanda dice «Nvidia» y
   otra «NVDA»: eran dos llamadas a Jev y una fila repetida en la comparación (#45).
 - **La columna «Qué dice la noticia» ya enseña la noticia.** Enseñaba el nombre de la empresa
-  («Marvell Technology») mientras la frase que el asistente sí había extraído —«BofA mejoró su
-  calificación de Neutral a Compra»— no se veía en ninguna parte. Ahora son dos columnas,
+  («Marvell Technology») mientras la frase que el asistente sí había extraído («BofA mejoró su
+  calificación de Neutral a Compra») no se veía en ninguna parte. Ahora son dos columnas,
   «Empresa o moneda» y «Qué dice la noticia», y cada una enseña lo que promete (#44).
 - **La app arranca en intradía con velas de 1 hora**, en vez de swing con velas de 4 horas.
   El motivo: con swing, cada decisión tarda **5 días** en resolverse, así que la pestaña
-  «¿Funciona?» no podía decir nada antes del 16-12. Con 1h el horizonte son 12 velas —medio
-  día—, y da tiempo a juntar unas diez decisiones ya juzgadas (#28).
+  «¿Funciona?» no podía decir nada antes del 16-12. Con 1h el horizonte son 12 velas (medio
+  día), y da tiempo a juntar unas diez decisiones ya juzgadas (#28).
 - Ojo con esto: con velas de 1h el stop queda **más estrecho** (−1,6 % en BTC frente a
   −3,8 % con 4h), así que para el mismo riesgo la orden sale **más del doble de grande**.
   Con 100 USD de capital ya pasa del tope de 50 USD por orden, y la app te lo avisa **antes**
@@ -87,7 +87,7 @@ Las fechas van en `AAAA-MM-DD`. El detalle de qué hizo cada agente está en
 - **La app cambió de aspecto: negro y dorado, sin emojis** (#34). Pensado para verse
   proyectada en un salón: fondo casi negro, texto claro, letra algo mayor y el dorado solo
   como acento. El veredicto ya no lo marca un emoji sino un bloque grande con una barra de
-  color a la izquierda —verde, naranja, rojo o gris—, que se lee desde el fondo de la sala.
+  color a la izquierda (verde, naranja, rojo o gris), que se lee desde el fondo de la sala.
   Lo que un emoji decía, ahora lo dicen el color y una palabra escrita (insignias «Cumple» y
   «Falta», estados «OMITIDO», «ERROR», «DETENIDO»), así que un proyector que lave los colores
   no borra información. Todo el estilo vive en `estilo.py` y en `.streamlit/config.toml`.

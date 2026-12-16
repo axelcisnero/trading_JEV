@@ -101,7 +101,7 @@ falta, para no perder lo que ya estaba registrado.
 | `fecha` | TEXT | ISO-8601 **sin zona**, hora local de la máquina (ver 1.6) |
 | `simbolo` | TEXT | `BTCUSDT`, `AAPL`… |
 | `timeframe` | TEXT | una de las seis temporalidades (`15m`…`1M`) |
-| `accion` | TEXT | `COMPRAR`, `NO OPERAR`, `SEÑAL BAJISTA — NO COMPRAR`, `REVISIÓN MANUAL`, `DETENIDO POR RIESGO` |
+| `accion` | TEXT | `COMPRAR`, `NO OPERAR`, `SEÑAL BAJISTA: NO COMPRAR`, `REVISIÓN MANUAL`, `DETENIDO POR RIESGO` |
 | `puntaje` | REAL | la puntuación de las reglas |
 | `confianza` | REAL | 0–1, la claridad con que Jev leyó el state. **No** es la probabilidad de ganar |
 | `entrada`, `stop`, `take_profit`, `cantidad` | REAL | los niveles y el tamaño, solo si fue `COMPRAR` |
@@ -240,7 +240,7 @@ así que una consulta idéntica no vuelve a salir a la red.
 
 ## 3. Resultados de evaluación del LLM (`eval/resultados/`)
 
-Un fichero por (modelo, caso) con la respuesta cruda, el `usage` de OpenRouter —para el coste—
+Un fichero por (modelo, caso) con la respuesta cruda, el `usage` de OpenRouter (para el coste)
 y la latencia. Mismo criterio que la caché de Jev: repetir una evaluación no vuelve a pagar.
 
 Los casos están en `eval/casos.jsonl`; las capturas de prueba **se generan** con
