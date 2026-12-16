@@ -11,12 +11,12 @@ dice si vale la pena operar, cuánto y dónde poner el stop. En vivo:
 
 ## Dónde está cada elemento que pide la guía
 
-| # | Elemento | Dónde | Cuánto |
+| # | Elemento | Dónde | Cuánto (al 16-12, 3:30 p. m.) |
 |---|---|---|---|
-| 1 | Repositorio Git con uso de branch | [Ramas](https://github.com/axelcisnero/trading_JEV/branches) | 31 ramas |
-| 2 | Issues | [Issues](https://github.com/axelcisnero/trading_JEV/issues?q=is%3Aissue) | 26 |
-| 3 | Commits identificables (humano, agente) | [Commits](https://github.com/axelcisnero/trading_JEV/commits/main) | 131; los de agente empiezan por `[agente:rol]` |
-| 4 | PRs (humano y agente) | [Pull requests](https://github.com/axelcisnero/trading_JEV/pulls?q=is%3Apr) | 29 |
+| 1 | Repositorio Git con uso de branch | [Ramas](https://github.com/axelcisnero/trading_JEV/branches) | 32 ramas |
+| 2 | Issues | [Issues](https://github.com/axelcisnero/trading_JEV/issues?q=is%3Aissue) | 27 |
+| 3 | Commits identificables (humano, agente) | [Commits](https://github.com/axelcisnero/trading_JEV/commits/main) | 133; los de agente empiezan por `[agente:rol]` |
+| 4 | PRs (humano y agente) | [Pull requests](https://github.com/axelcisnero/trading_JEV/pulls?q=is%3Apr) | 30 |
 | 5 | Pruebas automatizadas | [CI en GitHub Actions](https://github.com/axelcisnero/trading_JEV/actions) · [workflow](https://github.com/axelcisnero/trading_JEV/blob/main/.github/workflows/ci.yml) | corre en cada push y en cada PR |
 | 6 | Historial de cambios | [CHANGELOG.md](https://github.com/axelcisnero/trading_JEV/blob/main/CHANGELOG.md) | |
 | 7 | Pruebas unitarias | [tests/](https://github.com/axelcisnero/trading_JEV/tree/main/tests) | 785 |
