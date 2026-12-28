@@ -22,8 +22,10 @@ from concurrent.futures import ThreadPoolExecutor, as_completed
 from dataclasses import dataclass, field
 
 import config
+import criba
 import decision as dec
 import llm
+import markets
 from agents import orchestrator as orq
 
 #: Nombres corrientes que la gente usa en un grupo de trading, y a qué símbolo van. La clave
@@ -121,6 +123,9 @@ class Exploracion:
     #: enseña siempre. Un análisis hecho sobre la mitad del material que subiste, presentado
     #: como si fuera sobre todo, es peor que no tener análisis.
     avisos: list[str] = field(default_factory=list)
+    #: True si salió de barrer el mercado en vez de leer noticias. La pantalla lo necesita
+    #: porque la columna «Qué dice la noticia» no tiene sentido cuando no hubo ninguna.
+    de_mercado: bool = False
 
     @property
     def analizados(self) -> list[Candidato]:
@@ -394,3 +399,83 @@ def _juntar_resumenes(resumenes: list[str], unir, ex: Exploracion) -> str:
             f"No pude juntar los resúmenes de las {len(resumenes)} tandas en uno "
             f"({config.redact(str(e))}), así que van seguidos.")
         return " ".join(resumenes)
+
+
+#: Cuántos activos se miran y cuántos llegan a Jev cuando se barre el mercado entero.
+#: El primero es barato (solo velas); el segundo es el que cuesta dinero.
+UNIVERSO = 200
+FINALISTAS = 20
+
+
+def barrer_mercado(fuente_clave: str, *, timeframe: str, horizonte: str, perfil: dec.Perfil,
+                   universo: int = UNIVERSO, finalistas: int = FINALISTAS,
+                   al_avanzar=None, analizar=None, listar=None) -> Exploracion:
+    """Mira el mercado entero sin que haga falta pegar ninguna noticia.
+
+    La otra entrada, `explorar`, analiza lo que las noticias nombren. Esta no espera a que
+    alguien nombre nada: coge los activos más negociados de la fuente, los criba con código
+    barato y le pregunta a Jev solo por los finalistas.
+
+    Existe porque el 16-12-2026 el sistema miró 16 activos y dijo NO OPERAR en los dieciséis.
+    Acertó, pero una lista de rechazos no es una asesoría: el problema era el embudo. Un filtro
+    estricto sobre catorce candidatos da cero casi siempre; el mismo filtro sobre doscientos da
+    unos cuantos, **sin tocar un solo umbral**.
+
+    Devuelve lo mismo que `explorar`, para que la pantalla no tenga que saber de dónde vino.
+    """
+    analizar = analizar or orq.analizar
+    try:
+        fuente = markets.FUENTES[fuente_clave]()
+    except KeyError:
+        return Exploracion(error=f"No conozco la fuente «{fuente_clave}».")
+
+    try:
+        simbolos = list(listar(fuente, universo) if listar else fuente.listar_activos(universo))
+    except Exception as e:                      # noqa: BLE001 - se reporta, no se traga
+        return Exploracion(error=config.redact(str(e)))
+    if not simbolos:
+        return Exploracion(error=(
+            f"{getattr(fuente, 'nombre', fuente_clave)} no me dio ninguna lista de activos. "
+            "No es que no haya nada que mirar: es que no pude preguntarlo."))
+
+    def avance_criba(hechos: int, total: int) -> None:
+        if al_avanzar:
+            al_avanzar("cribar", hechos, total)
+
+    buenos, fuera = criba.barrer(fuente, simbolos, timeframe=timeframe,
+                                 finalistas=finalistas, al_avanzar=avance_criba)
+
+    ex = Exploracion(de_mercado=True)
+    rotos = [c for c in fuera if not c.mirado]
+    ex.avisos.append(
+        f"Miré {len(simbolos)} activos de {getattr(fuente, 'nombre', fuente_clave)} con "
+        f"indicadores, que no cuesta ninguna consulta, y le pregunté a Jev por los "
+        f"{len(buenos)} que mejor pintaban.")
+    if rotos:
+        ex.avisos.append(
+            f"{len(rotos)} no se pudieron mirar por un fallo al pedir sus velas. No es que "
+            "pinten mal: es que no se supo.")
+
+    for c in buenos:
+        ex.candidatos.append(Candidato(nombre=c.simbolo, simbolo=c.simbolo, fuente=fuente_clave,
+                                       por_que=c.por_que))
+
+    def analizar_uno(c: Candidato):
+        return analizar(orq.Peticion(
+            simbolo=c.simbolo, timeframe=timeframe, horizonte=horizonte, perfil=perfil,
+            nombre_fuente=c.fuente, noticias="",
+            usar_llm=False,          # no hay noticias que leer: esto sale de los precios
+            guardar_en_bitacora=False,
+        ))
+
+    for c, (r, error) in zip(ex.candidatos,
+                             _en_paralelo(list(ex.candidatos), analizar_uno, 
+                                          lambda e, h, t: al_avanzar and al_avanzar("analizar", h, t),
+                                          "analizar")):
+        if error:
+            c.descartado = error
+        elif r.error:
+            c.descartado = config.redact(r.error)
+        else:
+            c.resultado = r
+    return ex

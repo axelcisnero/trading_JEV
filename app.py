@@ -785,6 +785,37 @@ with tab_explorar:
             ex_nueva.avisos.extend(problemas)
             st.session_state["exploracion"] = ex_nueva
 
+    # El barrido NO pasa por el asistente: lee precios, no noticias. Tenerlo detrás de
+    # `llm.available()` sería un acople inventado, y además dejaría sin consejo a quien no
+    # tenga clave de OpenRouter justo el día que más falta le hace.
+    if jev_ok:
+        st.divider()
+        st.markdown("#### ¿No tienes noticias a mano?")
+        st.caption(
+            f"Miro yo los {explorador.UNIVERSO} activos más negociados, me quedo con los "
+            f"{explorador.FINALISTAS} que mejor pintan por precio y a esos les corro el "
+            "análisis de siempre. No hace falta que pegues nada.")
+        b1, b2, b3 = st.columns(3)
+        mercado = b1.selectbox("Dónde busco", list(ACTIVOS), key="mercado_barrer")
+        tf_b = TEMPORALIDADES[b2.selectbox("Temporalidad", list(TEMPORALIDADES), index=1,
+                                           key="tf_barrer")]
+        hz_b = HORIZONTES[b3.selectbox("¿Cuánto aguantarías?", list(HORIZONTES), index=0,
+                                       key="hz_barrer")]
+        if st.button(f"Busca tú en {mercado.lower()}", width="stretch"):
+            barra_m = st.progress(0.0, text="Empezando...")
+
+            def avanzar_m(etapa: str, hechos: int, total: int) -> None:
+                texto = (f"Mirando precios: {hechos} de {total}" if etapa == "cribar"
+                         else f"Preguntando por los mejores: {hechos} de {total}")
+                barra_m.progress(hechos / total if total else 1.0, text=texto)
+
+            try:
+                st.session_state["exploracion"] = explorador.barrer_mercado(
+                    ACTIVOS[mercado][0], timeframe=tf_b, horizonte=hz_b, perfil=perfil,
+                    al_avanzar=avanzar_m)
+            finally:
+                barra_m.empty()
+
     ex = st.session_state.get("exploracion")
     if ex is not None:
         st.divider()
@@ -803,13 +834,20 @@ with tab_explorar:
 
             mejor = ex.mejor
             if mejor is not None:
+                # En un barrido de mercado NO viaja ningún texto a «Analizar». El `por_que`
+                # de la criba es una señal de precio («tendencia corta al alza»), y ese campo
+                # es el de noticias: metida ahí, la misma señal se contaría dos veces, y
+                # encima como contexto positivo. Las noticias solo deben FRENAR una compra,
+                # así que equivocarse por ese lado es el lado caro.
+                contexto = "" if ex.de_mercado else mejor.por_que
                 estilo.veredicto(
                     f"Hoy miraría {mejor.simbolo}", "verde",
                     f"Es el que da señal de compra de los {len(ex.analizados)} que analicé. "
-                    f"Pulsa el botón: te lleva con el activo y la noticia ya puestos.")
+                    + ("Pulsa el botón: te lleva con el activo ya puesto." if ex.de_mercado
+                       else "Pulsa el botón: te lleva con el activo y la noticia ya puestos."))
                 st.button(f"Analizar {mejor.simbolo}", type="primary", width="stretch",
                           key=f"ir_{mejor.simbolo}", on_click=elegir_en_analizar,
-                          args=(mejor.simbolo, mejor.fuente, mejor.por_que))
+                          args=(mejor.simbolo, mejor.fuente, contexto))
             else:
                 estilo.veredicto(
                     "Hoy no hay nada que operar", "gris",
@@ -821,19 +859,28 @@ with tab_explorar:
                 st.info(f"**{c.simbolo}** quedó en zona gris: ni señal ni descarte. "
                         f"Si quieres, míralo tú en **Analizar**.")
                 st.button(f"Analizar {c.simbolo}", key=f"ir_{c.simbolo}",
-                          on_click=elegir_en_analizar, args=(c.simbolo, c.fuente, c.por_que))
+                          on_click=elegir_en_analizar,
+                          args=(c.simbolo, c.fuente, "" if ex.de_mercado else c.por_que))
 
             if ex.analizados:
                 st.markdown("#### Lo que salió, de mejor a peor")
+                # La columna del motivo cambia de nombre según de dónde vino la tanda:
+                # «qué dice la noticia» sobre un barrido de mercado sería mentira, porque
+                # ahí no hubo ninguna noticia.
+                col_motivo = ("Por qué lo miré" if ex.de_mercado else "Qué dice la noticia")
+                ayuda_motivo = ("Las señales de precio que hicieron que mereciera una consulta. "
+                                "No es la decisión: la decisión es el veredicto."
+                                if ex.de_mercado else
+                                "Lo que el asistente entendió de la noticia. No es la decisión: "
+                                "la decisión es el veredicto.")
                 st.dataframe(
                     [{"Activo": c.simbolo, "Empresa o moneda": c.nombre,
-                      "Qué dice la noticia": c.por_que,
+                      col_motivo: c.por_que,
                       "Veredicto": c.accion, "Puntaje": round(c.puntaje, 1)}
                      for c in ex.analizados],
                     hide_index=True, width="stretch",
-                    column_config={"Qué dice la noticia": st.column_config.TextColumn(
-                        width="large", help="Lo que el asistente entendió de la noticia. No "
-                                            "es la decisión: la decisión es el veredicto.")})
+                    column_config={col_motivo: st.column_config.TextColumn(
+                        width="large", help=ayuda_motivo)})
                 st.caption(
                     "El puntaje y el veredicto salen de las reglas y de Jev, mirando precios "
                     "reales. El asistente solo dijo de qué activos habla el material: no ve "
