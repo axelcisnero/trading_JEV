@@ -24,6 +24,7 @@ from __future__ import annotations
 from dataclasses import dataclass, field
 from typing import Any, Callable
 
+import cftc
 import config
 import decision as dec
 import indicators
@@ -239,6 +240,29 @@ def _armar_state(p: Peticion, r: Resultado, estado) -> dict:
     else:
         state["noticias"] = p.noticias or "(sin noticias)"
         state["redes_sociales"] = p.redes or "(sin datos)"
+
+    # El posicionamiento de la CFTC va SOLO si se sabe, por la misma razón que `bolsa_abierta`
+    # de arriba. La mayoría de los activos no tienen informe (no hay COT de acciones sueltas,
+    # ni de Solana o Dogecoin), y mandar un cero para esos se leería como «los especuladores
+    # están equilibrados» cuando la verdad es «aquí no hay dato».
+    #
+    # Un fallo de la CFTC tampoco manda nada y NO tumba el análisis: es un dato de apoyo, no
+    # una pieza sin la que no se pueda decidir. Lo que falló se ve en pantalla, no aquí.
+    try:
+        pos = cftc.posicion_de(p.simbolo)
+    except Exception:                 # noqa: BLE001 - a propósito, ver el comentario
+        # `Exception` y no solo `SinRespuesta`: esto es un dato de APOYO, y ningún fallo
+        # suyo, previsto o no, puede impedir que se decida. Lo que no se atrapa son las
+        # BaseException (como la `RedProhibida` de las pruebas), que deben seguir subiendo.
+        pos = None
+    if pos is not None:
+        state["posicionamiento_especulativo"] = {
+            "neto_contratos": pos.neto,
+            "sesgo": pos.sesgo,
+            "contrato": pos.contrato,
+            "fecha_del_informe": pos.informe.isoformat(),
+            "ojo": "Informe semanal de la CFTC: refleja el martes anterior, no hoy.",
+        }
     return state
 
 
