@@ -140,12 +140,21 @@ def orden_de(id_: int) -> dict | None:
     return d
 
 
-def guardar(simbolo: str, tf: str, decision: dict, answers: dict, state: dict) -> int:
+def guardar(simbolo: str, tf: str, decision: dict, answers: dict, state: dict,
+            fecha: "datetime | None" = None) -> int:
+    """Anota una decisión. `fecha` solo para reproducir días pasados.
+
+    Sin `fecha` se usa ahora, que es lo correcto para una decisión de verdad. Al reproducir
+    un día pasado hay que pasar la suya, porque el evaluador mira las velas POSTERIORES a la
+    fecha anotada: con la de hoy buscaría velas que todavía no existen y ninguna decisión se
+    podría resolver nunca. Fallaba en silencio, que es lo peor: 78 decisiones guardadas y
+    cero evaluables, sin un solo error por ninguna parte.
+    """
     with _conn() as c:
         cur = c.execute(
             "INSERT INTO decisiones (fecha, simbolo, timeframe, accion, puntaje, confianza, entrada, stop,"
             " take_profit, cantidad, answers, state) VALUES (?,?,?,?,?,?,?,?,?,?,?,?)",
-            (datetime.now().isoformat(timespec="seconds"), simbolo, tf, decision["accion"],
+            ((fecha or datetime.now()).isoformat(timespec="seconds"), simbolo, tf, decision["accion"],
              decision.get("puntaje"), decision.get("confianza"), decision.get("entrada"),
              decision.get("stop"), decision.get("take_profit"), decision.get("cantidad"),
              json.dumps(answers, ensure_ascii=False), json.dumps(state, ensure_ascii=False)),

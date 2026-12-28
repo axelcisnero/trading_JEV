@@ -147,6 +147,14 @@ def guardar(rep: Reproduccion, bitacora: Path | str,
             ids.append(journal.guardar(
                 c.simbolo, timeframe, r.decision, r.answers or {},
                 {"reproduccion": rep.dia.fecha.isoformat(),
-                 "momento": rep.dia.momento.isoformat()}))
+                 "momento": rep.dia.momento.isoformat(),
+                 # De esto depende a QUÉ bolsa se le piden luego las velas para evaluar.
+                 # Sin ello, `evaluator` cae en su valor por defecto y le pregunta a Binance
+                 # por acciones de EE. UU.: 78 decisiones guardadas y cero evaluables, sin
+                 # un solo error a la vista.
+                 "tipo_de_activo": getattr(r, "tipo_activo", None) or "accion"},
+                # Con la fecha del día reproducido, no la de hoy: el evaluador mira las
+                # velas posteriores a lo anotado, y con la de hoy no habría ninguna.
+                fecha=rep.dia.momento))
     rep.guardados = ids
     return ids
