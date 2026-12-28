@@ -115,6 +115,17 @@ def texto(at) -> str:
 
 # ---------------- Arranque ----------------
 
+def _analizar_ahora(at):
+    """El botón de analizar, buscado por su nombre y no por su índice.
+
+    Antes doce pruebas lo pulsaban por posición, y funcionaba de casualidad: «Qué mirar» es la
+    PRIMERA pestaña, pero su único botón vivía detrás del gate del asistente, que en las
+    pruebas está apagado, así que no se pintaba. En cuanto esa pestaña tuvo un botón que no
+    depende del asistente, el primero dejó de ser este y las doce se cayeron a la vez.
+    """
+    return next(b for b in at.button if (b.label or "").startswith("Analizar ahora"))
+
+
 def test_la_app_arranca_sin_errores(app):
     at, _ = app
     assert not at.exception
@@ -130,15 +141,22 @@ def test_la_barra_lateral_pide_solo_dinero_y_estilo(app):
 
 
 def test_se_ofrecen_las_seis_temporalidades_del_prd(app):
-    """RF3: las seis, en orden de más rápida a más lenta."""
+    """RF3: las seis, en orden de más rápida a más lenta.
+
+    Se comprueba CADA selector de temporalidad por separado, no la suma de todos. Desde que
+    el barrido de mercado tiene el suyo hay más de uno, y lo que hay que garantizar es que
+    cada uno ofrezca las seis en orden, no que entre todos sumen seis.
+    """
     at, _ = app
-    opciones = [o for s in at.selectbox for o in s.options if "Velas de" in o]
-    assert opciones == ["Velas de 15 minutos: muy rápido",
-                        "Velas de 1 hora: recomendado",
-                        "Velas de 4 horas: tranquilo",
-                        "Velas de 1 día: muy tranquilo",
-                        "Velas de 1 semana: a largo plazo",
-                        "Velas de 1 mes: panorama general"]
+    selectores = [s for s in at.selectbox if any("Velas de" in o for o in s.options)]
+    assert selectores, "ningún selector ofrece temporalidades"
+    for sel in selectores:
+        assert sel.options == ["Velas de 15 minutos: muy rápido",
+                               "Velas de 1 hora: recomendado",
+                               "Velas de 4 horas: tranquilo",
+                               "Velas de 1 día: muy tranquilo",
+                               "Velas de 1 semana: a largo plazo",
+                               "Velas de 1 mes: panorama general"]
 
 
 def test_arranca_en_intradia_con_velas_de_una_hora(app):
@@ -199,7 +217,7 @@ def test_el_boton_de_analizar_es_uno_solo(app):
 
 def test_analizar_muestra_la_senal_de_compra_con_sus_numeros(app):
     at, llamadas = app
-    at.button[0].click().run()
+    _analizar_ahora(at).click().run()
 
     assert not at.exception
     assert len(llamadas) == 1
@@ -219,7 +237,7 @@ def test_analizar_muestra_la_senal_de_compra_con_sus_numeros(app):
 
 def test_cambiar_el_dinero_recalcula_sin_volver_a_llamar_a_jev(app):
     at, llamadas = app
-    at.button[0].click().run()
+    _analizar_ahora(at).click().run()
     cantidad_1 = next(m.value for m in at.metric if m.label == "Cantidad")
 
     at.sidebar.number_input[0].set_value(1000.0).run()
@@ -232,7 +250,7 @@ def test_cambiar_el_dinero_recalcula_sin_volver_a_llamar_a_jev(app):
 
 def test_la_decision_queda_en_la_bitacora(app):
     at, _ = app
-    at.button[0].click().run()
+    _analizar_ahora(at).click().run()
 
     import journal
     filas = journal.listar()
@@ -254,7 +272,7 @@ def test_sin_clave_de_jev_avisa_y_no_deja_analizar(monkeypatch, tmp_path):
     at = AppTest.from_file(APP, default_timeout=60).run()
     assert not at.exception
     assert any("clave de Jev" in str(e.value) for e in at.error)
-    assert at.button[0].disabled
+    assert _analizar_ahora(at).disabled
 
 
 # ================= Login (RF1) =================
@@ -389,7 +407,7 @@ def test_la_pantalla_de_acciones_se_dibuja_con_datos_simulados(app):
 
 def test_despues_de_analizar_se_puede_ver_quien_hizo_que(app):
     at, _ = app
-    at.button[0].click().run()
+    _analizar_ahora(at).click().run()
 
     titulos = [e.label for e in at.expander]
     assert any("Cómo se decidió" in t for t in [e.value for e in at.markdown])
@@ -400,7 +418,7 @@ def test_despues_de_analizar_se_puede_ver_quien_hizo_que(app):
 
 def test_el_panel_dice_cuanto_tardo_cada_paso(app):
     at, _ = app
-    at.button[0].click().run()
+    _analizar_ahora(at).click().run()
     assert any(" s" in str(c.value) and "Trabaja con:" in str(c.value) for c in at.caption)
 
 
@@ -419,7 +437,7 @@ def test_la_traza_guardada_es_dato_plano_y_sin_la_captura(app):
     import json
 
     at, _ = app
-    at.button[0].click().run()
+    _analizar_ahora(at).click().run()
 
     traza = at.session_state["res"]["traza"]
     assert len(traza) == 6
@@ -436,7 +454,7 @@ def test_con_la_bolsa_cerrada_la_compra_se_detiene(app, monkeypatch):
     monkeypatch.setitem(RELOJ_FALSO, "is_open", False)
 
     at.segmented_control[0].set_value("Acciones de EE. UU.").run()
-    at.button[0].click().run()
+    _analizar_ahora(at).click().run()
 
     assert not at.exception
     assert llamadas, "a Jev se le pregunta igual: el veto es posterior"
@@ -451,7 +469,7 @@ def test_con_la_bolsa_cerrada_la_compra_se_detiene(app, monkeypatch):
 def test_con_la_bolsa_abierta_la_compra_sigue_en_pie(app):
     at, _ = app
     at.segmented_control[0].set_value("Acciones de EE. UU.").run()
-    at.button[0].click().run()
+    _analizar_ahora(at).click().run()
 
     assert not at.exception
     assert "Señal de compra" in texto(at)
@@ -466,7 +484,7 @@ def test_la_traza_se_pone_al_dia_al_cambiar_el_dinero(app):
     panel existe para hacer.
     """
     at, llamadas = app
-    at.button[0].click().run()
+    _analizar_ahora(at).click().run()
     antes = at.session_state["res"]["traza"]
 
     at.sidebar.number_input[0].set_value(9000.0).run()
@@ -489,7 +507,7 @@ def test_con_veto_la_traza_dice_veto_y_el_ejecutor_tambien(app, monkeypatch):
     at, _ = app
     monkeypatch.setitem(RELOJ_FALSO, "is_open", False)
     at.segmented_control[0].set_value("Acciones de EE. UU.").run()
-    at.button[0].click().run()
+    _analizar_ahora(at).click().run()
 
     import app as modulo
     traza = modulo.traza_al_dia(at.session_state["res"]["traza"],
@@ -506,7 +524,7 @@ def test_con_un_veto_la_pantalla_no_invita_a_operar(app, monkeypatch):
     at, _ = app
     monkeypatch.setitem(RELOJ_FALSO, "is_open", False)
     at.segmented_control[0].set_value("Acciones de EE. UU.").run()
-    at.button[0].click().run()
+    _analizar_ahora(at).click().run()
 
     pantalla = texto(at)
     assert "Detenido por riesgo" in pantalla
@@ -1289,3 +1307,83 @@ def test_cambiar_de_activo_tira_la_noticia_heredada(app, monkeypatch):
 
     assert not any("algo de Nvidia" in (c.value or "") for c in at.caption), \
         "la noticia de Nvidia no puede quedarse pegada a Apple"
+
+
+# ------------------------------------------------- el botón que barre el mercado entero
+
+def _falsear_barrido(monkeypatch, candidatos):
+    import explorador
+
+    def barrer_falso(fuente_clave, **kw):
+        e = explorador.Exploracion(de_mercado=True)
+        e.candidatos.extend(candidatos)
+        e.avisos.append("Miré 200 activos de Binance con indicadores y pregunté por 20.")
+        return e
+
+    monkeypatch.setattr(explorador, "barrer_mercado", barrer_falso)
+
+
+def _pulsar_barrer(at):
+    return next(b for b in at.button if "Busca tú en" in (b.label or "")).click().run()
+
+
+def test_pulsar_busca_en_el_mercado_no_revienta(app, monkeypatch):
+    """El mismo fallo que ya mordió una vez: el cuerpo de un botón solo corre cuando alguien
+    lo pulsa, así que un NameError ahí dentro no lo ve ninguna otra prueba."""
+    _falsear_barrido(monkeypatch, [_candidato("BTCUSDT", "BTCUSDT", "binance", "NO OPERAR", 40.0)])
+    at, _ = app
+    at.run()
+    at = _pulsar_barrer(at)
+    assert not at.exception
+
+
+def test_el_barrido_no_necesita_que_pegues_nada(app, monkeypatch):
+    """Es su razón de ser: la otra entrada espera a que alguien nombre un activo."""
+    _falsear_barrido(monkeypatch, [_candidato("ETHUSDT", "ETHUSDT", "binance", "COMPRAR", 72.0)])
+    at, _ = app
+    at.run()
+    boton = next(b for b in at.button if "Busca tú en" in (b.label or ""))
+    assert boton.disabled is False       # sin material, sin capturas, y aun así se puede pulsar
+    at = _pulsar_barrer(at)
+    assert not at.exception
+    assert any("ETHUSDT" in str(d.value) for d in at.dataframe)
+
+
+def test_la_columna_del_motivo_no_habla_de_noticias_si_no_las_hubo(app, monkeypatch):
+    """«Qué dice la noticia» sobre un barrido de mercado sería mentira: no hubo ninguna."""
+    _falsear_barrido(monkeypatch, [_candidato("SOLUSDT", "SOLUSDT", "binance", "NO OPERAR", 55.0,
+                                              por_que="tendencia corta al alza")])
+    at, _ = app
+    at.run()
+    at = _pulsar_barrer(at)
+    tabla = str(at.dataframe[0].value)
+    assert "Por qué lo miré" in tabla and "Qué dice la noticia" not in tabla
+
+
+def test_del_barrido_no_viaja_ninguna_noticia_a_analizar(app, monkeypatch):
+    """El `por_que` de la criba es una señal de precio, no una noticia.
+
+    Si viajara al campo de noticias de «Analizar», la misma señal se contaría dos veces y
+    encima como contexto positivo. Las noticias solo deben FRENAR una compra, así que
+    equivocarse por ahí afloja la decisión, que es el lado caro.
+    """
+    _falsear_barrido(monkeypatch, [_candidato("ADAUSDT", "ADAUSDT", "binance", "COMPRAR", 80.0,
+                                              por_que="tendencia corta al alza")])
+    at, _ = app
+    at.run()
+    at = _pulsar_barrer(at)
+    at = next(b for b in at.button if b.label == "Analizar ADAUSDT").click().run()
+    assert not at.exception
+    assert at.session_state["noticia_de_explorar"] == ("ADAUSDT", "")
+
+
+def test_leyendo_noticias_la_noticia_si_viaja(app, monkeypatch):
+    """El otro lado de la misma moneda: ahí sí hay noticia y perderla aflojaría la decisión."""
+    _falsear_exploracion(monkeypatch, [_candidato("Cardano", "ADAUSDT", "binance", "COMPRAR",
+                                                  80.0, por_que="aprueban su ETF")])
+    at, _ = app
+    at.run()
+    caja = next(t for t in at.text_area if "Lo que te llegó" in (t.label or ""))
+    at = _pulsar_explorar(caja.set_value("noticias de hoy").run())
+    at = next(b for b in at.button if b.label == "Analizar ADAUSDT").click().run()
+    assert at.session_state["noticia_de_explorar"] == ("ADAUSDT", "aprueban su ETF")
