@@ -1555,3 +1555,40 @@ def test_la_pantalla_dice_que_tambien_miro_lo_que_pegaste(app, monkeypatch):
     at = next(b for b in at.button if "Trae las noticias" in (b.label or "")).click().run()
     assert not at.exception
     assert "lo que pegaste" in texto(at)
+
+
+def test_una_bajada_en_un_indice_ofrece_comprar_su_inverso(app, monkeypatch):
+    """La mitad que faltaba: ver una caída y poder hacer algo con ella.
+
+    Antes el sistema decía «señal bajista» y ahí se acababa todo, con una información que
+    Axel no podía usar. Ahora, si la caída es de un índice, hay un botón.
+    """
+    bajista = {**ANSWERS,
+               "direccion": {"choice": "short", "confidence": 0.85,
+                             "probabilities": {"long": 0.10, "short": 0.80, "no_operar": 0.10}},
+               "fuerza_tendencia": {"score": 0.5}}
+    monkeypatch.setattr("jev.ask", lambda state, *a, **k: (bajista, DEBUG))
+
+    at, _ = app
+    at.session_state["mercado"] = "Acciones de EE. UU."
+    at.session_state["activo_Acciones de EE. UU."] = "S&P 500 (SPY)"
+    at = _analizar_ahora(at.run()).click().run()
+
+    # Se comprueba el BOTÓN y no el texto del veredicto: la tarjeta del veredicto se pinta
+    # como componente HTML y `texto()` no la recoge. Buscarla ahí daría un fallo que parece
+    # del código cuando es de la prueba, y ya me pasó al escribir esta.
+    assert not at.exception, at.exception
+    etiquetas = [b.label for b in at.button]
+    assert "Analizar SH" in etiquetas, f"falta el botón del inverso: {etiquetas}"
+
+
+def test_una_bajada_en_una_accion_suelta_no_ofrece_nada_y_dice_por_que():
+    """Un inverso plausible pero equivocado es peor que ninguno: NVDA no tiene contrario.
+
+    Esto se comprueba en la decisión y no en la pantalla porque es ahí donde está la regla;
+    la pantalla solo enseña lo que la decisión diga.
+    """
+    import decision as dec
+    import inversos
+    assert inversos.para("NVDA") is None
+    assert "no para una acción suelta" in inversos.por_que_no("NVDA")

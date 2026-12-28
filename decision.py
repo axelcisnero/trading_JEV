@@ -3,6 +3,7 @@
 El MONTO nunca lo decide un modelo: sale de la regla de riesgo fijo
     cantidad = capital * riesgo% / (entrada - stop)
 """
+import inversos
 from dataclasses import dataclass, field
 from decimal import Decimal, ROUND_DOWN
 
@@ -76,9 +77,23 @@ def decidir(a: dict, ind: dict, filtros: dict, perfil: Perfil, simbolo: str,
     if fallan:
         bajista = d["choice"] == "short" and conf >= perfil.umbral_confianza and tend <= 1.5
         if bajista:
+            # El veredicto NO cambia: sigue siendo no comprar ESTE activo. Lo que se añade
+            # es qué se puede hacer con esa información, que antes se quedaba en nada.
             res["accion"] = "SEÑAL BAJISTA: NO COMPRAR"
-            res["notas"].append("En spot no se puede abrir un short. Si ya tienes el activo, "
-                                "considera reducir la posición o subir tu stop.")
+            inv = inversos.para(simbolo)
+            if inv is None:
+                res["notas"].append(inversos.por_que_no(simbolo, tipo_activo == "cripto"))
+            else:
+                # Solo el puntero. Los niveles de este activo NO valen para su inverso
+                # aunque se muevan al revés, así que el inverso se analiza aparte, con sus
+                # propias velas y las seis reglas de siempre.
+                res["inverso"] = inv.simbolo
+                res["notas"].append(
+                    f"Esta bajada sí se puede operar, comprando {inv.como_texto()} "
+                    f"Hay que analizarlo aparte: sus números son suyos, no los de "
+                    f"{simbolo.upper()} al revés.")
+                res["notas"].append("Y si ya tienes el activo, puedes reducir la posición o "
+                                    "subir tu stop.")
         else:
             res["accion"] = "NO OPERAR"
             res["notas"].append("Falta que se cumpla: " + "; ".join(fallan) + ". "
