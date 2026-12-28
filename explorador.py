@@ -300,6 +300,16 @@ def _leer_material(material: str, imagenes, extraer, al_avanzar):
         riesgos.extend(datos.get("riesgos", []))
         if datos.get("aviso"):
             avisos.append(datos["aviso"])
+
+    # Leer bien y no encontrar nada se tiene que poder distinguir de no haber leído. Antes
+    # las dos cosas se veían igual: una pantalla vacía. Con capturas de por medio el riesgo
+    # es peor, porque una captura ilegible devuelve lista vacía sin quejarse, y eso se lee
+    # como «hoy no hay nada que operar», que es la mentira cara.
+    cuantas = sum(len(g) for g in grupos)
+    if buenas and not activos and cuantas:
+        avisos.append(
+            f"Leí {cuantas} captura(s) y no saqué ningún activo de ellas. Puede que no "
+            f"nombren ninguno, o que la letra sea demasiado pequeña para leerla.")
     return activos, resumenes, riesgos, avisos, buenas
 
 
