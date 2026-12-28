@@ -113,6 +113,8 @@ def texto(at) -> str:
     # Las barras de progreso también son texto en pantalla, y llevan los números de Jev.
     # Se quedaban fuera, así que nada comprobaba lo que de verdad se lee en ellas.
     partes += [e.text for e in at.progress]
+    # Y los avisos: son texto en pantalla, y es donde se dice qué fuente falló.
+    partes += [e.value for e in at.warning]
     return "\n".join(str(p) for p in partes)
 
 
@@ -1456,3 +1458,52 @@ def test_decirlo_mas_claro_no_lo_deja_mas_optimista(app):
     t = texto(at)
     assert "Riesgo por noticias: 10%" in t, "el riesgo se está enseñando al revés"
     assert "Riesgo por noticias: 90%" not in t
+
+
+# ------------------------------------------------- el botón que trae las noticias solo
+
+def test_el_boton_de_noticias_automaticas_no_revienta(app, monkeypatch):
+    """El cuerpo de un botón solo corre cuando alguien lo pulsa: ninguna otra prueba lo ve."""
+    import prensa.base as nb
+
+    monkeypatch.setattr("prensa.de_hoy", lambda **kw: [
+        nb.Tanda(fuente="Cointelegraph", noticias=[nb.Noticia(titular="Dogecoin sube")])])
+    _falsear_exploracion(monkeypatch, [
+        _candidato("Dogecoin", "DOGEUSDT", "binance", "NO OPERAR", 40.0)])
+    at, _ = app
+    at.run()
+    at = next(b for b in at.button if "Trae las noticias" in (b.label or "")).click().run()
+    assert not at.exception
+    assert any("DOGEUSDT" in str(d.value) for d in at.dataframe)
+
+
+def test_si_ninguna_fuente_responde_no_se_dice_que_no_hay_noticias(app, monkeypatch):
+    """«No pude preguntar» presentado como «hoy no pasa nada» es la mentira cara."""
+    import prensa.base as nb
+
+    monkeypatch.setattr("prensa.de_hoy", lambda **kw: [
+        nb.Tanda(fuente="Cointelegraph", error="sin red"),
+        nb.Tanda(fuente="Alpaca (acciones de EE. UU.)", error="403")])
+    monkeypatch.setattr("llm.available", lambda: True)
+    at, _ = app
+    at.run()
+    at = next(b for b in at.button if "Trae las noticias" in (b.label or "")).click().run()
+    assert not at.exception
+    t = texto(at)
+    assert "No pude leer Cointelegraph" in t
+    assert "sin red" in t
+
+
+def test_la_pantalla_dice_cuantas_noticias_trajo_cada_fuente(app, monkeypatch):
+    """Para que el análisis no parezca salido de la nada."""
+    import prensa.base as nb
+
+    monkeypatch.setattr("prensa.de_hoy", lambda **kw: [
+        nb.Tanda(fuente="Cointelegraph",
+                 noticias=[nb.Noticia(titular=f"titular {i}") for i in range(7)])])
+    _falsear_exploracion(monkeypatch, [
+        _candidato("Dogecoin", "DOGEUSDT", "binance", "NO OPERAR", 40.0)])
+    at, _ = app
+    at.run()
+    at = next(b for b in at.button if "Trae las noticias" in (b.label or "")).click().run()
+    assert "Cointelegraph: 7 noticias." in texto(at)
