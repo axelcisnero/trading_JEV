@@ -36,6 +36,42 @@ def _get(path: str, params: dict) -> dict | list:
     raise RuntimeError(f"No se pudo consultar Binance: {last_err}")
 
 
+#: Monedas estables. Un par de estable contra estable no se mueve: ocupar con él un hueco del
+#: presupuesto de Jev es tirarlo. Y hace falta decirlo, porque USDCUSDT es el par de MÁS volumen
+#: de Binance: ordenar por volumen sin filtrar pone la basura en el primer puesto.
+ESTABLES = frozenset({"USDC", "FDUSD", "TUSD", "BUSD", "DAI", "USDP", "USD1",
+                      "EURI", "AEUR", "XUSD", "USDS", "RLUSD", "PYUSD", "USDE"})
+
+#: Sufijos de los tokens apalancados de Binance (ETHDOWN, ADAUP...).
+SUFIJOS_APALANCADOS = ("UP", "DOWN", "BULL", "BEAR")
+
+
+def _parece_estable(precio: float, cambio_pct: float) -> bool:
+    """Red de seguridad para las estables que no estén en la lista.
+
+    La lista de arriba hay que mantenerla a mano y siempre va por detrás: RLUSD, la estable de
+    Ripple, se coló en el puesto 6 por volumen la primera vez que se probó esto. Una estable se
+    delata sola por cómo se comporta, así que se exigen las dos cosas a la vez: cotizar pegada
+    a un dólar y no haberse movido en 24 horas. Una moneda de verdad que cumpla ambas el mismo
+    día pierde un hueco del presupuesto ese día, y nada más.
+    """
+    return 0.95 <= precio <= 1.05 and abs(cambio_pct) < 0.5
+
+
+def _es_apalancado(base: str, bases: frozenset[str]) -> bool:
+    """ETHDOWN sí; JUP y SYRUP no.
+
+    Mirar solo el sufijo marca JUP (Jupiter) y SYRUP como apalancados y los borra en silencio,
+    que es el peor tipo de fallo porque nadie lo ve. Un token apalancado se llama como su
+    subyacente más el sufijo, así que se exige además que el subyacente exista: ETHDOWN quita
+    DOWN y deja ETH, que cotiza; SYRUP quita UP y deja SYR, que no.
+    """
+    for suf in SUFIJOS_APALANCADOS:
+        if base.endswith(suf) and base[: -len(suf)] in bases:
+            return True
+    return False
+
+
 class BinanceMarket(Market):
     nombre = "Binance"
     tipo_activo = "cripto"
@@ -73,3 +109,31 @@ class BinanceMarket(Market):
         for k in ("step_size", "tick_size", "min_qty", "min_notional"):
             out[k] = _num(out[k])
         return validar_reglas(out)
+
+    def listar_activos(self, limite: int = 200) -> tuple[str, ...]:
+        """Los pares USDT más negociados de las últimas 24 horas, del mayor al menor.
+
+        Una sola llamada para todo el mercado. Ojo: `api.binance.com` responde 451 a este
+        endpoint desde algunos países, y por eso `_get` prueba también el espejo público.
+        """
+        datos = _get("/api/v3/ticker/24hr", {})
+        if not isinstance(datos, list):
+            raise RuntimeError("Binance no devolvió la lista de precios de 24 horas.")
+        pares = [d for d in datos if d.get("symbol", "").endswith("USDT")]
+        bases = frozenset(d["symbol"][:-4] for d in pares)
+        buenos = []
+        for d in pares:
+            base = d["symbol"][:-4]
+            if base in ESTABLES or _es_apalancado(base, bases):
+                continue
+            try:
+                volumen = float(d["quoteVolume"])
+                if _parece_estable(float(d["lastPrice"]), float(d["priceChangePercent"])):
+                    continue
+            except (KeyError, TypeError, ValueError):
+                continue
+            buenos.append((volumen, d["symbol"]))
+        # Desempate por símbolo: dos tandas iguales tienen que dar el mismo universo, porque
+        # esto acaba alimentando un backtest y uno que no se puede repetir no vale nada.
+        buenos.sort(key=lambda x: (-x[0], x[1]))
+        return tuple(sim for _, sim in buenos[:limite])

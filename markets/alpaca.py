@@ -168,6 +168,43 @@ class AlpacaMarket(Market):
                        f"Las velas que ves son las de la última sesión. {AVISO_RETRASO}")
 
 
+    def listar_activos(self, limite: int = 200) -> tuple[str, ...]:
+        """Las acciones más negociadas, ordenadas por volumen **en dólares**.
+
+        El cribador de Alpaca ordena por número de acciones, y eso asciende a las de centavos:
+        medido el 28-12-2026, FBLG movió 4,3 millones de acciones a 0,03 dólares, o sea 0,1
+        millones de dólares, y apareció por delante de NVDA, que movió 338 millones de dólares.
+        Ordenar por acciones llenaría el embudo de ruido, así que se vuelve a pedir el precio
+        y se reordena por dinero movido, que es lo que de verdad mide la liquidez.
+        """
+        datos = _get(DATOS, "/v1beta1/screener/stocks/most-actives",
+                     {"top": min(max(limite * 3, 100), 1000)})
+        simbolos = []
+        for a in datos.get("most_actives", []):
+            sim = (a.get("symbol") or "").upper()
+            if SIMBOLO_VALIDO.fullmatch(sim):
+                simbolos.append(sim)
+        if not simbolos:
+            return ()
+        por_dinero: list[tuple[float, str]] = []
+        # En tandas, porque todos los símbolos en una sola URL no caben.
+        for i in range(0, len(simbolos), 100):
+            trozo = simbolos[i:i + 100]
+            try:
+                snaps = _get(DATOS, "/v2/stocks/snapshots",
+                             {"symbols": ",".join(trozo), "feed": FEED})
+            except RuntimeError:
+                continue   # un trozo que falle no puede tumbar el universo entero
+            for sim, d in (snaps or {}).items():
+                barra = (d or {}).get("dailyBar") or {}
+                try:
+                    dinero = float(barra["c"]) * float(barra["v"])
+                except (KeyError, TypeError, ValueError):
+                    continue
+                por_dinero.append((dinero, sim))
+        por_dinero.sort(key=lambda x: (-x[0], x[1]))
+        return tuple(sim for _, sim in por_dinero[:limite])
+
 def _parsear(iso: str | None) -> datetime | None:
     if not iso:
         return None

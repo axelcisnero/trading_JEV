@@ -91,6 +91,18 @@ class Market(ABC):
     def get_price(self, symbol: str) -> float:
         """Último precio."""
 
+    def listar_activos(self, limite: int = 200) -> tuple[str, ...]:
+        """Los activos más líquidos de esta fuente, del más negociado al menos.
+
+        Para el embudo: sin esto solo se puede mirar una lista escrita a mano, y un filtro
+        estricto sobre catorce candidatos da cero casi siempre.
+
+        Devuelve una tupla vacía si la fuente no sabe listar. Vacío significa «no puedo
+        darte un universo», no «no hay nada que mirar»: quien llame tiene que notar la
+        diferencia y no quedarse callado.
+        """
+        return ()
+
     def estado_mercado(self) -> tuple[bool | None, str] | None:
         """(abierto, aviso) para mercados con horario. None si opera siempre (cripto).
 
