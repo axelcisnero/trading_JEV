@@ -177,3 +177,88 @@ def test_si_fallan_todos_los_hosts_el_error_es_entendible(monkeypatch):
     with pytest.raises(RuntimeError) as e:
         binance._get("/api/v3/klines", {})
     assert "No se pudo consultar Binance" in str(e.value)
+
+
+# ---------------------------------------------------------------- listar_activos (embudo)
+
+def _ticker(simbolo, volumen, precio="100", cambio="3.0"):
+    return {"symbol": simbolo, "quoteVolume": str(volumen),
+            "lastPrice": str(precio), "priceChangePercent": str(cambio)}
+
+
+def test_listar_activos_esta_definido_en_cada_adaptador():
+    """Regresión de un fallo real: el método se pegó al final de `alpaca.py`, que no termina
+    en la clase, y quedó como función anidada dentro de otra función. Python lo aceptó sin
+    una queja, el adaptador heredó el de la interfaz, que devuelve vacío, y el embudo se
+    quedó sin acciones en silencio."""
+    from markets.alpaca import AlpacaMarket
+    from markets.binance import BinanceMarket
+    assert BinanceMarket.listar_activos.__qualname__ == "BinanceMarket.listar_activos"
+    assert AlpacaMarket.listar_activos.__qualname__ == "AlpacaMarket.listar_activos"
+
+
+def test_las_estables_no_ocupan_presupuesto(monkeypatch):
+    """USDCUSDT es el par de más volumen de Binance y no se mueve: sería el primer
+    candidato del sistema y sería basura."""
+    datos = [_ticker("USDCUSDT", 9e9, "1.0", "0.01"), _ticker("RLUSDUSDT", 8e9, "1.0", "0.02"),
+             _ticker("BTCUSDT", 1e9)]
+    monkeypatch.setattr("markets.binance._get", lambda path, params: datos)
+    assert markets.BinanceMarket().listar_activos(10) == ("BTCUSDT",)
+
+
+def test_una_estable_nueva_cae_igual_por_como_se_comporta(monkeypatch):
+    """La lista a mano siempre va por detrás, así que hay una red: pegada a un dólar y sin
+    moverse en 24 horas."""
+    datos = [_ticker("NUEVAUSDT", 9e9, "1.0003", "0.01"), _ticker("BTCUSDT", 1e9)]
+    monkeypatch.setattr("markets.binance._get", lambda path, params: datos)
+    assert markets.BinanceMarket().listar_activos(10) == ("BTCUSDT",)
+
+
+def test_los_apalancados_caen_pero_jupiter_no(monkeypatch):
+    """Mirar solo el sufijo borraría JUP y SYRUP, que son monedas normales. El peor tipo de
+    fallo, porque nadie lo ve."""
+    datos = [_ticker("ETHDOWNUSDT", 9e9), _ticker("ADAUPUSDT", 8e9), _ticker("JUPUSDT", 7e9),
+             _ticker("SYRUPUSDT", 6e9), _ticker("ETHUSDT", 5e9), _ticker("ADAUSDT", 4e9)]
+    monkeypatch.setattr("markets.binance._get", lambda path, params: datos)
+    out = markets.BinanceMarket().listar_activos(10)
+    assert "ETHDOWNUSDT" not in out and "ADAUPUSDT" not in out
+    assert "JUPUSDT" in out and "SYRUPUSDT" in out
+
+
+def test_el_universo_sale_ordenado_y_es_repetible(monkeypatch):
+    datos = [_ticker("CCC", 5e8), _ticker("AAAUSDT", 1e9), _ticker("BBBUSDT", 1e9)]
+    monkeypatch.setattr("markets.binance._get", lambda path, params: datos)
+    assert markets.BinanceMarket().listar_activos(2) == ("AAAUSDT", "BBBUSDT")
+
+
+def test_alpaca_ordena_por_dinero_no_por_numero_de_acciones(monkeypatch):
+    """Medido el 28-12-2026: FBLG movió 4,3 millones de acciones a 0,03 dólares y salía por
+    delante de NVDA, que movió 338 millones de dólares."""
+    from markets import alpaca
+
+    def falso(base, path, params=None):
+        if "most-actives" in path:
+            return {"most_actives": [{"symbol": "FBLG"}, {"symbol": "NVDA"}]}
+        return {"FBLG": {"dailyBar": {"c": 0.032, "v": 4285655}},
+                "NVDA": {"dailyBar": {"c": 141.85, "v": 2380960}}}
+
+    monkeypatch.setattr("markets.alpaca._get", falso)
+    assert alpaca.AlpacaMarket().listar_activos(5) == ("NVDA", "FBLG")
+
+
+def test_un_trozo_que_falla_no_tumba_el_universo(monkeypatch):
+    from markets import alpaca
+
+    def falso(base, path, params=None):
+        if "most-actives" in path:
+            return {"most_actives": [{"symbol": "AAPL"}]}
+        raise RuntimeError("Alpaca respondió 500")
+
+    monkeypatch.setattr("markets.alpaca._get", falso)
+    assert alpaca.AlpacaMarket().listar_activos(5) == ()
+
+
+def test_una_fuente_que_no_sabe_listar_devuelve_vacio():
+    """Vacío quiere decir «no puedo darte un universo», no «no hay nada que mirar»."""
+    from markets.base import Market
+    assert Market.listar_activos(object(), 50) == ()
