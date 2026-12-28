@@ -94,7 +94,13 @@ def test_senal_bajista_avisa_que_no_se_puede_ir_corto(answers_compra, indicadore
          "fuerza_tendencia": {"score": 0.5}}
     d = dec.decidir(a, indicadores, filtros, perfil(), "BTCUSDT")
     assert d["accion"] == "SEÑAL BAJISTA: NO COMPRAR"
-    assert any("spot" in n for n in d["notas"])
+    # Se comprueba el significado, no la palabra: la nota decía «spot», que es jerga, y
+    # ahora dice «al contado». Lo que no puede faltar es que en cripto NO hay forma de
+    # operar la bajada y que sí se puede subir el stop si ya tienes el activo.
+    notas = " ".join(d["notas"])
+    assert "al contado" in notas
+    assert "stop" in notas
+    assert "inverso" not in d, "en cripto no hay ningún instrumento que proponer"
 
 
 def test_zona_gris_pide_revision_manual(answers_compra, indicadores, filtros):

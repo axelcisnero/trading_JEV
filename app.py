@@ -1217,6 +1217,15 @@ with tab_analizar:
                     st.markdown(f"{estilo.insignia(ok)} **{nombre}** · {detalle}")
                 for n in d["notas"]:
                     st.caption(n)
+                if d.get("inverso"):
+                    # La noticia del activo original NO viaja con el botón, y es a
+                    # propósito: una mala noticia sobre el S&P hace subir a SH, pero la
+                    # regla «sin malas noticias» la leería como un motivo para no comprarlo
+                    # y vetaría justo la operación que se aprovecha de ella. SH se analiza
+                    # con sus propias velas y sin texto prestado.
+                    st.button(f"Analizar {d['inverso']}", key=f"inv_{d['inverso']}",
+                              on_click=elegir_en_analizar,
+                              args=(d["inverso"], "alpaca", ""), width="stretch")
             with c2:
                 st.markdown("**Cómo lo ve Jev**")
                 dirn = a["direccion"]
