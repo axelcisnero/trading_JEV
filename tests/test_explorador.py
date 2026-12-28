@@ -628,3 +628,86 @@ def test_berkshire_se_resuelve_aunque_su_simbolo_lleve_punto():
     """Salió en las noticias reales del martes y se quedó fuera: BRK.B no pasa el patrón de
     símbolo, que no admite puntos. Por eso está en la tabla de alias, que va antes."""
     assert ex.resolver("Berkshire Hathaway", "", "accion") == ("BRK.B", "alpaca")
+
+
+# ---------------------------------------------------------- barrer el mercado entero
+
+class _CandidatoCriba:
+    def __init__(self, simbolo, puntaje=50.0, por_que="tendencia corta al alza", error=""):
+        self.simbolo, self.puntaje, self.por_que, self.error = simbolo, puntaje, por_que, error
+        self.fuente = "Falsa"
+
+    @property
+    def mirado(self):
+        return not self.error
+
+
+def _sin_jev(peticion):
+    class R:
+        error = ""
+        decision = {"accion": "NO OPERAR", "puntaje": 40.0}
+        answers = {}
+        contexto = None
+    R.simbolo = peticion.simbolo
+    return R()
+
+
+def test_barrer_el_mercado_solo_pregunta_por_los_finalistas(monkeypatch):
+    """Es la razón de ser del embudo: mirar doscientos y gastar veinte consultas."""
+    preguntados = []
+    monkeypatch.setattr(ex.criba, "barrer",
+                        lambda f, s, **k: ([_CandidatoCriba("AAA"), _CandidatoCriba("BBB")],
+                                           [_CandidatoCriba("CCC", 10.0)]))
+
+    def espia(peticion):
+        preguntados.append(peticion.simbolo)
+        return _sin_jev(peticion)
+
+    res = ex.barrer_mercado("binance", timeframe="1h", horizonte="horas",
+                                   perfil=dec.Perfil(), analizar=espia,
+                                   listar=lambda f, n: ["AAA", "BBB", "CCC"])
+    assert sorted(preguntados) == ["AAA", "BBB"]
+    assert "CCC" not in preguntados
+    assert res.de_mercado is True
+
+
+def test_el_barrido_dice_cuantos_miro_y_cuantos_consulto(monkeypatch):
+    """Si la pantalla enseña tres resultados sin decir sobre cuántos, el número engaña."""
+    monkeypatch.setattr(ex.criba, "barrer",
+                        lambda f, s, **k: ([_CandidatoCriba("AAA")], [_CandidatoCriba("BBB", 5.0)]))
+    res = ex.barrer_mercado("binance", timeframe="1h", horizonte="horas",
+                                   perfil=dec.Perfil(), analizar=_sin_jev,
+                                   listar=lambda f, n: ["AAA", "BBB"])
+    assert any("Miré 2" in a and "1" in a for a in res.avisos)
+
+
+def test_no_poder_listar_no_es_lo_mismo_que_no_haber_nada(monkeypatch):
+    """Una lista vacía por un fallo no puede presentarse como «hoy no hay nada»."""
+    res = ex.barrer_mercado("binance", timeframe="1h", horizonte="horas",
+                                   perfil=dec.Perfil(), listar=lambda f, n: [])
+    assert res.error and "no pude preguntarlo" in res.error.lower()
+
+
+def test_un_fallo_al_listar_se_cuenta_no_se_traga(monkeypatch):
+    def revienta(f, n):
+        raise RuntimeError("Binance respondió 451")
+    res = ex.barrer_mercado("binance", timeframe="1h", horizonte="horas",
+                                   perfil=dec.Perfil(), listar=revienta)
+    assert "451" in res.error
+
+
+def test_los_que_no_se_pudieron_mirar_se_dicen_aparte(monkeypatch):
+    """No pinta mal y no se supo son cosas distintas, y confundirlas es optimismo."""
+    monkeypatch.setattr(ex.criba, "barrer",
+                        lambda f, s, **k: ([_CandidatoCriba("AAA")],
+                                           [_CandidatoCriba("ROTO", -1.0, error="sin velas")]))
+    res = ex.barrer_mercado("binance", timeframe="1h", horizonte="horas",
+                                   perfil=dec.Perfil(), analizar=_sin_jev,
+                                   listar=lambda f, n: ["AAA", "ROTO"])
+    assert any("no se pudieron mirar" in a and "no se supo" in a for a in res.avisos)
+
+
+def test_una_fuente_que_no_existe_se_dice_claro():
+    res = ex.barrer_mercado("inventada", timeframe="1h", horizonte="horas",
+                                   perfil=dec.Perfil())
+    assert "inventada" in res.error
