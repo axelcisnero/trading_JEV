@@ -90,10 +90,13 @@ def test_en_ningun_sitio_se_confunde_la_claridad_con_ganar():
     """El malentendido más caro: un 34 % de claridad leído como «34 % de posibilidades de
     que salga bien». Mide lo nítida que fue la lectura, no si la operación gana."""
     fuente = pathlib.Path("app.py").read_text(encoding="utf-8")
-    i = fuente.index("lo ve con una claridad")
-    aviso = fuente[i:i + 700]
-    assert "NO las" in aviso and "posibilidades de ganar" in aviso, \
+    assert "NO las " in fuente and "posibilidades de ganar" in fuente, \
         "falta el aviso de que la claridad no es la probabilidad de ganar"
+    # Y UNA sola vez. El aviso ya existía al final del panel, cinco barras por debajo del
+    # número que matiza; al traerlo junto al número quedaron dos diciendo lo mismo. Repetir
+    # una advertencia la convierte en ruido, que es justo lo contrario de lo que se busca.
+    assert fuente.count("posibilidades de ganar") == 1, "el aviso está duplicado"
+    assert "no si vas a ganar" not in fuente, "quedó la versión vieja del aviso"
 
 
 def test_no_queda_jerga_de_spot_ni_de_ponerse_corto():

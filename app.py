@@ -1287,7 +1287,11 @@ with tab_analizar:
                 # «34 % de posibilidades de que salga bien». La claridad mide lo nítida que
                 # fue la lectura, no si la operación gana. El tablero ya lo avisaba en su
                 # pestaña; aquí, que es donde se decide, no lo decía nadie.
-                st.caption("Ojo: la claridad dice lo nítida que fue la lectura, NO las "
+                # Este aviso ya existía, pero al FINAL del panel, cinco barras por debajo
+                # del número que matiza: leías «claridad 34 %» arriba y te enterabas abajo,
+                # si llegabas. Aquí está pegado al número, y de paso dice lo que faltaba:
+                # que una lectura clarísima puede salir mal igual.
+                st.caption("Ojo: la claridad dice qué tan nítidos son los datos, NO las "
                            "posibilidades de ganar. Una lectura muy clara puede salir mal.")
                 # El rótulo dice cómo se lee la barra, no cómo va la cosa ahora mismo: a 4%
                 # la «probabilidad de que suba» no está empujando nada, así que llamar al
@@ -1311,7 +1315,6 @@ with tab_analizar:
                     for k, et in frenos:
                         v = a[k]["noul"]
                         st.progress(v, text=f"{et}: {v:.0%} ({nivel(v)})")
-                st.caption("La claridad dice qué tan nítidos son los datos, no si vas a ganar.")
 
         with st.expander("El mercado ahora", expanded=d["accion"] == "COMPRAR"):
             ind = r["ind"]
