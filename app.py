@@ -12,6 +12,7 @@ import streamlit.components.v1 as components
 import auth
 import chart
 import chat as asistente
+import cftc
 import config
 import decision as dec
 import documentos
@@ -1235,6 +1236,25 @@ with tab_analizar:
                         help="Menos de 30 = muy vendido. Más de 70 = muy comprado.")
             m[2].metric("Volatilidad (ATR)", f"{ind['atr_pct']} %")
             m[3].metric("Últimas 24 velas", f"{ind['variacion_ultimas_24_velas_pct']} %")
+
+            # El posicionamiento NO se enseña nunca sin su fecha: el informe sale los viernes
+            # y refleja el martes anterior, así que puede tener diez días. Un número de hace
+            # diez días presentado como de hoy es peor que no enseñar ninguno.
+            if cftc.hay_cobertura(r["simbolo"]):
+                try:
+                    pos = cftc.posicion_de(r["simbolo"])
+                except cftc.SinRespuesta as e:
+                    # «No pude preguntar» no se calla: callarlo lo volvería «no hay nada raro».
+                    st.caption(f"No pude consultar el posicionamiento de la CFTC: "
+                               f"{config.redact(str(e))}")
+                    pos = None
+                if pos is not None:
+                    st.caption(f"**Grandes especuladores:** {pos.como_texto()}. "
+                               f"Es lo que apuestan en el futuro de {pos.contrato.split(' - ')[0]}, "
+                               "no en este activo exacto.")
+            else:
+                st.caption("La CFTC no publica posicionamiento de este activo. No es que estén "
+                           "igualados: es que no hay informe.")
 
         with st.expander("Detalle técnico"):
             st.caption(f"Respuesta de Jev desde "

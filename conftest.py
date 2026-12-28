@@ -75,6 +75,20 @@ def sin_red(monkeypatch):
     monkeypatch.setattr(socket, "getaddrinfo", resolver)
 
 
+@pytest.fixture(autouse=True)
+def sin_cftc(monkeypatch):
+    """Ninguna prueba consulta la CFTC de verdad, igual que con el mercado y Jev.
+
+    Por defecto responde «este activo no tiene informe», que es el caso de la mayoría. La
+    prueba que quiera un dato concreto parchea `cftc._pedir` ella misma.
+    """
+    import cftc
+    cftc.limpiar_cache()
+    monkeypatch.setattr(cftc, "_pedir", lambda contrato: None)
+    yield
+    cftc.limpiar_cache()
+
+
 @pytest.fixture
 def answers_compra() -> dict:
     """Respuestas de Jev que cumplen todas las reglas del perfil Normal."""
