@@ -133,3 +133,54 @@ def test_lo_reproducido_va_a_otra_bitacora(tmp_path, monkeypatch):
     assert journal.listar().empty, "una reproducción se coló en la bitácora de Axel"
     with journal.en_otra_bitacora(tmp_path / "repro.db"):
         assert set(journal.listar().simbolo) == {"AAPL"}
+
+
+def test_lo_reproducido_se_fecha_en_su_dia_no_hoy(tmp_path, monkeypatch):
+    """Dos fallos mudos que dejaron 78 decisiones guardadas y CERO evaluables.
+
+    El evaluador mira las velas POSTERIORES a la fecha anotada. Con la de hoy buscaría
+    velas que aún no existen, y no da ningún error: solo deja de resolver, para siempre.
+    """
+    import config
+    monkeypatch.setattr(config, "JOURNAL_DB", str(tmp_path / "v.db"))
+
+    class R:
+        decision = {"accion": "COMPRAR", "puntaje": 60, "confianza": 0.7,
+                    "entrada": 10.0, "stop": 9.0, "take_profit": 12.0, "cantidad": 1.0}
+        answers, tipo_activo = {}, "accion"
+
+    class C:
+        simbolo, descartado, resultado = "AAPL", "", R()
+
+    rep = reproducir.Reproduccion(
+        dia=reproducir.Dia(date(2026, 12, 14), datetime(2026, 12, 14, 7, 20)),
+        candidatos=[C()])
+    reproducir.guardar(rep, tmp_path / "r.db")
+    with journal.en_otra_bitacora(tmp_path / "r.db"):
+        fila = journal.listar().iloc[0]
+    assert fila.fecha.startswith("2026-12-14"), "se fechó hoy en vez de su día"
+
+
+def test_lo_reproducido_dice_de_que_bolsa_es(tmp_path, monkeypatch):
+    """El otro fallo mudo: sin esto, el evaluador le pide NVDA a Binance.
+
+    Y la clave se llama `tipo_de_activo`, no `tipo_activo`. Un guion bajo de diferencia
+    entre evaluar 78 decisiones y evaluar cero.
+    """
+    import config
+    monkeypatch.setattr(config, "JOURNAL_DB", str(tmp_path / "v.db"))
+
+    class R:
+        decision = {"accion": "COMPRAR", "puntaje": 60, "confianza": 0.7,
+                    "entrada": 10.0, "stop": 9.0, "take_profit": 12.0, "cantidad": 1.0}
+        answers, tipo_activo = {}, "accion"
+
+    class C:
+        simbolo, descartado, resultado = "NVDA", "", R()
+
+    rep = reproducir.Reproduccion(
+        dia=reproducir.Dia(date(2026, 12, 14), datetime(2026, 12, 14, 7, 20)),
+        candidatos=[C()])
+    reproducir.guardar(rep, tmp_path / "r.db")
+    with journal.en_otra_bitacora(tmp_path / "r.db"):
+        assert journal.para_evaluar()[0]["tipo_de_activo"] == "accion"
