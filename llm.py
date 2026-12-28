@@ -13,6 +13,7 @@ también lee texto. Por eso todo lo de aquí es opcional de verdad y no un requi
 """
 from __future__ import annotations
 
+import io
 import json
 import re
 from dataclasses import dataclass, field
@@ -322,6 +323,75 @@ def _normalizar(d: dict) -> dict:
     }
 
 
+#: El lado largo al que se amplía una captura pequeña antes de mandarla.
+#:
+#: Sale de medirlo con la página A2 del Wall Street Journal que le llega a Axel por WhatsApp,
+#: no de una estimación. WhatsApp aplasta un periódico de formato sábana a 473x1024 píxeles, y
+#: a ese tamaño el modelo no saca NADA: devuelve una lista vacía, indistinguible de «hoy no
+#: había noticias». Ampliada, saca Icahn Enterprises, CVR Energy y la rebaja de sus bonos a
+#: basura por S&P, que estaban ahí desde el principio.
+#:
+#: Midiendo el lado largo, dos pasadas por tamaño para no confundir ruido con señal:
+#:
+#: | lado largo | activos   | tokens |
+#: |------------|-----------|--------|
+#: | sin tocar  | 0, 0      |  2.359 |
+#: | 1568       | 2, 3      |  3.186 |
+#: | **2400**   | **6, 6**  |  5.170 |
+#: | 3072       | 6, 6      |  5.686 |
+#:
+#: 2400 es donde deja de mejorar: 3072 encuentra lo mismo y gasta un 10 % más. Por eso el
+#: número es 2400 y no «lo más grande que quepa». La diferencia entre no leer nada y leerlo
+#: todo es medio milésimo de dólar por captura, así que el coste no es razón para no hacerlo.
+LADO_LARGO_OBJETIVO = 2400
+#: Y este es el suelo: por debajo no se amplía nada.
+#:
+#: Una miniatura, un icono o un adjunto de 4x4 píxeles no esconde ninguna página de
+#: periódico, así que agrandarlo no recupera letra: inventa píxeles y cuesta tokens. Sin este
+#: suelo, un PNG de 76 bytes se convertía en una imagen de 2400x2400.
+MINIMO_PARA_AMPLIAR = 500
+#: La calidad JPEG con la que se guarda lo ampliado.
+#:
+#: 80 y no 92, y el motivo importa: al ampliar, los píxeles nuevos son interpolados, así que
+#: guardarlos con mucha calidad engorda el fichero sin añadir detalle que no existe. Con 92,
+#: las 25 capturas de una mañana de Axel sumaban 12,41 MB y se pasaban del tope total, o sea
+#: que el arreglo de leer periódicos habría empezado a tirar capturas. Con 80 pesan 8,43 MB
+#: (30 % de margen) y la página del WSJ se sigue leyendo igual.
+CALIDAD_AMPLIADA = 80
+
+
+def ampliar_si_hace_falta(imagen: bytes) -> bytes:
+    """Agranda una captura pequeña para que su letra pequeña se pueda leer.
+
+    Solo amplía, y solo lo que vale la pena. Una captura que ya llega grande se devuelve
+    intacta (reducirla perdería justo lo que hace falta), y una miniatura también (ampliarla
+    no recupera letra que no está, solo cuesta tokens).
+
+    Nunca lanza. Si Pillow no está, si la imagen no se deja abrir o si al ampliarla se pasa
+    del tope de peso, se devuelve la original: que no se lea bien es malo, pero que se caiga
+    el análisis entero por una captura es peor.
+    """
+    try:
+        from PIL import Image
+    except ImportError:
+        return imagen
+    try:
+        with Image.open(io.BytesIO(imagen)) as im:
+            largo = max(im.width, im.height)
+            if largo >= LADO_LARGO_OBJETIVO or largo < MINIMO_PARA_AMPLIAR:
+                return imagen        # ya se lee, o es demasiado pequeña para esconder texto
+            factor = LADO_LARGO_OBJETIVO / largo
+            grande = im.convert("RGB").resize(
+                (round(im.width * factor), round(im.height * factor)), Image.LANCZOS)
+            buf = io.BytesIO()
+            grande.save(buf, "JPEG", quality=CALIDAD_AMPLIADA)
+    except Exception:
+        return imagen
+    salida = buf.getvalue()
+    # Ampliar no puede saltarse el tope que protege la llamada.
+    return salida if len(salida) <= MAXIMO_POR_IMAGEN else imagen
+
+
 def preparar_imagenes(imagenes: list[bytes] | None) -> tuple[list[bytes], str]:
     """Las capturas listas para mandar: validadas y acotadas en número, más un aviso.
 
@@ -346,6 +416,11 @@ def preparar_imagenes(imagenes: list[bytes] | None) -> tuple[list[bytes], str]:
         utiles = utiles[-MAXIMO_IMAGENES:]
     for i in utiles:
         validar_imagen(i)                 # valida antes de gastar una llamada
+    # Y después de validar, se amplían las pequeñas: una página de periódico que llega
+    # aplastada por WhatsApp no se lee, y el fallo es mudo (devuelve vacío, que parece «hoy
+    # no pasa nada»). Va después de validar para que una imagen rota no llegue aquí, y antes
+    # del peso total para que lo que se pesa sea lo que de verdad se manda.
+    utiles = [ampliar_si_hace_falta(i) for i in utiles]
 
     # El peso total, que es distinto del peso de cada una: veinticinco capturas legales de
     # medio mega cada una pasan todas las comprobaciones de arriba y hunden la llamada.

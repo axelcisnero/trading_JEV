@@ -704,13 +704,44 @@ def test_el_limite_de_pixeles_para_las_que_mienten(ancho, alto):
 # --------------------------------------------------- el peso total de la petición
 
 def _png_pesado(kb: int) -> bytes:
-    """Un PNG válido rellenado hasta pesar lo que se pida."""
+    """Un PNG que pesa DE VERDAD, no rellenado con ceros.
+
+    Antes se rellenaba con `b"\x00"` hasta el tamaño pedido, y funcionó mientras los bytes
+    viajaban intactos. Desde que las capturas pequeñas se amplían, la imagen se vuelve a
+    guardar y ese relleno falso desaparece: el fixture pesaba 600 KB y llegaba al tope como
+    30 KB, así que la prueba del peso total dejó de probar nada.
+
+    Con ruido el peso es real: ni PNG ni JPEG pueden comprimirlo, así que sobrevive a
+    cualquier reempaquetado, que es justo lo que tiene que hacer una captura de verdad.
+    """
     import io
+    import os
     from PIL import Image
+    lado = 900
     b = io.BytesIO()
-    Image.new("RGB", (900, 900)).save(b, "PNG")
+    Image.frombytes("RGB", (lado, lado), os.urandom(lado * lado * 3)).save(b, "PNG")
     crudo = b.getvalue()
     return crudo + b"\x00" * max(0, kb * 1024 - len(crudo))
+
+
+def _captura_de_movil() -> bytes:
+    """Una captura como las de Axel: 1152x2048, con zonas planas, como cualquier pantalla.
+
+    Distinta de `_png_pesado`, que es ruido puro a propósito. El ruido no se comprime, así
+    que sirve para probar los topes de peso pero exagera lo que pesa una captura real: una
+    pantalla de móvil tiene fondos lisos y se comprime bien. Usar ruido aquí haría que una
+    mañana normal de Axel pareciera pasarse del tope cuando no se pasa.
+    """
+    import io
+    from PIL import Image, ImageDraw
+    im = Image.new("RGB", (1152, 2048), "#101010")
+    d = ImageDraw.Draw(im)
+    for n in range(40):
+        y = 40 + n * 48
+        d.rectangle([60, y, 60 + (n % 7) * 140 + 180, y + 26], fill="#d8d8d8")
+    b = io.BytesIO()
+    im.save(b, "PNG")
+    return b.getvalue()
 
 
 def test_el_peso_total_tambien_tiene_tope_no_solo_el_de_cada_una():
@@ -731,7 +762,10 @@ def test_al_recortar_por_peso_se_sueltan_las_mas_viejas():
     viejas = [_png_pesado(600) for _ in range(20)]
     nueva = _png_pesado(10)
     utiles, _ = llm.preparar_imagenes(viejas + [nueva])
-    assert utiles[-1] == nueva, "la recién pegada no se tira nunca"
+    # Se compara con la versión ampliada, no con los bytes crudos: desde que las capturas
+    # pequeñas se agrandan, lo que sale de aquí ya no son los bytes que entraron. Lo que la
+    # prueba vigila sigue siendo lo mismo: la última que pegó Axel no se tira nunca.
+    assert utiles[-1] == llm.ampliar_si_hace_falta(nueva), "la recién pegada no se tira nunca"
 
 
 def test_las_22_capturas_reales_de_axel_pasan_sin_aviso():
@@ -740,9 +774,9 @@ def test_las_22_capturas_reales_de_axel_pasan_sin_aviso():
     Sus capturas son pantallazos de móvil de ~190 KB; 22 suman 2,3 MB y tienen que pasar
     limpias, sin recorte y sin aviso.
     """
-    utiles, aviso = llm.preparar_imagenes([_png_pesado(190)] * 22)
+    utiles, aviso = llm.preparar_imagenes([_captura_de_movil() for _ in range(22)])
     assert len(utiles) == 22
-    assert aviso == ""
+    assert aviso == "", "una mañana normal suya no puede perder capturas"
 
 
 def test_el_consejo_del_aviso_no_contradice_a_lo_que_hace_el_codigo():
@@ -758,7 +792,7 @@ def test_una_sola_imagen_enorme_no_se_queda_en_cero():
     valide `validar_imagen`, que para eso está el tope por imagen."""
     sola = _png_pesado(200)
     utiles, _ = llm.preparar_imagenes([sola])
-    assert utiles == [sola]
+    assert len(utiles) == 1, "con una sola captura nunca se devuelve la lista vacía"
 
 
 def test_la_explicacion_no_dice_que_no_hay_noticias_cuando_si_las_hay(monkeypatch):
