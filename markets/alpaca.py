@@ -21,7 +21,7 @@ import pandas as pd
 import requests
 
 import config
-from markets.base import Market, minutos, validar_reglas
+from markets.base import Market, minutos, recortar_hasta, validar_reglas
 
 DATOS = "https://data.alpaca.markets"
 #: El horario y la ficha del activo viven en la API de trading. Paper y real responden lo mismo
@@ -90,11 +90,23 @@ HUECOS_INTRADIA = 6
 HUECOS_DIARIO = 2        # festivos y fines de semana
 
 
-def _desde(timeframe: str, limit: int) -> str:
-    """Fecha de inicio para juntar `limit` velas, en el formato que pide Alpaca (RFC-3339)."""
+def _como_utc(cuando) -> datetime:
+    """Un datetime en UTC con zona, venga como venga. Alpaca pide RFC-3339."""
+    d = cuando if isinstance(cuando, datetime) else datetime.fromisoformat(str(cuando))
+    return d.astimezone(timezone.utc) if d.tzinfo else d.replace(tzinfo=timezone.utc)
+
+
+def _desde(timeframe: str, limit: int, hasta=None) -> str:
+    """Fecha de inicio para juntar `limit` velas, en el formato que pide Alpaca (RFC-3339).
+
+    Con `hasta` se cuenta hacia atrás desde ESA fecha, no desde hoy. Contar desde hoy para
+    reproducir un día de hace dos semanas pediría una ventana que empieza demasiado tarde y
+    devolvería muchas menos velas de las que hacen falta, sin avisar de nada.
+    """
     periodo = minutos(timeframe)
     holgura = HUECOS_INTRADIA if periodo < 1440 else HUECOS_DIARIO
-    inicio = datetime.now(timezone.utc) - timedelta(minutes=periodo * limit * holgura)
+    fin = datetime.now(timezone.utc) if hasta is None else _como_utc(hasta)
+    inicio = fin - timedelta(minutes=periodo * limit * holgura)
     # Alpaca no tiene datos anteriores a 2016 y rechaza fechas absurdas.
     inicio = max(inicio, datetime(2016, 1, 4, tzinfo=timezone.utc))
     return inicio.strftime("%Y-%m-%dT%H:%M:%SZ")
@@ -108,11 +120,16 @@ class AlpacaMarket(Market):
     mapa_temporalidades = {"15m": "15Min", "1h": "1Hour", "4h": "4Hour",
                            "1d": "1Day", "1w": "1Week", "1M": "1Month"}
 
-    def get_candles(self, symbol: str, timeframe: str = "4h", limit: int = 300) -> pd.DataFrame:
-        datos = _get(DATOS, f"/v2/stocks/{_simbolo(symbol)}/bars",
-                     {"timeframe": self.tf_api(timeframe), "limit": limit,
-                      "start": _desde(timeframe, limit),
-                      "feed": FEED, "adjustment": "split", "sort": "desc"})
+    def get_candles(self, symbol: str, timeframe: str = "4h", limit: int = 300,
+                    hasta=None) -> pd.DataFrame:
+        params = {"timeframe": self.tf_api(timeframe), "limit": limit,
+                  "start": _desde(timeframe, limit, hasta),
+                  "feed": FEED, "adjustment": "split", "sort": "desc"}
+        if hasta is not None:
+            # Igual que en Binance: se pide el corte Y se recorta después, porque el
+            # parámetro de la API incluye la vela que está a medio formar.
+            params["end"] = _como_utc(hasta).strftime("%Y-%m-%dT%H:%M:%SZ")
+        datos = _get(DATOS, f"/v2/stocks/{_simbolo(symbol)}/bars", params)
         barras = datos.get("bars") or []
         if not barras:
             raise RuntimeError(
@@ -123,7 +140,8 @@ class AlpacaMarket(Market):
         df = df.rename(columns={"o": "open", "h": "high", "l": "low", "c": "close", "v": "volume"})
         # Se piden en orden descendente (las más recientes primero, que es lo que importa
         # cuando hay menos historia de la que se pidió) y se devuelven ascendentes.
-        return df[["time", "open", "high", "low", "close", "volume"]].set_index("time").sort_index()
+        df = df[["time", "open", "high", "low", "close", "volume"]].set_index("time").sort_index()
+        return recortar_hasta(df, hasta, timeframe)
 
     def get_price(self, symbol: str) -> float:
         datos = _get(DATOS, f"/v2/stocks/{_simbolo(symbol)}/trades/latest", {"feed": FEED})

@@ -7,7 +7,7 @@ from decimal import Decimal
 import pandas as pd
 import requests
 
-from markets.base import Market, validar_reglas
+from markets.base import Market, recortar_hasta, validar_reglas
 
 # Si api.binance.com falla, se usa el espejo público de datos de mercado.
 BASES = ["https://api.binance.com", "https://data-api.binance.vision"]
@@ -79,15 +79,24 @@ class BinanceMarket(Market):
     # Binance usa estos mismos códigos, así que el mapeo es directo.
     mapa_temporalidades = {"15m": "15m", "1h": "1h", "4h": "4h", "1d": "1d", "1w": "1w", "1M": "1M"}
 
-    def get_candles(self, symbol: str, timeframe: str = "4h", limit: int = 300) -> pd.DataFrame:
-        raw = _get("/api/v3/klines", {"symbol": symbol.upper(),
-                                      "interval": self.tf_api(timeframe),
-                                      "limit": limit})
+    def get_candles(self, symbol: str, timeframe: str = "4h", limit: int = 300,
+                    hasta=None) -> pd.DataFrame:
+        params = {"symbol": symbol.upper(), "interval": self.tf_api(timeframe), "limit": limit}
+        if hasta is not None:
+            # Se le pide a Binance que no mande nada posterior, y AUN ASÍ se recorta abajo:
+            # `endTime` incluye la vela que contiene ese instante, que es justo la que está a
+            # medio formar. Fiarse solo del parámetro dejaría entrar el futuro por la puerta
+            # de atrás, sin que nada se queje.
+            corte = pd.Timestamp(hasta)
+            corte = corte.tz_convert("UTC").tz_localize(None) if corte.tzinfo else corte
+            params["endTime"] = int(corte.timestamp() * 1000)
+        raw = _get("/api/v3/klines", params)
         df = pd.DataFrame(raw, columns=_COLS_KLINES)
         for c in ["open", "high", "low", "close", "volume"]:
             df[c] = df[c].astype(float)
         df["time"] = pd.to_datetime(df["open_time"], unit="ms")
-        return df[["time", "open", "high", "low", "close", "volume"]].set_index("time")
+        df = df[["time", "open", "high", "low", "close", "volume"]].set_index("time")
+        return recortar_hasta(df, hasta, timeframe)
 
     def get_price(self, symbol: str) -> float:
         return float(_get("/api/v3/ticker/price", {"symbol": symbol.upper()})["price"])

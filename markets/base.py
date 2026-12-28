@@ -42,14 +42,53 @@ TEMPORALIDADES: dict[str, Temporalidad] = {
 }
 
 
+def minutos(clave: str) -> int:
+    return TEMPORALIDADES[clave].minutos
+
+
+def cierre_de_cada_vela(indice, timeframe: str):
+    """Cuándo cierra cada vela, exacto.
+
+    No se suman minutos a ojo: un mes no dura 43.200 minutos todos los meses, y equivocarse
+    por poco aquí deja pasar una vela que todavía se está formando, que es justo lo que no
+    puede pasar (ver `recortar_hasta`).
+    """
+    import pandas as pd
+
+    if timeframe == "1M":
+        return indice + pd.offsets.MonthBegin(1)
+    return indice + pd.Timedelta(minutes=minutos(timeframe))
+
+
+def recortar_hasta(df, hasta, timeframe: str):
+    """Solo las velas que YA HABÍAN CERRADO en `hasta`. Para reproducir un día pasado.
+
+    Esta función es la que impide mirar el futuro, y por eso tira la vela que está a medio
+    formar en vez de quedársela.
+
+    El motivo es que una vela OHLC no guarda el orden de lo que pasó dentro. La vela de 4
+    horas que contiene el momento de la decisión ya conoce el máximo y el mínimo de esas
+    cuatro horas, incluidas las que todavía no han ocurrido. Usarla no es un error pequeño:
+    es contarle al sistema cómo acaba la película. Y el resultado de esa trampa no es un
+    backtest malo, es uno **bueno y falso**, que anima a operar con dinero de verdad.
+
+    `hasta` en UTC. Si viene con zona horaria se pasa a UTC y se le quita, que es como
+    vienen los índices de las dos fuentes.
+    """
+    import pandas as pd
+
+    if hasta is None:
+        return df
+    corte = pd.Timestamp(hasta)
+    corte = corte.tz_convert("UTC").tz_localize(None) if corte.tzinfo else corte
+    return df[cierre_de_cada_vela(df.index, timeframe) <= corte]
+
+
 def etiquetas(claves: tuple[str, ...] | None = None) -> dict[str, str]:
     """{etiqueta para la pantalla: clave canónica}, lista para un selectbox."""
     claves = claves or tuple(TEMPORALIDADES)
     return {TEMPORALIDADES[c].etiqueta: c for c in claves}
 
-
-def minutos(clave: str) -> int:
-    return TEMPORALIDADES[clave].minutos
 
 
 class Market(ABC):
@@ -80,8 +119,14 @@ class Market(ABC):
     # -- datos --
 
     @abstractmethod
-    def get_candles(self, symbol: str, timeframe: str = "4h", limit: int = 300) -> pd.DataFrame:
-        """Velas OHLCV, la más reciente al final."""
+    def get_candles(self, symbol: str, timeframe: str = "4h", limit: int = 300,
+                    hasta=None) -> pd.DataFrame:
+        """Velas OHLCV, la más reciente al final.
+
+        Con `hasta` (un datetime en UTC) devuelve el mercado **tal como se veía entonces**:
+        solo las velas que ya habían cerrado. Es lo que permite reproducir un día pasado sin
+        mirar el futuro. Ver `recortar_hasta`.
+        """
 
     @abstractmethod
     def get_rules(self, symbol: str) -> dict:

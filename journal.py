@@ -1,5 +1,6 @@
 """Bitácora en SQLite: cada decisión y su resultado real, para medir si el sistema funciona."""
 import json
+import contextlib
 import sqlite3
 from datetime import datetime
 
@@ -51,8 +52,30 @@ COLUMNAS_NUEVAS = {
 }
 
 
+#: A dónde escribe ahora mismo la bitácora. `None` = la de verdad, la de Axel.
+#: Se cambia solo con `en_otra_bitacora`, nunca a mano.
+_ruta: str | None = None
+
+
+@contextlib.contextmanager
+def en_otra_bitacora(ruta):
+    """Escribe en otro archivo mientras dure el bloque.
+
+    Existe para que reproducir días pasados no deje sus decisiones mezcladas con las que
+    Axel tomó de verdad. Una reproducción no es una decisión suya: nadie la confirmó, nadie
+    arriesgó nada, y contarla en su historial sería inflarlo con operaciones que no hizo.
+    """
+    global _ruta
+    anterior = _ruta
+    _ruta = str(ruta)
+    try:
+        yield
+    finally:
+        _ruta = anterior
+
+
 def _conn():
-    c = sqlite3.connect(config.JOURNAL_DB)
+    c = sqlite3.connect(_ruta or config.JOURNAL_DB)
     c.execute(SCHEMA)
     tiene = {f[1] for f in c.execute("PRAGMA table_info(decisiones)")}
     for col, tipo in COLUMNAS_NUEVAS.items():
