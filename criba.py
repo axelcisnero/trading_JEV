@@ -16,8 +16,10 @@ el único sitio donde se decide, y se aplican después, intactas.
 """
 from __future__ import annotations
 
+from concurrent.futures import ThreadPoolExecutor, as_completed
 from dataclasses import dataclass, field
 
+import config
 import indicators
 
 #: Lo que aporta cada señal al puntaje. Suman 100 entre todas.
@@ -120,3 +122,45 @@ def cribar(resumenes: dict[str, dict], fuentes: dict[str, str] | None = None,
 def resumir_velas(df) -> dict:
     """`indicators.summarize()` envuelto, para que el que llama no importe indicators."""
     return indicators.summarize(df)
+
+
+#: Cuántas velas se piden a la vez al cribar. Es la etapa barata: solo pide velas, pero son
+#: cientos de peticiones y hay que no tumbar la API de nadie.
+A_LA_VEZ = 8
+
+
+def barrer(fuente, simbolos, *, timeframe: str, finalistas: int,
+           velas: int = 300, al_avanzar=None, traer=None) -> tuple[list, list]:
+    """Mira los activos de una fuente y devuelve `(finalistas, descartados)`.
+
+    Esta es la etapa barata del embudo: pide velas y calcula indicadores, que es código puro.
+    **No llama a Jev ni al asistente**, y por eso se puede permitir mirar cientos.
+
+    Un activo que falle al pedir velas se queda con su motivo y aparece en los descartados;
+    no tumba la tanda ni se disfraza de puntaje bajo. Con cientos de peticiones, que una
+    falle es lo normal, no la excepción.
+    """
+    traer = traer or (lambda s: fuente.get_candles(s, timeframe, velas))
+    nombre = getattr(fuente, "nombre", "")
+    resumenes: dict[str, dict | str] = {}
+    hechos = 0
+    if al_avanzar:
+        al_avanzar(0, len(simbolos))
+
+    def trabajo(simbolo: str):
+        return simbolo, resumir_velas(traer(simbolo))
+
+    with ThreadPoolExecutor(max_workers=max(1, min(A_LA_VEZ, len(simbolos) or 1))) as pool:
+        futuros = {pool.submit(trabajo, s): s for s in simbolos}
+        for f in as_completed(futuros):
+            simbolo = futuros[f]
+            try:
+                _, resumen = f.result()
+                resumenes[simbolo] = resumen
+            except Exception as e:            # noqa: BLE001 - se reporta, no se traga
+                resumenes[simbolo] = config.redact(str(e)) or "no se pudieron leer sus velas"
+            hechos += 1
+            if al_avanzar:
+                al_avanzar(hechos, len(simbolos))
+
+    return cribar(resumenes, {s: nombre for s in simbolos}, finalistas=finalistas)

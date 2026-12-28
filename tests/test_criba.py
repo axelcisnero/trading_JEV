@@ -67,3 +67,59 @@ def test_la_criba_no_conoce_las_reglas_de_decision():
 def test_el_motivo_se_puede_enseñar():
     c = criba.cribar({"X": resumen(impulso=False)}, finalistas=1)[0][0]
     assert "tendencia corta al alza" in c.por_que and "impulso al alza" not in c.por_que
+
+
+# ------------------------------------------------------------------- el barrido
+
+class FuenteFalsa:
+    nombre = "Falsa"
+
+    def __init__(self, rotos=()):
+        self.rotos = set(rotos)
+        self.pedidos = []
+
+    def get_candles(self, simbolo, timeframe, velas):
+        self.pedidos.append(simbolo)
+        if simbolo in self.rotos:
+            raise RuntimeError("sin velas para " + simbolo)
+        return simbolo
+
+
+def _resumen_por_simbolo(simbolo):
+    # Cuanto antes en el abecedario, mejor puntaje, para poder comprobar el orden.
+    bueno = simbolo < "M"
+    return resumen(corta=bueno, larga=bueno, impulso=bueno)
+
+
+def test_el_barrido_mira_todo_y_devuelve_los_mejores(monkeypatch):
+    monkeypatch.setattr(criba, "resumir_velas", _resumen_por_simbolo)
+    f = FuenteFalsa()
+    fin, desc = criba.barrer(f, ["AAA", "BBB", "YYY", "ZZZ"], timeframe="1h", finalistas=2)
+    assert [c.simbolo for c in fin] == ["AAA", "BBB"]
+    assert sorted(c.simbolo for c in desc) == ["YYY", "ZZZ"]
+    assert sorted(f.pedidos) == ["AAA", "BBB", "YYY", "ZZZ"]
+
+
+def test_un_activo_roto_no_tumba_la_tanda(monkeypatch):
+    """Con cientos de peticiones, que una falle es lo normal, no la excepción."""
+    monkeypatch.setattr(criba, "resumir_velas", _resumen_por_simbolo)
+    fin, desc = criba.barrer(FuenteFalsa(rotos=["BBB"]), ["AAA", "BBB", "CCC"],
+                             timeframe="1h", finalistas=3)
+    assert [c.simbolo for c in fin] == ["AAA", "CCC"]
+    roto = next(c for c in desc if c.simbolo == "BBB")
+    assert roto.mirado is False and "sin velas" in roto.por_que
+
+
+def test_el_barrido_avisa_de_su_avance(monkeypatch):
+    monkeypatch.setattr(criba, "resumir_velas", _resumen_por_simbolo)
+    avisos = []
+    criba.barrer(FuenteFalsa(), ["AAA", "BBB"], timeframe="1h", finalistas=1,
+                 al_avanzar=lambda hechos, total: avisos.append((hechos, total)))
+    assert avisos[0] == (0, 2) and avisos[-1] == (2, 2)
+
+
+def test_la_etapa_barata_no_llama_a_jev_ni_al_asistente():
+    """Es la razón de existir del módulo: mirar cientos sin gastar una llamada."""
+    fuente = open(criba.__file__, encoding="utf-8").read()
+    for prohibido in ("import jev", "import llm", "from jev", "from llm", "orchestrator"):
+        assert prohibido not in fuente
