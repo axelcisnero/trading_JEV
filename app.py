@@ -163,6 +163,13 @@ ETIQUETAS_JEV = {
     "grafico_alcista": "Tu captura es alcista",
 }
 
+#: Las que se leen al revés: barra llena es MALA noticia. Se pintan aparte porque las cinco
+#: salían idénticas y en dos de ellas larga significaba lo contrario que en las otras tres.
+#: Nada en pantalla lo decía, así que esa columna solo se podía leer si alguien te la
+#: explicaba. En `decision.puntaje` estas mismas entran invertidas, como `(1 - x)`, y hay una
+#: prueba que ata las dos cosas para que no se separen.
+FRENOS_JEV = frozenset({"noticia_negativa", "sobreextendido"})
+
 
 # ---------------- Ayudas ----------------
 
@@ -1161,11 +1168,23 @@ with tab_analizar:
                 p_long = dirn["probabilities"].get("long", 0)
                 st.markdown(f"Jev dice que **{dec.TRADUCCION.get(dirn['choice'], dirn['choice'])}**, "
                             f"y lo ve con una claridad del {dirn.get('confidence', 0):.0%}.")
+                # El rótulo dice cómo se lee la barra, no cómo va la cosa ahora mismo: a 4%
+                # la «probabilidad de que suba» no está empujando nada, así que llamar al
+                # grupo «empujan» sería decir algo que no es cierto. Lo que falta es la
+                # dirección, y eso es exactamente lo que se dice.
+                st.caption("Mejor cuanto más llena la barra")
                 st.progress(p_long, text=f"Probabilidad de que suba: {p_long:.0%}")
                 st.progress(a["fuerza_tendencia"]["score"] / 4,
                             text=f"Fuerza de la tendencia: {a['fuerza_tendencia']['score']:.1f} de 4")
                 for k, et in ETIQUETAS_JEV.items():
-                    if k in a:
+                    if k in a and k not in FRENOS_JEV:
+                        v = a[k]["noul"]
+                        st.progress(v, text=f"{et}: {v:.0%} ({nivel(v)})")
+                frenos = [(k, et) for k, et in ETIQUETAS_JEV.items()
+                          if k in a and k in FRENOS_JEV]
+                if frenos:
+                    st.caption("Mejor cuanto más vacía la barra")
+                    for k, et in frenos:
                         v = a[k]["noul"]
                         st.progress(v, text=f"{et}: {v:.0%} ({nivel(v)})")
                 st.caption("La claridad dice qué tan nítidos son los datos, no si vas a ganar.")

@@ -110,6 +110,9 @@ def texto(at) -> str:
     """Todo lo escrito en la pantalla, para buscar frases."""
     partes = [e.value for e in at.markdown] + [e.value for e in at.caption]
     partes += [e.value for e in at.title] + [e.value for e in at.error] + [e.value for e in at.info]
+    # Las barras de progreso también son texto en pantalla, y llevan los números de Jev.
+    # Se quedaban fuera, así que nada comprobaba lo que de verdad se lee en ellas.
+    partes += [e.text for e in at.progress]
     return "\n".join(str(p) for p in partes)
 
 
@@ -1387,3 +1390,69 @@ def test_leyendo_noticias_la_noticia_si_viaja(app, monkeypatch):
     at = _pulsar_explorar(caja.set_value("noticias de hoy").run())
     at = next(b for b in at.button if b.label == "Analizar ADAUSDT").click().run()
     assert at.session_state["noticia_de_explorar"] == ("ADAUSDT", "aprueban su ETF")
+
+
+# ------------------------------------------- para qué lado se lee cada barra de Jev
+
+def test_las_barras_que_frenan_son_las_que_bajan_el_puntaje():
+    """Ata el rótulo de la pantalla al cálculo, para que no se separen nunca.
+
+    En «Cómo lo ve Jev» hay dos grupos: «mejor cuanto más llena» y «mejor cuanto más vacía».
+    Si alguien añade una pregunta a Jev y olvida clasificarla, su barra cae en el grupo de las
+    que suman y se leerá justo al revés de lo que significa. Esto lo caza sin mirar textos:
+    sube cada una, baja cada una, y comprueba si el puntaje la trata como freno.
+    """
+    import app
+    import decision as dec
+
+    base = {
+        "direccion": {"probabilities": {"long": 0.5}},
+        "fuerza_tendencia": {"score": 2.0},
+        "noticia_negativa": {"noul": 0.5},
+        "sentimiento_favorable": {"noul": 0.5},
+        "sobreextendido": {"noul": 0.5},
+    }
+    comprobadas = 0
+    for k, etiqueta in app.ETIQUETAS_JEV.items():
+        if k not in base:
+            continue                      # `grafico_alcista` no entra en el puntaje
+        sube = dec.puntaje({**base, k: {"noul": 0.9}})
+        baja = dec.puntaje({**base, k: {"noul": 0.1}})
+        frena = sube < baja
+        assert frena == (k in app.FRENOS_JEV), (
+            f"«{etiqueta}» se pinta en el grupo equivocado: en el puntaje "
+            f"{'resta' if frena else 'suma'} y en pantalla está entre las que "
+            f"{'suman' if k not in app.FRENOS_JEV else 'restan'}")
+        comprobadas += 1
+    assert comprobadas == 3, "se dejaron de comprobar barras que sí entran en el puntaje"
+
+
+def _analizar_ahora(at):
+    """Por nombre, no por posición: la pestaña «Qué mirar» va primera y sus botones cambian."""
+    return next(b for b in at.button if (b.label or "").startswith("Analizar ahora"))
+
+
+def test_la_pantalla_dice_para_que_lado_se_lee_cada_barra(app):
+    """Sin esto las cinco barras salían idénticas y en dos la barra llena era mala noticia."""
+    at, _ = app
+    at.run()
+    at = _analizar_ahora(at).click().run()
+    assert not at.exception
+    t = texto(at)
+    assert "Mejor cuanto más llena la barra" in t
+    assert "Mejor cuanto más vacía la barra" in t
+
+
+def test_decirlo_mas_claro_no_lo_deja_mas_optimista(app):
+    """La regla madre del `explicador`, atada a un número concreto.
+
+    El arreglo fácil era darles la vuelta a las dos raras, "Sin malas noticias: 90%", para
+    que las cinco subieran igual. Se lee mejor y mueve la lectura al lado optimista, que es el
+    caro. Jev devuelve 0,10 de riesgo por noticias y en pantalla tiene que verse 10%, no 90%.
+    """
+    at, _ = app
+    at.run()
+    at = _analizar_ahora(at).click().run()
+    t = texto(at)
+    assert "Riesgo por noticias: 10%" in t, "el riesgo se está enseñando al revés"
+    assert "Riesgo por noticias: 90%" not in t
