@@ -19,7 +19,7 @@ serverPort = 8501
 # del Dockerfile, y tests/test_estilo.py comprueba que los dos digan lo mismo que estilo.py.
 [theme]
 base = "dark"
-primaryColor = "#C9A227"
+primaryColor = "#38BDF8"
 backgroundColor = "#0B0B0D"
 secondaryBackgroundColor = "#141418"
 textColor = "#EDEDEF"
@@ -27,17 +27,21 @@ borderColor = "#2A2A31"
 dataframeBorderColor = "#2A2A31"
 dataframeHeaderBackgroundColor = "#141418"
 codeBackgroundColor = "#141418"
-# El dorado claro, no el dorado: un enlace es texto pequeño y sobre negro el dorado base se
-# lava en un proyector.
-linkColor = "#E3C254"
+# El azul claro, no el base: un enlace es texto pequeño y sobre negro el azul base se lava en
+# un proyector.
+linkColor = "#93D5FF"
 
 # Rojo y verde siguen significando lo de siempre en los avisos. El naranja del «dudoso» es
-# naranja de verdad, para que no se confunda con el dorado de la marca.
+# naranja de verdad, y con el azul de la marca ya no hay forma de confundirlos.
+#
+# El amarillo se queda como estaba: ahora que la marca es azul, este slot ya no es el color
+# de la marca sino simplemente «el amarillo» de Streamlit, y un amarillo tiene que ser
+# amarillo. El azul semántico sí pasa a ser el de la marca, para que no haya dos azules.
 redColor = "#E5484D"
 greenColor = "#2EBE82"
 orangeColor = "#F08A3C"
 yellowColor = "#E3C254"
-blueColor = "#5B8DEF"
+blueColor = "#38BDF8"
 grayColor = "#9A9AA3"
 
 # Una sans geométrica, con alternativas: el día de la presentación la app no puede depender de

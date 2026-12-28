@@ -19,9 +19,9 @@ import indicators
 VELAS_VISIBLES = 150
 
 #: **Las velas no cambian de color.** Verde para la subida, rojo para la bajada: es la única
-#: excepción al tema negro y dorado, y es a propósito. Axel lee el gráfico de un vistazo y un
-#: gráfico dorado se lee mal. El dorado se usa para la línea de entrada y para nada más de
-#: aquí dentro.
+#: excepción al tema negro y azul, y es a propósito. Axel lee el gráfico de un vistazo y un
+#: gráfico de un solo color se lee mal. El azul de la marca se usa para la línea de entrada y
+#: para nada más de aquí dentro.
 SUBE = "#26a69a"
 BAJA = "#ef5350"
 
@@ -31,7 +31,7 @@ FONDO = "rgba(0,0,0,0)"        # transparente: hereda el negro de la página
 REJILLA = "#2A2A31"
 TEXTO = "#EDEDEF"
 TEXTO_SUAVE = "#9A9AA3"
-DORADO = "#C9A227"
+ACENTO = "#38BDF8"
 
 #: Las tres EMAs del PRD: columna, periodo, etiqueta, color y grosor.
 #:
@@ -39,15 +39,18 @@ DORADO = "#C9A227"
 #: devuelve un número desde la primera vela: con 60 velas, "EMA 200" saldría dibujada y sería
 #: mentira. Ahí se calla. No se toca el indicador, que alimenta la decisión y el state de Jev;
 #: esto es una decisión de lo que se enseña.
+#: La EMA 20 sigue en amarillo aunque la marca ya sea azul: aquí ese color no era la marca,
+#: era lo que la distingue de la entrada (azul), del stop (rojo) y del objetivo (verde).
+#: Pintarla de azul la confundiría justo con la línea de entrada.
 EMAS = (("ema20", 20, "EMA 20", "#E3C254", 1.2),
         ("ema50", 50, "EMA 50", "#9A9AA3", 1.4),
         ("ema200", 200, "EMA 200", "#6B6B78", 1.8))
 
 #: Las líneas de la decisión: clave, etiqueta, color y estilo.
 #:
-#: La entrada va en dorado, que es el acento de la marca. El stop se queda rojo y el objetivo
+#: La entrada va en azul, que es el acento de la marca. El stop se queda rojo y el objetivo
 #: verde: ahí el color significa «aquí pierdes» y «aquí ganas», y eso no se cambia por estética.
-NIVELES = (("entrada", "Entrada", DORADO, "solid"),
+NIVELES = (("entrada", "Entrada", ACENTO, "solid"),
            ("stop", "Stop", BAJA, "dash"),
            ("take_profit", "Objetivo", SUBE, "dash"))
 

@@ -8,7 +8,7 @@
   :root{
     --fondo:#0B0B0D; --superficie:#141418; --borde:#2A2A31;
     --texto:#EDEDEF; --suave:#9A9AA3;
-    --oro:#C9A227; --oro-claro:#E3C254;
+    --acento:#38BDF8; --acento-claro:#93D5FF;
     --verde:#2E9E6B; --rojo:#D1495B; --naranja:#D98324; --gris:#6B6B75;
   }
   *{box-sizing:border-box}
@@ -23,7 +23,7 @@
   /* ---- portada ---- */
   header{padding:76px 0 56px;border-bottom:1px solid var(--borde)}
   .marca{
-    font-size:14px;letter-spacing:.42em;color:var(--oro);
+    font-size:14px;letter-spacing:.42em;color:var(--acento);
     font-weight:600;text-transform:uppercase;margin-bottom:26px;
   }
   h1{font-size:54px;line-height:1.08;margin:0 0 18px;font-weight:700;letter-spacing:-.02em}
@@ -38,12 +38,12 @@
   nav ol{margin:0;padding-left:22px;columns:2;column-gap:46px}
   nav li{margin:0 0 9px;break-inside:avoid}
   nav a{color:var(--texto);text-decoration:none;border-bottom:1px solid transparent}
-  nav a:hover{color:var(--oro-claro);border-bottom-color:var(--oro)}
+  nav a:hover{color:var(--acento-claro);border-bottom-color:var(--acento)}
 
   /* ---- secciones ---- */
   section{padding:62px 0;border-bottom:1px solid var(--borde)}
   .num{
-    display:inline-block;font-size:12px;letter-spacing:.2em;color:var(--oro);
+    display:inline-block;font-size:12px;letter-spacing:.2em;color:var(--acento);
     font-weight:700;text-transform:uppercase;margin-bottom:12px;
   }
   h2{font-size:34px;margin:0 0 18px;font-weight:700;letter-spacing:-.015em}
@@ -52,7 +52,7 @@
   strong{color:#fff;font-weight:650}
   code{
     font-family:"Cascadia Code",Consolas,monospace;font-size:.88em;
-    background:#1D1D22;border:1px solid var(--borde);border-radius:5px;padding:1px 6px;color:var(--oro-claro);
+    background:#1D1D22;border:1px solid var(--borde);border-radius:5px;padding:1px 6px;color:var(--acento-claro);
   }
   ol.pasos{counter-reset:p;list-style:none;padding:0;margin:22px 0}
   ol.pasos li{
@@ -61,7 +61,7 @@
   ol.pasos li::before{
     content:counter(p);position:absolute;left:0;top:1px;
     width:30px;height:30px;border-radius:50%;
-    background:var(--oro);color:#0B0B0D;font-weight:700;font-size:15px;
+    background:var(--acento);color:#0B0B0D;font-weight:700;font-size:15px;
     display:flex;align-items:center;justify-content:center;
   }
 
@@ -88,7 +88,7 @@
 
   .aviso{
     margin:26px 0;padding:20px 24px;border-radius:12px;
-    background:var(--superficie);border:1px solid var(--borde);border-left:4px solid var(--oro);
+    background:var(--superficie);border:1px solid var(--borde);border-left:4px solid var(--acento);
   }
   .aviso.peligro{border-left-color:var(--rojo)}
   .aviso.bien{border-left-color:var(--verde)}
@@ -104,7 +104,7 @@
   .veredicto p{margin:0;color:var(--suave);font-size:15.5px}
 
   footer{padding:46px 0 70px;color:var(--suave);font-size:14.5px}
-  footer a{color:var(--oro-claro)}
+  footer a{color:var(--acento-claro)}
 
   @media (max-width:760px){
     h1{font-size:38px} h2{font-size:27px} body{font-size:16px}
