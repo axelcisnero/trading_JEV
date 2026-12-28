@@ -175,6 +175,48 @@ h1 { font-weight: 650; }
     margin-bottom: .2rem;
 }
 
+/* ---------- La bienvenida y cómo aparecen las cosas. ----------
+   Axel pidió el 28-12-2026 que «las ventanas aparezcan de una forma suave, estilizada y
+   moderna». Con un límite que no se negocia: NADA puede retrasar poder leer ni poder
+   pulsar. Una animación que te hace esperar medio segundo delante de alguien a quien le
+   estás enseñando la app es peor que no tener ninguna.
+
+   Por eso son 280 ms, el escalonado de las tarjetas son 60 ms y nada empieza con retraso
+   sobre el contenido principal. Y quien tenga activado «reducir movimiento» en su sistema
+   no ve ninguna: eso no es un extra, hay gente a la que el movimiento le marea. */
+@keyframes jt-entrar {
+    from { opacity: 0; transform: translateY(8px); }
+    to   { opacity: 1; transform: none; }
+}
+
+/* `.st-key-bienvenida` es la clase que pone Streamlit al contenedor creado con
+   `st.container(key="bienvenida")`. Es la forma de agarrar un bloque entero desde el CSS:
+   un <div> abierto a mano en un `st.markdown` no envuelve lo que viene después. */
+.st-key-bienvenida { animation: jt-entrar .28s ease-out both; }
+.st-key-bienvenida [data-testid="stColumn"]:nth-child(1) { animation: jt-entrar .28s .06s ease-out both; }
+.st-key-bienvenida [data-testid="stColumn"]:nth-child(2) { animation: jt-entrar .28s .12s ease-out both; }
+
+.jt-bienvenida {
+    font-size: 2.6rem;
+    font-weight: 600;
+    letter-spacing: -.01em;
+    color: %(texto)s;
+    margin: 1.2rem 0 .4rem;
+}
+
+.jt-bienvenida-sub {
+    font-size: 1.05rem;
+    color: %(texto_suave)s;
+    max-width: 48rem;
+    line-height: 1.55;
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .st-key-bienvenida,
+    .st-key-bienvenida [data-testid="stColumn"]:nth-child(1),
+    .st-key-bienvenida [data-testid="stColumn"]:nth-child(2) { animation: none; }
+}
+
 .jt-tono-verde { --jt-tono: %(verde)s; }
 .jt-tono-rojo  { --jt-tono: %(rojo)s; }
 .jt-tono-ambar { --jt-tono: %(ambar)s; }

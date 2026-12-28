@@ -10,6 +10,7 @@ import streamlit as st
 import streamlit.components.v1 as components
 
 import auth
+import bienvenida
 import chart
 import chat as asistente
 import cftc
@@ -40,6 +41,13 @@ estilo.aplicar()
 # El login va antes que todo lo demás: si la cuenta no está autorizada no se carga nada,
 # ni el mercado, ni Jev, ni la bitácora (RF1). En el PC de Axel no hay login y esto no estorba.
 if not auth.sesion_valida():
+    st.stop()
+
+# Y la bienvenida antes que la app: quien entra por primera vez ve UNA cosa que hacer, no
+# seis pestañas y una barra lateral llena. Una vez elegido el modo esto no vuelve a salir,
+# porque queda en la URL y sobrevive a recargar la página.
+if bienvenida.hace_falta_elegir():
+    bienvenida.pantalla()
     st.stop()
 
 ss = st.session_state
@@ -658,6 +666,10 @@ def _boton_de_cancelar(simbolo: str, entorno, hay_posicion: bool = False) -> Non
 
 with st.sidebar:
     estilo.marca()
+    # El interruptor de modo, arriba del todo: Axel lo quiere para la demo, para enseñar la
+    # versión fácil y cambiar a la técnica delante de quien sabe de trading, sin salir ni
+    # perder el análisis que haya en pantalla.
+    bienvenida.interruptor()
     st.header("Tu dinero")
     divisa = moneda_de(ss.get("mercado", "Cripto"))
     # `key` fijo: sin él, cambiar la divisa cambia la etiqueta, Streamlit lo toma por otro
