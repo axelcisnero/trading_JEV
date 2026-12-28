@@ -1507,3 +1507,51 @@ def test_la_pantalla_dice_cuantas_noticias_trajo_cada_fuente(app, monkeypatch):
     at.run()
     at = next(b for b in at.button if "Trae las noticias" in (b.label or "")).click().run()
     assert "Cointelegraph: 7 noticias." in texto(at)
+
+
+def test_lo_que_pego_axel_se_suma_a_las_noticias_automaticas(app, monkeypatch):
+    """El fallo que esto impide: pegar las noticias del grupo y pulsar el botón automático
+    las tiraba sin decir nada, y son justo las que las fuentes genéricas no tienen.
+
+    Lo suyo va PRIMERO y se suma, no sustituye ni es sustituido.
+    """
+    import prensa.base as nb
+
+    visto = {}
+
+    import explorador as expl
+
+    def espiar(material, **kw):
+        visto["material"] = material
+        return expl.Exploracion(candidatos=[])
+
+    monkeypatch.setattr("prensa.de_hoy", lambda **kw: [
+        nb.Tanda(fuente="Cointelegraph", noticias=[nb.Noticia(titular="Bitcoin sube")])])
+    monkeypatch.setattr("explorador.explorar", espiar)
+    monkeypatch.setattr("llm.available", lambda: True)
+    at, _ = app
+    at.run()
+    pegado = "En el grupo dicen que el banco central sube las tasas el martes"
+    next(a for a in at.text_area if "Lo que te llegó" in (a.label or "")).set_value(pegado)
+    at = next(b for b in at.button if "Trae las noticias" in (b.label or "")).click().run()
+    assert not at.exception
+    assert pegado in visto["material"], "lo que pegó Axel se perdió"
+    assert "Bitcoin sube" in visto["material"], "las noticias traídas se perdieron"
+    assert visto["material"].index(pegado) < visto["material"].index("Bitcoin sube")
+
+
+def test_la_pantalla_dice_que_tambien_miro_lo_que_pegaste(app, monkeypatch):
+    """Si se suma en silencio, Axel no sabe si lo suyo entró."""
+    import prensa.base as nb
+
+    monkeypatch.setattr("prensa.de_hoy", lambda **kw: [
+        nb.Tanda(fuente="Cointelegraph", noticias=[nb.Noticia(titular="Bitcoin sube")])])
+    _falsear_exploracion(monkeypatch, [
+        _candidato("Bitcoin", "BTCUSDT", "binance", "NO OPERAR", 40.0)])
+    monkeypatch.setattr("llm.available", lambda: True)
+    at, _ = app
+    at.run()
+    next(a for a in at.text_area if "Lo que te llegó" in (a.label or "")).set_value("lo del grupo")
+    at = next(b for b in at.button if "Trae las noticias" in (b.label or "")).click().run()
+    assert not at.exception
+    assert "lo que pegaste" in texto(at)

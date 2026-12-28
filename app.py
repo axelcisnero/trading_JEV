@@ -795,7 +795,8 @@ with tab_explorar:
             st.session_state["exploracion"] = ex_nueva
 
         st.caption("¿Prefieres que las busque yo? Miro Cointelegraph para cripto y Alpaca "
-                   "para acciones de EE. UU.")
+                   "para acciones de EE. UU. **Si además pegaste algo arriba, lo sumo**: lo "
+                   "tuyo no se pierde, y suele traer cosas que esas fuentes no tienen.")
         if st.button("Trae las noticias de hoy y dime qué mirar", width="stretch"):
             barra_n = st.progress(0.0, text="Buscando noticias...")
             try:
@@ -812,14 +813,29 @@ with tab_explorar:
                                  else f"Analizando activos: {hechos} de {total}")
                         barra_n.progress(hechos / total if total else 1.0, text=texto)
 
+                    # Lo que pegó Axel va PRIMERO y se suma, no se sustituye. Antes este
+                    # botón analizaba solo lo traído de internet, así que pegar las noticias
+                    # del grupo y pulsar aquí las tiraba sin decir nada. Y son justo las que
+                    # Cointelegraph y Alpaca no tienen: el grupo, el recorte de periódico,
+                    # lo de su país.
+                    material_propio = "\n\n".join(
+                        t for t in (todo, texto_noticias) if t)
+                    imagenes_n = [c.getvalue() for c in capturas]
                     ex_n = explorador.explorar(
-                        texto_noticias, timeframe=tf_ex, horizonte=hz_ex, perfil=perfil,
-                        al_avanzar=avanzar_n)
+                        material_propio, timeframe=tf_ex, horizonte=hz_ex, perfil=perfil,
+                        imagenes=imagenes_n or None, al_avanzar=avanzar_n)
+                    if todo or imagenes_n:
+                        trozos = []
+                        if todo:
+                            trozos.append("lo que pegaste")
+                        if imagenes_n:
+                            trozos.append(f"{len(imagenes_n)} captura(s)")
+                        avisos_n.append("Además de las fuentes, analicé " + " y ".join(trozos) + ".")
                     # Cuántas trajo cada fuente, para que no parezca que salió de la nada.
                     for t in tandas:
                         if t.noticias:
                             avisos_n.append(f"{t.fuente}: {len(t.noticias)} noticias.")
-                    ex_n.avisos.extend(avisos_n)
+                    ex_n.avisos.extend(avisos_n + problemas)
                     st.session_state["exploracion"] = ex_n
             finally:
                 barra_n.empty()
