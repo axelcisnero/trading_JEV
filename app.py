@@ -17,6 +17,7 @@ import decision as dec
 import documentos
 import estilo
 import explorador
+import prensa
 import manual
 import indicators
 import dashboard
@@ -792,6 +793,36 @@ with tab_explorar:
             ex_nueva.avisos.extend(problemas)
             st.session_state["exploracion"] = ex_nueva
 
+        st.caption("¿Prefieres que las busque yo? Miro Cointelegraph para cripto y Alpaca "
+                   "para acciones de EE. UU.")
+        if st.button("Trae las noticias de hoy y dime qué mirar", width="stretch"):
+            barra_n = st.progress(0.0, text="Buscando noticias...")
+            try:
+                tandas = prensa.de_hoy()
+                texto_noticias, avisos_n = prensa.juntar(tandas)
+                if not texto_noticias:
+                    # Ninguna fuente dio nada. Eso NO se presenta como «hoy no pasa nada»:
+                    # los avisos dicen cuál falló y cuál respondió vacía.
+                    st.session_state["exploracion"] = explorador.Exploracion(
+                        error="No conseguí noticias de ninguna fuente.", avisos=avisos_n)
+                else:
+                    def avanzar_n(etapa: str, hechos: int, total: int) -> None:
+                        texto = ("Leyendo las noticias..." if etapa == "leer"
+                                 else f"Analizando activos: {hechos} de {total}")
+                        barra_n.progress(hechos / total if total else 1.0, text=texto)
+
+                    ex_n = explorador.explorar(
+                        texto_noticias, timeframe=tf_ex, horizonte=hz_ex, perfil=perfil,
+                        al_avanzar=avanzar_n)
+                    # Cuántas trajo cada fuente, para que no parezca que salió de la nada.
+                    for t in tandas:
+                        if t.noticias:
+                            avisos_n.append(f"{t.fuente}: {len(t.noticias)} noticias.")
+                    ex_n.avisos.extend(avisos_n)
+                    st.session_state["exploracion"] = ex_n
+            finally:
+                barra_n.empty()
+
     # El barrido NO pasa por el asistente: lee precios, no noticias. Tenerlo detrás de
     # `llm.available()` sería un acople inventado, y además dejaría sin consejo a quien no
     # tenga clave de OpenRouter justo el día que más falta le hace.
@@ -828,10 +859,17 @@ with tab_explorar:
         st.divider()
         if ex.error:
             st.error(f"No pude leer el material: {ex.error}")
+            # Los avisos van TAMBIÉN aquí. Son los que dicen cuál fuente falló y por qué, y
+            # sin ellos «no conseguí noticias» se lee como «hoy no pasa nada», que es la
+            # confusión que este camino existe para evitar.
+            for aviso in ex.avisos:
+                st.warning(aviso)
         elif not ex.candidatos:
             st.info(
                 "No encontré ningún activo concreto en lo que pegaste. Puede que la noticia "
                 "hable del mercado en general, sin nombrar ninguna empresa ni moneda.")
+            for aviso in ex.avisos:
+                st.warning(aviso)
         else:
             for aviso in ex.avisos:
                 st.warning(aviso)
