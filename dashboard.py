@@ -61,6 +61,44 @@ def _veredictos(df: pd.DataFrame) -> list[ev.Veredicto]:
             for r in df.itertuples()]
 
 
+#: Qué entornos son dinero de mentira. `binance_real` no está, y no puede estarlo.
+PRACTICA = ("binance_testnet", "alpaca_paper")
+
+
+def _grupo_de(entorno) -> str:
+    """En qué cubo cae una decisión: práctica, dinero de verdad, o nunca enviada."""
+    if not entorno or (isinstance(entorno, float) and pd.isna(entorno)):
+        return "Solo analizadas (no se envió ninguna orden)"
+    return "Práctica (dinero de mentira)" if entorno in PRACTICA else "Dinero de verdad"
+
+
+def _filtrar_por_entorno(df: pd.DataFrame) -> pd.DataFrame:
+    """Deja elegir qué se cuenta, y dice en voz alta qué se está contando.
+
+    El valor por defecto NO es «todo»: es el grupo con más decisiones, porque mezclar
+    práctica con dinero de verdad en un mismo porcentaje no informa de nada. Cuando alguien
+    elige mezclarlos a propósito, se avisa.
+    """
+    grupos = df["entorno"].map(_grupo_de)
+    presentes = [g for g in ("Dinero de verdad", "Práctica (dinero de mentira)",
+                             "Solo analizadas (no se envió ninguna orden)")
+                 if (grupos == g).any()]
+    if len(presentes) <= 1:
+        if presentes:
+            st.caption(f"Contando: {presentes[0].lower()}.")
+        return df
+
+    mayor = max(presentes, key=lambda g: int((grupos == g).sum()))
+    opciones = presentes + ["Todo junto"]
+    elegido = st.selectbox("Qué cuentan estos números", opciones,
+                           index=opciones.index(mayor))
+    if elegido == "Todo junto":
+        st.warning("Estás juntando dinero de verdad con práctica. El porcentaje de abajo "
+                   "mezcla las dos cosas, así que no es tu historial real.")
+        return df
+    return df[grupos == elegido]
+
+
 def resumen_de(df: pd.DataFrame) -> ev.Resumen:
     return ev.resumir(_veredictos(df))
 
@@ -147,6 +185,16 @@ def pintar() -> None:
     if df.empty:
         st.info("Todavía no hay ninguna decisión revisada. Dale al botón de arriba: miro "
                 "qué hizo el precio después de cada una y te digo si acertó.")
+        return
+
+    # Qué cuenta en los números de arriba. Antes contaba TODO junto, y eso convertía un
+    # win rate de práctica en «tu historial»: con cincuenta operaciones de mentira y dos de
+    # verdad, el porcentaje grande era el de mentira. Decir «aciertas el 64 %» cuando ese 64
+    # sale de dinero que no existía es la clase de número que hace que alguien opere en
+    # serio por una razón falsa.
+    df = _filtrar_por_entorno(df)
+    if df.empty:
+        st.info("No hay decisiones revisadas de ese tipo todavía.")
         return
 
     r = resumen_de(df)
