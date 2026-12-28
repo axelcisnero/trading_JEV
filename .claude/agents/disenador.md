@@ -22,8 +22,8 @@ proyectado en un salón. Diseña para esa pantalla, no para la tuya.
 | Bordes y separadores | `#2A2A31` |
 | Texto principal | `#EDEDEF` |
 | Texto secundario | `#9A9AA3` |
-| Acento, el dorado | `#C9A227` |
-| Dorado claro, para hover y realces | `#E3C254` |
+| Acento, el azul | `#38BDF8` |
+| Azul claro, para hover y realces | `#93D5FF` |
 
 Tipografía: una sans geométrica (Inter, o la que ya traiga Streamlit). Jerarquía por **tamaño y
 peso**, no por color. Espacio generoso: lo que hace que algo se vea caro es el aire, no los

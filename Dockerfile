@@ -55,7 +55,7 @@ CMD ["streamlit", "run", "app.py", \
      "--client.showErrorDetails=none", \
      "--browser.gatherUsageStats=false", \
      "--theme.base=dark", \
-     "--theme.primaryColor=#C9A227", \
+     "--theme.primaryColor=#38BDF8", \
      "--theme.backgroundColor=#0B0B0D", \
      "--theme.secondaryBackgroundColor=#141418", \
      "--theme.textColor=#EDEDEF", \
@@ -63,12 +63,12 @@ CMD ["streamlit", "run", "app.py", \
      "--theme.dataframeBorderColor=#2A2A31", \
      "--theme.dataframeHeaderBackgroundColor=#141418", \
      "--theme.codeBackgroundColor=#141418", \
-     "--theme.linkColor=#E3C254", \
+     "--theme.linkColor=#93D5FF", \
      "--theme.redColor=#E5484D", \
      "--theme.greenColor=#2EBE82", \
      "--theme.orangeColor=#F08A3C", \
      "--theme.yellowColor=#E3C254", \
-     "--theme.blueColor=#5B8DEF", \
+     "--theme.blueColor=#38BDF8", \
      "--theme.grayColor=#9A9AA3", \
      "--theme.font=Inter, 'Segoe UI Variable Text', 'Segoe UI', 'Helvetica Neue', Arial, system-ui, sans-serif", \
      "--theme.baseFontSize=17", \

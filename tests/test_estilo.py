@@ -1,4 +1,4 @@
-"""El tema negro y dorado (issue #34).
+"""El tema negro y azul (issue #34, azul desde el #87).
 
 Aquí no se comprueba que algo «se vea bonito», que es cosa de mirarlo. Se comprueba lo que un
 cambio de estilo puede romper en silencio:
@@ -36,8 +36,8 @@ EQUIVALENCIAS = {
     "secondaryBackgroundColor": "superficie",
     "borderColor": "borde",
     "textColor": "texto",
-    "primaryColor": "dorado",
-    "linkColor": "dorado_claro",
+    "primaryColor": "acento",
+    "linkColor": "acento_claro",
 }
 
 
@@ -58,7 +58,7 @@ def test_la_paleta_es_la_que_pidio_axel():
     assert estilo.PALETA == {
         "fondo": "#0B0B0D", "superficie": "#141418", "borde": "#2A2A31",
         "texto": "#EDEDEF", "texto_suave": "#9A9AA3",
-        "dorado": "#C9A227", "dorado_claro": "#E3C254"}
+        "acento": "#38BDF8", "acento_claro": "#93D5FF"}
 
 
 def test_el_css_sale_con_la_paleta_sustituida():

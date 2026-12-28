@@ -76,10 +76,10 @@ def test_con_pocas_velas_el_grafico_sigue_saliendo():
 # ---------------- El tema oscuro, sin tocar las velas ----------------
 
 def test_las_velas_siguen_verdes_y_rojas(velas):
-    """Lo único que NO se pasa a negro y dorado, y es a propósito.
+    """Lo único que NO se pasa al negro y azul del tema, y es a propósito.
 
     Axel lee el gráfico de un vistazo: en verde y rojo sabe de qué lado está cada vela sin
-    leer nada. Un cuerpo de vela dorado se lee mal, así que el acento de la marca se queda
+    leer nada. Un cuerpo de vela del color de la marca se lee mal, así que el acento se queda
     para las líneas de la decisión.
     """
     import estilo
@@ -90,8 +90,8 @@ def test_las_velas_siguen_verdes_y_rojas(velas):
     for color in (candle.decreasing.line.color, candle.decreasing.fillcolor):
         assert color == chart.BAJA
     assert chart.SUBE != chart.BAJA
-    for dorado in estilo.PALETA["dorado"], estilo.PALETA["dorado_claro"]:
-        assert dorado.lower() not in (chart.SUBE.lower(), chart.BAJA.lower())
+    for acento in estilo.PALETA["acento"], estilo.PALETA["acento_claro"]:
+        assert acento.lower() not in (chart.SUBE.lower(), chart.BAJA.lower())
 
 
 def test_el_grafico_no_lleva_el_fondo_claro_de_plotly(velas):
@@ -106,10 +106,10 @@ def test_el_grafico_no_lleva_el_fondo_claro_de_plotly(velas):
     assert fig.layout.yaxis.gridcolor == chart.REJILLA
 
 
-def test_la_entrada_se_dibuja_con_el_dorado_y_el_stop_sigue_rojo(velas):
-    """El dorado sí vale para las líneas; el stop no, porque ahí el rojo significa algo."""
+def test_la_entrada_se_dibuja_con_el_acento_y_el_stop_sigue_rojo(velas):
+    """El acento sí vale para las líneas; el stop no, porque ahí el rojo significa algo."""
     niveles = dict((clave, color) for clave, _et, color, _e in chart.NIVELES)
-    assert niveles["entrada"] == chart.DORADO
+    assert niveles["entrada"] == chart.ACENTO
     assert niveles["stop"] == chart.BAJA
     assert niveles["take_profit"] == chart.SUBE
 

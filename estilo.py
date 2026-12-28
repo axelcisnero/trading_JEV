@@ -1,10 +1,17 @@
-"""Cómo se ve Jev Trader: el tema negro y dorado, en un solo sitio.
+"""Cómo se ve Jev Trader: el tema negro y azul, en un solo sitio.
 
 Axel pidió el 11-12-2026 una pantalla moderna, minimalista y futurista, en negro y dorado y
-sin emojis. Se proyecta en un salón el 16-12-2026, así que esto está pensado para una pantalla
-grande y lavada por un proyector, no para un monitor a 40 cm: letra base algo mayor, texto
-claro sobre fondo oscuro y el dorado reservado para rellenos y bordes, nunca para texto
-pequeño sobre negro (para eso está el dorado claro, que sí contrasta).
+sin emojis, y el 28-12-2026 cambió el acento a azul, en toda la app y no solo en la pantalla
+de bienvenida: dos acentos distintos se ven como dos aplicaciones pegadas. Se proyecta en un
+salón, así que esto está pensado para una pantalla grande y lavada por un proyector, no para
+un monitor a 40 cm: letra base algo mayor, texto claro sobre fondo oscuro y el azul base
+reservado para rellenos y bordes, nunca para texto pequeño sobre negro (para eso está el azul
+claro, que sí contrasta).
+
+Los dos azules se eligieron midiendo el contraste, no a ojo, y los dos MEJORAN al color al que
+sustituyen: 9,8 contra 8,7 el base sobre negro, y 12,4 contra 11,3 el claro sobre el fondo. Si
+algún día se vuelven a cambiar, se vuelve a medir: el botón principal lleva texto negro encima,
+y un azul más oscuro lo dejaría ilegible.
 
 **Dónde vive cada cosa.** Lo que Streamlit sabe hacer por tema va en `.streamlit/config.toml`
 (colores, bordes, radios, tipografía, tamaños de los títulos), porque así lo aplica él mismo a
@@ -26,7 +33,7 @@ CSS, menos se rompe al subir de versión.
   `Dockerfile`, y `tests/test_estilo.py` comprueba que los tres sitios dicen lo mismo.
 
 Los colores de las velas NO están aquí: viven en `chart.py`, verde para la subida y rojo para
-la bajada, y ahí se quedan. El dorado es el acento de la marca, no el color de «todo va bien».
+la bajada, y ahí se quedan. El azul es el acento de la marca, no el color de «todo va bien».
 """
 from __future__ import annotations
 
@@ -44,16 +51,19 @@ PALETA = {
     "borde": "#2A2A31",            # bordes y separadores
     "texto": "#EDEDEF",            # texto principal
     "texto_suave": "#9A9AA3",      # texto secundario
-    "dorado": "#C9A227",           # acento: rellenos, bordes, botón principal
-    "dorado_claro": "#E3C254",     # hover, realces y cualquier texto dorado
+    # Las claves se llaman «acento» y no «azul» por lo mismo que antes no se llamaban
+    # «amarillo»: ya cambiaron de color una vez, el 28-12-2026, y una clave con el nombre del
+    # color dentro es una mentira esperando al siguiente que la lea.
+    "acento": "#38BDF8",           # acento: rellenos, bordes, botón principal
+    "acento_claro": "#93D5FF",     # hover, realces y cualquier texto del acento
 }
 
 #: Los colores con significado. Rojo y verde siguen queriendo decir lo de siempre: un veto,
-#: una pérdida o un «no operar» no se pintan de dorado porque combine.
+#: una pérdida o un «no operar» no se pintan del color de la marca porque combine.
 SEMANTICOS = {
     "verde": "#2EBE82",
     "rojo": "#E5484D",
-    "ambar": "#F08A3C",            # el «dudoso»: naranja de verdad, para no confundirlo con el dorado
+    "ambar": "#F08A3C",            # el «dudoso»: naranja de verdad, que con el azul ya no se confunde
     "gris": "#9A9AA3",
 }
 
@@ -85,19 +95,19 @@ _CSS = """
 h1, h2, h3, h4 { letter-spacing: -.015em; }
 h1 { font-weight: 650; }
 
-/* ---------- El botón principal: dorado de relleno y texto negro encima. ---------- */
+/* ---------- El botón principal: azul de relleno y texto negro encima. ---------- */
 /* Dorado sobre negro como TEXTO se lava en un proyector; como fondo, con el texto oscuro,
    aguanta. */
 [data-testid^="stBaseButton-primary"] {
-    background: %(dorado)s;
-    border-color: %(dorado)s;
+    background: %(acento)s;
+    border-color: %(acento)s;
     color: %(fondo)s;
     font-weight: 600;
     letter-spacing: .01em;
 }
 [data-testid^="stBaseButton-primary"]:hover:not(:disabled) {
-    background: %(dorado_claro)s;
-    border-color: %(dorado_claro)s;
+    background: %(acento_claro)s;
+    border-color: %(acento_claro)s;
     color: %(fondo)s;
 }
 
@@ -159,7 +169,7 @@ h1 { font-weight: 650; }
     font-weight: 600;
     letter-spacing: .28em;
     text-transform: uppercase;
-    color: %(dorado_claro)s;
+    color: %(acento_claro)s;
     padding-bottom: .55rem;
     border-bottom: 1px solid %(borde)s;
     margin-bottom: .2rem;
@@ -190,8 +200,8 @@ def aplicar() -> None:
 def marca() -> None:
     """El nombre de la app, arriba de la barra lateral.
 
-    En dorado claro y no en el dorado base: es texto, y el dorado base sobre negro es lo
-    primero que se lava en un proyector.
+    En el azul claro y no en el base: es texto, y el azul base sobre negro es lo primero que
+    se lava en un proyector.
     """
     st.markdown('<div class="jt-marca">Jev Trader</div>', unsafe_allow_html=True)
 
