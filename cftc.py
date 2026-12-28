@@ -84,7 +84,15 @@ class Posicion:
         """Siempre con la fecha: el informe puede tener diez días."""
         # Los miles se separan aparte. Hacerlo sobre la frase entera convertía en punto la
         # coma que va antes de «informe», y quedaba «a la bajada). informe del».
-        numero = f"{self.neto:+,}".replace(",", ".")
+        #
+        # Y van con ESPACIO, no con punto. En la misma pantalla hay precios como 737.03,
+        # donde el punto es el decimal, así que «-109.690 contratos» se leía como ciento
+        # nueve coma seis. El punto no puede significar dos cosas a la vez.
+        #
+        # Se arregla por aquí y no en los precios porque esos números Axel los copia y los
+        # pega en Binance o en su bróker, y allí el decimal es un punto. Cambiarlos a coma
+        # se leería mejor y haría que pegara «737,03» en un campo que espera «737.03».
+        numero = f"{self.neto:+,}".replace(",", " ")
         return (f"{numero} contratos netos de especuladores ({self.sesgo}), "
                 f"informe del {self.informe:%d-%m-%Y}")
 

@@ -143,14 +143,56 @@ PERFIL_AYUDA = ["Pocas señales, stop ancho, arriesgas poco.",
 #: Antes el significado lo llevaba un emoji delante del título; ahora lo lleva el color del
 #: bloque, que se ve desde más lejos. Verde, rojo y naranja siguen queriendo decir lo de
 #: siempre: ningún «no operar» se pinta de dorado porque combine.
+#: Cada regla de `decision.py`, dicha en palabras corrientes para la frase de debajo del
+#: veredicto. Las claves son los nombres tal cual, que NO se tocan: se muestran enteros en
+#: la tabla de «Qué se cumplió y qué no» y la zona gris los compara por nombre.
+EN_CORTO = {
+    "Jev lo ve con claridad": "la lectura no es lo bastante clara",
+    "Probabilidad de que suba": "la probabilidad de subida se queda corta",
+    "La tendencia acompaña": "la tendencia no acompaña",
+    "Sin malas noticias": "hay riesgo por noticias",
+    "El precio no está estirado": "el precio viene muy estirado",
+    "Tu captura confirma": "tu captura no lo confirma",
+}
+
+#: Hacia dónde lee el mercado, dicho en la primera línea.
+HACIA_DONDE = {
+    "long": "Lo ve subiendo",
+    "short": "Lo ve bajando",
+    "no_operar": "No lo ve claro hacia ningún lado",
+}
+
+
+def en_una_linea(d: dict, a: dict) -> str:
+    """Hacia dónde lo ve el sistema y qué le faltó, en una frase.
+
+    Axel, mirando un «no operar»: «¿no debería decir si a la subida o a la bajada?». Lo
+    decía, pero en otro panel y dentro de un párrafo. Esto no calcula nada nuevo ni cambia
+    el veredicto: dice en voz alta lo que ya estaba ahí, en el sitio donde se lee primero.
+    """
+    lado = HACIA_DONDE.get(a["direccion"]["choice"], "No lo ve claro")
+    # La primera regla es la dirección misma, no algo que «falte»: ya la lleva `lado`.
+    faltan = [EN_CORTO.get(n, n.lower()) for n, ok, _ in d["checks"]
+              if not ok and n != "Jev apuesta a que sube"]
+    if not faltan:
+        return f"{lado}, y se cumple todo lo que le pides."
+    if len(faltan) == 1:
+        return f"{lado}, pero {faltan[0]}."
+    return f"{lado}, pero {', '.join(faltan[:-1])} y {faltan[-1]}."
+
+
 VEREDICTOS = {
     "COMPRAR": ("Señal de compra", "verde",
                 "Se cumplen todas tus condiciones. Abajo tienes el precio, el stop y la cantidad exacta."),
     "REVISIÓN MANUAL": ("Dudoso: míralo tú", "ambar",
                         "Casi todo apunta a comprar, pero Jev no lo ve claro. "
                         "Mira el gráfico o espera a la siguiente vela."),
+    # Desde que se pueden comprar ETF inversos (#83) decir «no puedes ponerte corto» ya no
+    # es cierto del todo, y «spot» y «ponerse corto» eran jerga. Lo que sí se puede hacer lo
+    # dice la nota de `decision.py`, que distingue cripto de acciones.
     "SEÑAL BAJISTA: NO COMPRAR": ("El mercado apunta hacia abajo", "rojo",
-                                   "No es momento de comprar. En spot no puedes ponerte corto."),
+                                   "No es momento de comprar esto. Mira abajo si se puede "
+                                   "aprovechar la bajada."),
     "NO OPERAR": ("No operar ahora", "gris",
                   "Falta alguna condición. Quedarse fuera también es operar bien."),
     "DETENIDO POR RIESGO": ("Detenido por riesgo", "rojo",
@@ -1173,6 +1215,8 @@ with tab_analizar:
         st.divider()
         estilo.veredicto(titulo, tono, explica)
         st.write(f"**{r['simbolo']}** · {r['tf']}")
+        # Lo primero que se lee después del veredicto: hacia qué lado y qué le faltó.
+        st.info(en_una_linea(d, a))
 
         for v in d.get("vetos", []):
             st.error(f"**{v['regla']}.** {v['motivo']}")
@@ -1228,10 +1272,27 @@ with tab_analizar:
                               args=(d["inverso"], "alpaca", ""), width="stretch")
             with c2:
                 st.markdown("**Cómo lo ve Jev**")
+                # Jev es el nombre propio que más se repite en esta pantalla y nunca se
+                # decía qué es. Como la app se llama Jev Trader, lo natural al leerlo es
+                # pensar que Jev ES la app, y justo esa diferencia es el argumento del
+                # proyecto: Jev no escribe texto, solo contesta preguntas con números.
+                st.caption("Jev es el modelo que contesta las preguntas del sistema. No "
+                           "escribe textos ni recomienda: solo responde con números, y las "
+                           "reglas de aquí al lado deciden con esos números.")
                 dirn = a["direccion"]
                 p_long = dirn["probabilities"].get("long", 0)
                 st.markdown(f"Jev dice que **{dec.TRADUCCION.get(dirn['choice'], dirn['choice'])}**, "
                             f"y lo ve con una claridad del {dirn.get('confidence', 0):.0%}.")
+                # El malentendido más caro de la pantalla: sin esto, un 34 % se lee como
+                # «34 % de posibilidades de que salga bien». La claridad mide lo nítida que
+                # fue la lectura, no si la operación gana. El tablero ya lo avisaba en su
+                # pestaña; aquí, que es donde se decide, no lo decía nadie.
+                # Este aviso ya existía, pero al FINAL del panel, cinco barras por debajo
+                # del número que matiza: leías «claridad 34 %» arriba y te enterabas abajo,
+                # si llegabas. Aquí está pegado al número, y de paso dice lo que faltaba:
+                # que una lectura clarísima puede salir mal igual.
+                st.caption("Ojo: la claridad dice qué tan nítidos son los datos, NO las "
+                           "posibilidades de ganar. Una lectura muy clara puede salir mal.")
                 # El rótulo dice cómo se lee la barra, no cómo va la cosa ahora mismo: a 4%
                 # la «probabilidad de que suba» no está empujando nada, así que llamar al
                 # grupo «empujan» sería decir algo que no es cierto. Lo que falta es la
@@ -1240,6 +1301,9 @@ with tab_analizar:
                 st.progress(p_long, text=f"Probabilidad de que suba: {p_long:.0%}")
                 st.progress(a["fuerza_tendencia"]["score"] / 4,
                             text=f"Fuerza de la tendencia: {a['fuerza_tendencia']['score']:.1f} de 4")
+                # «2,9 de 4» no dice de qué es 4. Los extremos sí.
+                st.caption("En la tendencia, 0 es cayendo con fuerza y 4 es subiendo con "
+                           "fuerza. La mitad, 2, es un mercado plano.")
                 for k, et in ETIQUETAS_JEV.items():
                     if k in a and k not in FRENOS_JEV:
                         v = a[k]["noul"]
@@ -1251,7 +1315,6 @@ with tab_analizar:
                     for k, et in frenos:
                         v = a[k]["noul"]
                         st.progress(v, text=f"{et}: {v:.0%} ({nivel(v)})")
-                st.caption("La claridad dice qué tan nítidos son los datos, no si vas a ganar.")
 
         with st.expander("El mercado ahora", expanded=d["accion"] == "COMPRAR"):
             ind = r["ind"]
