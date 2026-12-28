@@ -99,7 +99,11 @@ def test_los_miles_no_se_comen_la_coma_de_la_frase():
     with patch("cftc._pedir", return_value={**FILA, "noncomm_positions_long_all": "500000"}):
         p = cftc.posicion_de("BTCUSDT")
     assert "), informe del" in p.como_texto()
-    assert "498.800" in p.como_texto()
+    # Con espacio y no con punto: en la misma pantalla hay precios como 737.03, donde el
+    # punto ES el decimal, así que «498.800 contratos» se leía como cuatrocientos noventa y
+    # ocho coma ocho. Los precios no se tocan porque Axel los pega en el bróker.
+    assert "498 800" in p.como_texto()
+    assert "498.800" not in p.como_texto()
 
 
 def test_un_neto_negativo_se_dice_a_la_bajada():

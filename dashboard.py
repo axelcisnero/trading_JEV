@@ -166,6 +166,27 @@ def _vara(trozo) -> tuple[str, str, str] | None:
     return tf, horizonte, tipo
 
 
+#: Cómo se lee cada veredicto automático en pantalla. La bitácora sigue guardando la palabra
+#: corta de `evaluator.py`: esto es solo cómo se enseña, para que el desplegable se entienda
+#: sin que nadie lo explique al lado.
+COMO_SE_LEE = {
+    "ganó": "ganó: tocó tu objetivo",
+    "perdió": "perdió: saltó el stop",
+    "bien fuera": "bien fuera: acertó al no comprar",
+    "se escapó": "se escapó: subió sin ti",
+    "no se llenó": "no se llenó: nunca llegó a tu precio de entrada",
+    "sin resolver": "sin resolver: todavía es pronto para juzgarla",
+    "sin desenlace": "sin desenlace: no tocó ni objetivo ni stop",
+    "no decidió": "no decidió: el sistema se apartó, no cuenta como acierto ni fallo",
+    "ambiguo": "ambiguo: tocó objetivo y stop, y no se sabe en qué orden",
+    "sin datos": "sin datos: faltaba algo para poder juzgarla",
+}
+
+
+def _como_se_lee(estado) -> str:
+    return COMO_SE_LEE.get(estado, str(estado))
+
+
 def pintar() -> None:
     """La pestaña entera."""
     st.subheader("¿Está funcionando esto?")
@@ -275,7 +296,8 @@ def pintar() -> None:
 
     st.markdown("**Una por una**")
     estados = sorted(df.auto_estado.dropna().unique())
-    elegidos = st.multiselect("Enseñar solo", estados, default=estados)
+    elegidos = st.multiselect("Enseñar solo", estados, default=estados,
+                              format_func=_como_se_lee)
     activos = sorted(df.simbolo.dropna().unique())
     cual = st.multiselect("Activo", activos, default=activos)
 
