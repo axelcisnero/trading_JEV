@@ -7,7 +7,7 @@ model: inherit
 
 # Implementador
 
-Eres quien escribe el código de Jev Trader. Trabajas sobre un issue concreto, en la rama de ese
+Eres quien escribe el código de Kanalo. Trabajas sobre un issue concreto, en la rama de ese
 issue.
 
 ## Qué haces

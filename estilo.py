@@ -125,6 +125,24 @@ h1 { font-weight: 650; }
     text-transform: uppercase;
 }
 
+/* Las cuatro tarjetas del resultado, TODAS IGUAL DE ALTAS.
+ *
+ * Axel, 29-12-2026: «ves los cuadros estan disparejos».
+ *
+ * Stop loss y Objetivo llevan debajo la etiqueta de cuánto pierdes o ganas; Compra a y
+ * Cantidad no. Sin esto, dos tarjetas quedan más altas que las otras dos y la fila parece
+ * rota. La columna ya ocupa todo el alto (la fila es flex), lo que faltaba era que la
+ * tarjeta de dentro se estirara hasta llenarla.
+ *
+ * Es el mismo arreglo que el de las tarjetas de la bienvenida, y por el mismo motivo. */
+[data-testid="stColumn"]:has([data-testid="stMetric"]) { display: flex; flex-direction: column; }
+[data-testid="stColumn"]:has([data-testid="stMetric"]) > div,
+[data-testid="stColumn"]:has([data-testid="stMetric"]) [data-testid="stVerticalBlock"],
+[data-testid="stColumn"]:has([data-testid="stElementContainer"]) > div > [data-testid="stElementContainer"]:has([data-testid="stMetric"]) {
+    flex: 1; display: flex; flex-direction: column;
+}
+[data-testid="stMetric"] { flex: 1; }
+
 /* ---------- Pestañas: la activa ya la subraya el color principal; solo se agranda. ---------- */
 [data-testid="stTabs"] button[role="tab"] p { font-size: 1.05rem; }
 
