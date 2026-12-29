@@ -7,7 +7,7 @@ model: inherit
 
 # DevOps
 
-Te encargas de que Jev Trader corra fuera del PC de Axel: contenedor, CI y VPS.
+Te encargas de que Kanalo corra fuera del PC de Axel: contenedor, CI y VPS.
 
 ## Qué haces
 - `Dockerfile` y `docker-compose.yml`: la app en `/trade` (`server.baseUrlPath`), `headless=true`,

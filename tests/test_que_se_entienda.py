@@ -232,3 +232,28 @@ def test_la_ayuda_sigue_dando_un_comando_que_funciona():
     import pathlib
     fuente = pathlib.Path("app.py").read_text(encoding="utf-8")
     assert "JEV_API_KEY" in fuente, "sin esto el comando de la Ayuda deja de funcionar"
+
+
+def test_los_agentes_no_se_quedan_atras():
+    """Axel, 29-12-2026: «donde quedo el agente con este tema?».
+
+    Buena pregunta. El agente diseñador seguía diciendo «negro y dorado» y «Jev Trader»
+    dos días después de que Axel pidiera el azul y de que la app se llamara Kanalo. Un
+    agente que describe una app que ya no existe no es neutral: empuja el trabajo futuro
+    hacia donde la app YA NO VA, y lo hace con la autoridad de estar escrito en el repo.
+
+    El color se comprueba contra la paleta de verdad, no contra una copia a mano.
+    """
+    import estilo
+    agentes = sorted(pathlib.Path(".claude/agents").glob("*.md"))
+    assert agentes, "no encontré los agentes"
+
+    viejos = {f.name: f.read_text(encoding="utf-8") for f in agentes}
+    con_nombre_viejo = [n for n, t in viejos.items() if "Jev Trader" in t]
+    assert not con_nombre_viejo, f"siguen llamando a la app por su nombre viejo: {con_nombre_viejo}"
+
+    disenador = viejos.get("disenador.md", "")
+    acento = estilo.PALETA["acento"]
+    assert acento in disenador, (
+        f"el diseñador no dice cuál es el acento de verdad ({acento}); si la paleta cambió, "
+        "este archivo tiene que cambiar con ella")
