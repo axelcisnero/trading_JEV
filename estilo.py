@@ -1,4 +1,4 @@
-"""Cómo se ve Jev Trader: el tema negro y azul, en un solo sitio.
+"""Cómo se ve Kanalo: el tema negro y azul, en un solo sitio.
 
 Axel pidió el 11-12-2026 una pantalla moderna, minimalista y futurista, en negro y dorado y
 sin emojis, y el 28-12-2026 cambió el acento a azul, en toda la app y no solo en la pantalla
@@ -233,7 +233,7 @@ def css() -> str:
 def aplicar() -> None:
     """Pone el tema. Se llama una sola vez, al principio de `app.py`.
 
-    Va antes del login a propósito: la pantalla de «Entrar con Google» también es Jev Trader,
+    Va antes del login a propósito: la pantalla de «Entrar con Google» también es Kanalo,
     y es la primera que se ve el día de la presentación.
     """
     st.markdown(css(), unsafe_allow_html=True)
@@ -245,7 +245,7 @@ def marca() -> None:
     En el azul claro y no en el base: es texto, y el azul base sobre negro es lo primero que
     se lava en un proyector.
     """
-    st.markdown('<div class="jt-marca">Jev Trader</div>', unsafe_allow_html=True)
+    st.markdown('<div class="jt-marca">Kanalo</div>', unsafe_allow_html=True)
 
 
 def veredicto(titulo: str, tono: str, detalle: str = "") -> None:

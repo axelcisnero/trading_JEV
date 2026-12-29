@@ -1,4 +1,4 @@
-"""Árbitro: combina las respuestas de Jev con reglas fijas y calcula el tamaño de la posición.
+"""Árbitro: combina las respuestas del motor de decisión con reglas fijas y calcula el tamaño.
 
 El MONTO nunca lo decide un modelo: sale de la regla de riesgo fijo
     cantidad = capital * riesgo% / (entrada - stop)
@@ -12,7 +12,7 @@ from decimal import Decimal, ROUND_DOWN
 class Perfil:
     capital: float = 100.0            # USDT disponibles para operar
     riesgo_pct: float = 1.0           # % del capital que aceptas perder si salta el stop
-    umbral_confianza: float = 0.5     # confianza mínima de Jev en "direccion"
+    umbral_confianza: float = 0.5     # confianza mínima del motor en "direccion"
     zona_gris: float = 0.15           # confianza en [umbral - zona_gris, umbral) -> revisión manual
     min_prob_long: float = 0.6        # probabilidad mínima de "long"
     min_tendencia_long: float = 2.5   # fuerza_tendencia (0=bajista fuerte .. 4=alcista fuerte)
@@ -54,8 +54,8 @@ def decidir(a: dict, ind: dict, filtros: dict, perfil: Perfil, simbolo: str,
     sobre = a["sobreextendido"]["noul"]
 
     checks = [
-        ("Jev apuesta a que sube", d["choice"] == "long", f"Jev dice: {TRADUCCION.get(d['choice'], d['choice'])}"),
-        ("Jev lo ve con claridad", conf >= perfil.umbral_confianza, f"claridad {conf:.0%} (mínimo {perfil.umbral_confianza:.0%})"),
+        ("Apuesta a que sube", d["choice"] == "long", f"dice: {TRADUCCION.get(d['choice'], d['choice'])}"),
+        ("Lo ve con claridad", conf >= perfil.umbral_confianza, f"claridad {conf:.0%} (mínimo {perfil.umbral_confianza:.0%})"),
         ("Probabilidad de que suba", p_long >= perfil.min_prob_long, f"{p_long:.0%} (mínimo {perfil.min_prob_long:.0%})"),
         ("La tendencia acompaña", tend >= perfil.min_tendencia_long, f"{tend:.1f} de 4 (mínimo {perfil.min_tendencia_long})"),
         ("Sin malas noticias", neg <= perfil.max_noticia_negativa, f"riesgo por noticias {neg:.0%} (máximo {perfil.max_noticia_negativa:.0%})"),
@@ -68,9 +68,11 @@ def decidir(a: dict, ind: dict, filtros: dict, perfil: Perfil, simbolo: str,
     res = {"puntaje": puntaje(a), "checks": checks, "confianza": conf, "pasos": [], "notas": []}
 
     fallan = [n for n, ok, _ in checks if not ok]
-    if fallan == ["Jev lo ve con claridad"] and conf >= perfil.umbral_confianza - perfil.zona_gris:
+    # Compara por NOMBRE: si alguien renombra la regla de arriba, esto tiene que cambiar en
+    # el mismo commit o la revisión manual deja de saltar sin que nada avise.
+    if fallan == ["Lo ve con claridad"] and conf >= perfil.umbral_confianza - perfil.zona_gris:
         res["accion"] = "REVISIÓN MANUAL"
-        res["notas"].append("Todo apunta a long, pero la confianza de Jev está en la zona gris. "
+        res["notas"].append("Todo apunta a long, pero la claridad está en la zona gris. "
                             "Revisa el gráfico tú mismo o espera la siguiente vela antes de comprar.")
         return res
 

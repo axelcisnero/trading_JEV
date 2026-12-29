@@ -80,7 +80,7 @@ def test_la_frase_sale_de_las_reglas_de_verdad():
     `EN_CORTO` traduce nombres, y un nombre que ya no exista la dejaría en jerga."""
     a = _answers()
     nombres = {n for n, _, _ in _decidir(a)["checks"]}
-    sin_traducir = nombres - set(app.EN_CORTO) - {"Jev apuesta a que sube"}
+    sin_traducir = nombres - set(app.EN_CORTO) - {"Apuesta a que sube"}
     assert not sin_traducir, f"reglas sin versión en palabras corrientes: {sin_traducir}"
 
 
@@ -114,11 +114,13 @@ def test_la_escala_de_la_tendencia_dice_de_que_es_cuatro():
     assert "0 es cayendo" in fuente[i:i + 500]
 
 
-def test_se_dice_que_es_jev():
-    """Es el nombre que más se repite en la pantalla y nunca se decía qué era. Como la app
-    se llama Jev Trader, lo natural es pensar que Jev ES la app."""
+def test_se_dice_que_hace_el_motor_sin_nombrarlo():
+    """La pantalla ya no nombra la herramienta (#92), pero sí tiene que seguir diciendo QUÉ
+    hace, porque es el argumento del proyecto: contesta con números, no escribe textos, y
+    decidir con números es lo que lo separa de pedirle consejo a una IA de texto."""
     fuente = pathlib.Path("app.py").read_text(encoding="utf-8")
-    assert "Jev es el modelo que contesta" in fuente
+    assert "El motor de decisión no escribe textos ni recomienda" in fuente
+    assert "responde preguntas con números" in fuente
 
 
 # ------------------------------------------------- el tablero
@@ -171,3 +173,45 @@ def test_los_precios_siguen_con_punto_a_proposito():
     d = _decidir(a)
     assert "," not in str(d["entrada"]), d["entrada"]
     assert "," not in str(d["stop"])
+
+
+# ------------------------------------------------- que no vuelva a colarse
+
+def test_ninguna_pantalla_nombra_la_herramienta():
+    """Axel, 28-12-2026: «que no mencione a Jev por ningún lado».
+
+    OJO con lo que esto significa y lo que no. El repositorio es PÚBLICO y se llama
+    `trading_JEV`: quien vaya a mirarlo ve `jev.py`, el endpoint, `jev_cache/` y
+    `JEV_API_KEY`. Esto no es privacidad, es que la app deje de contarlo sola a quien la
+    esté mirando por encima del hombro. Quedó decidido así en el #92.
+
+    Por eso se vigilan las pantallas y los textos que lee Axel, no el código interno.
+    """
+    import pathlib
+    pantallas = ["app.py", "decision.py", "dashboard.py", "estilo.py", "bienvenida.py",
+                 "GUIA.md"]
+    culpables = {}
+    for nombre in pantallas:
+        ruta = pathlib.Path(nombre)
+        if not ruta.exists():
+            continue
+        lineas = [f"{nombre}:{i}" for i, l in enumerate(ruta.read_text(encoding="utf-8")
+                                                        .splitlines(), 1)
+                  # `JEV_API_KEY` sí se queda: es el nombre real de la variable y el comando
+                  # de la Ayuda tiene que funcionar. Lo que no puede quedar es la prosa.
+                  if "Jev" in l and "JEV_API_KEY" not in l]
+        if lineas:
+            culpables[nombre] = lineas
+    assert not culpables, f"volvió a aparecer: {culpables}"
+
+
+def test_la_ayuda_sigue_dando_un_comando_que_funciona():
+    """El comando de la clave nombra la variable de verdad, y tiene que seguir haciéndolo.
+
+    Es el único sitio donde el nombre sobrevive en pantalla, y es a propósito: un comando
+    con la variable cambiada no serviría para nada. Si algún día molesta, lo que hay que
+    cambiar es la variable, no el texto.
+    """
+    import pathlib
+    fuente = pathlib.Path("app.py").read_text(encoding="utf-8")
+    assert "JEV_API_KEY" in fuente, "sin esto el comando de la Ayuda deja de funcionar"

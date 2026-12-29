@@ -99,7 +99,7 @@ def test_tramos_de_confianza():
         {"confianza": 0.5, "auto_estado": ev.PERDIO},
         {"confianza": 0.2, "auto_estado": ev.SIN_RESOLVER},
     ])
-    c = db.por_confianza(t).set_index("confianza de Jev")
+    c = db.por_confianza(t).set_index("confianza")
     assert c.loc["alta (0,7–1)", "acierto"] == "100%"
     assert c.loc["media (0,4–0,7)", "acierto"] == "0%"
     assert c.loc["baja (0–0,4)", "acierto"] == "—", "una sin resolver no es un fallo"
@@ -108,7 +108,7 @@ def test_tramos_de_confianza():
 def test_la_confianza_uno_entra_en_el_tramo_alto():
     """El borde: Jev devuelve 1.0 y con un tramo [0,7; 1) se caería de la tabla."""
     c = db.por_confianza(tabla([{"confianza": 1.0, "auto_estado": ev.GANO}]))
-    assert c.set_index("confianza de Jev").loc["alta (0,7–1)", "decisiones"] == 1
+    assert c.set_index("confianza").loc["alta (0,7–1)", "decisiones"] == 1
 
 
 # ---------------- La vara con que se compara contra el azar ----------------

@@ -17,7 +17,7 @@ import estilo
 import evaluator as ev
 import journal
 
-#: Tramos de confianza de Jev. La confianza mide lo clara que fue la lectura del state, NO la
+#: Tramos de confianza del motor. La confianza mide lo clara que fue la lectura, NO la
 #: probabilidad de ganar; si estos tramos no se parecen al acierto real, es justo el dato que
 #: hay que ver.
 TRAMOS = [(0.0, 0.4, "baja (0–0,4)"), (0.4, 0.7, "media (0,4–0,7)"), (0.7, 1.01, "alta (0,7–1)")]
@@ -119,12 +119,12 @@ def por_grupo(df: pd.DataFrame, columna: str) -> pd.DataFrame:
 
 
 def por_confianza(df: pd.DataFrame) -> pd.DataFrame:
-    """Acierto por tramo de confianza de Jev. Es la pregunta que calibra el sistema."""
+    """Acierto por tramo de confianza. Es la pregunta que calibra el sistema."""
     filas = []
     for bajo, alto, nombre in TRAMOS:
         trozo = df[(df.confianza >= bajo) & (df.confianza < alto)]
         r = resumen_de(trozo)
-        filas.append({"confianza de Jev": nombre, "decisiones": r.total,
+        filas.append({"confianza": nombre, "decisiones": r.total,
                       "resueltas": r.resueltos,
                       "acierto": "—" if r.win_rate is None else f"{r.win_rate:.0f}%"})
     return pd.DataFrame(filas)
@@ -289,8 +289,8 @@ def pintar() -> None:
         st.markdown("**Por dónde se operó**")
         st.dataframe(por_grupo(df, "entorno"), hide_index=True, width="stretch")
 
-    st.markdown("**¿Acierta más cuando Jev lo ve claro?**")
-    st.caption("La confianza de Jev mide lo clara que fue la lectura, no la probabilidad de "
+    st.markdown("**¿Acierta más cuando lo ve claro?**")
+    st.caption("La confianza mide lo clara que fue la lectura, no la probabilidad de "
                "ganar. Si el acierto no sube con la confianza, es que hay que recalibrar.")
     st.dataframe(por_confianza(df), hide_index=True, width="stretch")
 
