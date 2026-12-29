@@ -192,9 +192,68 @@ h1 { font-weight: 650; }
 /* `.st-key-bienvenida` es la clase que pone Streamlit al contenedor creado con
    `st.container(key="bienvenida")`. Es la forma de agarrar un bloque entero desde el CSS:
    un <div> abierto a mano en un `st.markdown` no envuelve lo que viene después. */
-.st-key-bienvenida { animation: jt-entrar .28s ease-out both; }
-.st-key-bienvenida [data-testid="stColumn"]:nth-child(1) { animation: jt-entrar .28s .06s ease-out both; }
-.st-key-bienvenida [data-testid="stColumn"]:nth-child(2) { animation: jt-entrar .28s .12s ease-out both; }
+.st-key-bienvenida { animation: jt-entrar .42s cubic-bezier(.2,.7,.3,1) both; }
+.st-key-bienvenida [data-testid="stColumn"]:nth-child(1) { animation: jt-entrar .42s .08s cubic-bezier(.2,.7,.3,1) both; }
+.st-key-bienvenida [data-testid="stColumn"]:nth-child(2) { animation: jt-entrar .42s .16s cubic-bezier(.2,.7,.3,1) both; }
+
+/* LAS DOS TARJETAS, DEL MISMO TAMAÑO.
+   Axel, 29-12-2026: «diferencias en los cuadros uno mas grande que otro».
+   Tenía razón y la causa es tonta: la descripción de la izquierda ocupa una línea y la de
+   la derecha dos, así que la caja crecía con el texto y los botones quedaban a distinta
+   altura. Dos opciones que valen lo mismo no pueden verse como si una fuera más que la
+   otra; el tamaño comunica, aunque nadie lo lea.
+   Se arregla estirando la columna y empujando el botón al fondo, no recortando el texto. */
+/* OJO con los selectores: la caja con borde que se ve es `stVerticalBlock`, NO
+   `stVerticalBlockBorderWrapper`, que es lo que puse primero y no existe en esta versión
+   de Streamlit. El CSS cargaba y no hacía nada. Se vio midiendo las alturas en el
+   navegador, no leyendo el archivo: con `data-testid` hay que comprobar, no suponer. */
+.st-key-bienvenida [data-testid="stColumn"] { display: flex; }
+.st-key-bienvenida [data-testid="stColumn"] > div,
+.st-key-bienvenida [data-testid="stLayoutWrapper"] {
+    flex: 1;
+    display: flex;
+    flex-direction: column;
+}
+.st-key-bienvenida [data-testid="stColumn"] [data-testid="stVerticalBlock"] {
+    flex: 1;
+    display: flex;
+    flex-direction: column;
+    border-radius: 14px;
+    transition: border-color .25s ease, transform .25s cubic-bezier(.2,.7,.3,1),
+                box-shadow .25s ease;
+}
+.st-key-bienvenida [data-testid="stColumn"] [data-testid="stVerticalBlock"]:hover {
+    border-color: %(acento)s;
+    transform: translateY(-3px);
+    box-shadow: 0 10px 30px -12px rgba(56,189,248,.45);
+}
+/* El botón al fondo de su tarjeta: así los dos quedan alineados aunque el texto de arriba
+   mida distinto. `margin-top: auto` se come el hueco sobrante, sea el que sea. */
+/* El `margin-top: auto` va en el ENVOLTORIO del botón, no en el botón: el botón vive
+   dentro de un `stElementContainer` y es ese el que reparte el hueco sobrante. Puesto en el
+   botón no hacía nada, y las tarjetas medían lo mismo con los botones a distinta altura,
+   que se nota igual. */
+.st-key-bienvenida [data-testid="stColumn"] [data-testid="stVerticalBlock"]
+    > [data-testid="stElementContainer"]:last-child { margin-top: auto; padding-top: .6rem; }
+
+/* MOVIMIENTO EN EL RESTO DE LA APP.
+   Axel, 29-12-2026: «las transiciones no son suaves ni como futuristas». También tenía
+   razón: yo solo había animado la bienvenida, así que todo lo demás (cambiar de pestaña,
+   cambiar de modo, que aparezca el resultado) saltaba de golpe.
+   Nada de esto retrasa poder leer: son transiciones de estado, no esperas. */
+.stTabs [data-baseweb="tab"] {
+    transition: color .22s ease, border-color .22s ease, background-color .22s ease;
+}
+.stTabs [data-baseweb="tab-panel"] { animation: jt-entrar .34s cubic-bezier(.2,.7,.3,1) both; }
+.stButton > button {
+    transition: transform .18s cubic-bezier(.2,.7,.3,1), box-shadow .22s ease,
+                background-color .22s ease, border-color .22s ease, color .22s ease;
+}
+.stButton > button:hover { transform: translateY(-1px); }
+.stButton > button:active { transform: translateY(0); }
+[data-testid="stMetric"], [data-testid="stExpander"] {
+    transition: border-color .25s ease, background-color .25s ease;
+}
 
 .jt-bienvenida {
     font-size: 2.6rem;
@@ -214,8 +273,82 @@ h1 { font-weight: 650; }
 @media (prefers-reduced-motion: reduce) {
     .st-key-bienvenida,
     .st-key-bienvenida [data-testid="stColumn"]:nth-child(1),
-    .st-key-bienvenida [data-testid="stColumn"]:nth-child(2) { animation: none; }
+    .st-key-bienvenida [data-testid="stColumn"]:nth-child(2),
+    .stTabs [data-baseweb="tab-panel"],
+    .jt-aparece,
+    .jt-pregunta,
+    .jt-pregunta ~ div,
+    .jt-contestado { animation: none; }
+    /* Y tampoco se mueve nada al pasar el ratón: hay gente a la que el movimiento marea,
+       y eso pesa más que el efecto. */
+    .st-key-bienvenida [data-testid="stColumn"] [data-testid="stVerticalBlock"],
+    .st-key-bienvenida [data-testid="stColumn"] [data-testid="stVerticalBlock"]:hover,
+    .stButton > button, .stButton > button:hover {
+        transition: none;
+        transform: none;
+    }
 }
+
+/* Para el resultado del análisis: aparece en vez de dar un salto. */
+.jt-aparece { animation: jt-entrar .38s cubic-bezier(.2,.7,.3,1) both; }
+
+/* ---- EL FORMULARIO DE UNA PREGUNTA A LA VEZ ----
+   Axel, 29-12-2026: «al responder, esa pregunta se desvanece o desliza suavemente hacia
+   arriba y aparece la siguiente», y «un diseño futurista y suavizado con animaciones de
+   desaparicion y aparicion modernas».
+
+   Lo que hay que saber de esto, porque condiciona el resultado: en Streamlit NO se puede
+   animar la salida de un elemento. Cuando se recarga el script, el que se va sencillamente
+   ya no está, y no hay nada a lo que agarrar una animación.
+
+   Así que la desaparición se cuenta desde el otro lado. La pregunta contestada no se borra:
+   se convierte en esta línea compacta, que ENTRA subiendo desde donde estaba la pregunta
+   (translateY positivo, o sea desde abajo) y se asienta. La siguiente llega después,
+   desenfocándose de menos a más. El ojo lo lee como «la de arriba se recogió y entró la
+   otra», que es el efecto que se buscaba, aunque por dentro no sea un borrado animado.
+
+   El desenfoque es lo que da el aire moderno: un movimiento limpio sin blur parece una
+   diapositiva, y con blur parece que la interfaz está enfocando. */
+@keyframes jt-llega {
+    from { opacity: 0; transform: translateY(16px) scale(.99); filter: blur(5px); }
+    to   { opacity: 1; transform: none; filter: blur(0); }
+}
+
+@keyframes jt-sube {
+    from { opacity: 0; transform: translateY(22px); filter: blur(3px); }
+    to   { opacity: 1; transform: none; filter: blur(0); }
+}
+
+.jt-pregunta {
+    font-size: 1.55rem;
+    font-weight: 600;
+    letter-spacing: -.01em;
+    color: %(texto)s;
+    margin: .6rem 0 .1rem;
+    animation: jt-llega .44s .06s cubic-bezier(.2,.75,.25,1) both;
+}
+
+/* La pregunta contestada: una línea, con la barra del acento a la izquierda para que se
+   vea que es algo ya resuelto y no un campo más que rellenar. */
+.jt-contestado {
+    display: flex;
+    gap: .55rem;
+    align-items: baseline;
+    padding: .5rem .8rem;
+    border: 1px solid %(borde)s;
+    border-left: 2px solid %(acento)s;
+    border-radius: 10px;
+    background: %(superficie)s;
+    color: %(texto_suave)s;
+    font-size: .95rem;
+    animation: jt-sube .4s cubic-bezier(.2,.75,.25,1) both;
+}
+.jt-contestado strong { color: %(texto)s; font-weight: 600; }
+
+/* Lo que viene DESPUÉS de la pregunta (los campos, el botón) entra detrás de ella, no a la
+   vez: si todo aparece junto no se lee como una secuencia, se lee como un parpadeo. */
+.jt-pregunta ~ div { animation: jt-llega .42s .12s cubic-bezier(.2,.75,.25,1) both; }
+
 
 .jt-tono-verde { --jt-tono: %(verde)s; }
 .jt-tono-rojo  { --jt-tono: %(rojo)s; }

@@ -107,12 +107,12 @@ def app(monkeypatch, tmp_path):
     # Con el modo ya elegido: estas pruebas son de la app, no de la bienvenida, y sin esto
     # la bienvenida las pararía a todas antes de dibujar nada. El portón tiene las suyas en
     # `tests/test_bienvenida.py`.
-    at.session_state["modo"] = "facil"
+    at.session_state["modo"] = "tecnico"
     return at.run(), llamadas
 
 
 
-def _con_modo(at, modo: str = "facil"):
+def _con_modo(at, modo: str = "tecnico"):
     """La app con el modo ya elegido.
 
     Sin esto la bienvenida para la app antes de dibujar nada, y estas pruebas no son de la
