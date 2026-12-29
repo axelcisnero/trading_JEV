@@ -177,30 +177,14 @@ HACIA_DONDE = {
 }
 
 
-#: Campos del detalle técnico que identifican la herramienta. Se tapan al ENSEÑARLOS, no al
-#: guardarlos: la caché y la bitácora siguen con todo, porque ahí hacen falta para depurar.
-CAMPOS_QUE_IDENTIFICAN = ("modelo_respuesta", "archivo_cache", "model")
+#: Antes aquí vivía `sin_identificar()`, que tapaba el nombre de la herramienta en el
+#: volcado de JSON del detalle técnico. Ya no hace falta: ese volcado se quitó entero
+#: (Axel, 29-12-2026: «esto es codigo (...) el usuario pro, no es programador») y lo
+#: que se enseña ahora es `tabla_del_motor`, que no saca ni claves ni rutas ni
+#: modelos. Se borró en vez de dejarla sin usar: una función de tapado que no llama
+#: nadie hace creer que algo se está tapando.
 
-
-def sin_identificar(dato):
-    """El detalle técnico sin el nombre de la herramienta.
-
-    Esto lo encontré mirando la pantalla, no el código: el modo técnico enseñaba «modelo
-    jev-1.14.0» y la ruta de `jev_cache/`, y los dos salen de la respuesta en vivo, no de un
-    texto que se pudiera buscar. Una prueba que solo mire el código fuente NO lo caza.
-
-    Ojo con lo que esto es: tapa el nombre en pantalla. El repositorio sigue siendo público
-    (#92), así que quien vaya a buscarlo lo encuentra igual.
-    """
-    if isinstance(dato, dict):
-        return {k: ("(oculto)" if k in CAMPOS_QUE_IDENTIFICAN else sin_identificar(v))
-                for k, v in dato.items()}
-    if isinstance(dato, list):
-        return [sin_identificar(x) for x in dato]
-    return dato
-
-
-#: Los pasos del formulario conversacional del modo fácil.
+#: Los pasos del formulario conversacional del modo newbie.
 PASO_ACTIVO, PASO_NOTICIAS, PASO_RESULTADO = 1, 2, 3
 
 
@@ -230,6 +214,123 @@ def pregunta(titulo: str, ayuda: str = "") -> None:
     st.markdown(f'<div class="jt-pregunta">{titulo}</div>', unsafe_allow_html=True)
     if ayuda:
         st.caption(ayuda)
+
+
+def en_lineas(dato, nivel: int = 0) -> str:
+    """Un diccionario puesto en líneas que se leen, sin llaves ni comillas.
+
+    Sustituye a los `st.json` que había en el panel de «Cómo se decidió». La información es
+    la misma; lo que cambia es que se puede leer de corrido.
+    """
+    sangria = "&nbsp;" * (nivel * 4)
+    if isinstance(dato, dict):
+        if not dato:
+            return f"{sangria}*(vacío)*"
+        partes = []
+        for k, v in dato.items():
+            nombre = str(k).replace("_", " ")
+            if isinstance(v, (dict, list)) and v:
+                partes.append(f"{sangria}**{fuera(nombre)}:**")
+                partes.append(en_lineas(v, nivel + 1))
+            else:
+                partes.append(f"{sangria}**{fuera(nombre)}:** {fuera(_valor(v))}")
+        return "  \n".join(partes)
+    if isinstance(dato, list):
+        if not dato:
+            return f"{sangria}*(ninguno)*"
+        return "  \n".join(f"{sangria}· {fuera(_valor(x))}" if not isinstance(x, (dict, list))
+                           else en_lineas(x, nivel + 1) for x in dato)
+    return f"{sangria}{fuera(_valor(dato))}"
+
+
+def _valor(v) -> str:
+    """Un valor suelto, dicho corto. Los textos largos se cortan: esto es un resumen de lo
+    que pasó por cada paso, no el sitio donde leerse una noticia entera."""
+    if isinstance(v, bool):
+        return "sí" if v else "no"
+    if v is None:
+        return "—"
+    if isinstance(v, float):
+        return f"{v:g}"
+    texto = str(v)
+    return texto if len(texto) <= 160 else texto[:160] + "…"
+
+
+def tabla_del_motor(a: dict) -> None:
+    """Lo que respondió el motor, en una tabla que se lee.
+
+    Axel, 29-12-2026: «esto es codigo (...) el usuario pro, no es programador».
+
+    Tenía razón y el fallo venía de lejos: el «Detalle técnico» volcaba el JSON crudo de la
+    respuesta. Quien sabe de trading sabe de RSI, de stops y de probabilidades, no de
+    claves y llaves. Un volcado así no es más información: es la misma información puesta
+    de forma que hay que descifrarla, y encima enseña de qué herramienta sale.
+
+    Aquí va lo mismo, entero, con las preguntas dichas como se dirían en voz alta.
+    """
+    filas = []
+    for clave, resp in a.items():
+        if not isinstance(resp, dict):
+            continue
+        tipo = resp.get("type")
+        if tipo == "choice":
+            valor = dec.TRADUCCION.get(resp.get("choice"), str(resp.get("choice")))
+            probs = resp.get("probabilities") or {}
+            extra = "  ·  ".join(f"{dec.TRADUCCION.get(k, k)}: {v:.0%}"
+                                 for k, v in probs.items())
+        elif tipo == "score":
+            leyenda = resp.get("legend") or {}
+            puesto = str(int(round(resp.get("score", 0))))
+            valor = f"{resp.get('score', 0):.2f} de 4"
+            extra = leyenda.get(puesto, "")
+        elif tipo == "noul":
+            valor = f"{resp.get('noul', 0):.0%}"
+            extra = ""
+        else:
+            continue
+        filas.append({
+            "Pregunta": PREGUNTAS_EN_CLARO.get(clave, clave.replace("_", " ").capitalize()),
+            "Respuesta": valor,
+            "Claridad": f"{resp.get('confidence', 0):.0%}",
+            "Detalle": extra,
+        })
+    if filas:
+        st.dataframe(filas, hide_index=True, width="stretch")
+    st.caption("La claridad dice qué tan nítidos eran los datos para responder esa "
+               "pregunta, NO las posibilidades de acertar.")
+
+
+def a_donde_apuesta(d: dict) -> tuple[str, str]:
+    """La pregunta que de verdad hace quien empieza: ¿a la subida o a la bajada?
+
+    Axel, 29-12-2026: «le doy analizar ahora, le manda no operar ahora, no que debia poner
+    si a la subida o a la bajada?».
+
+    Y aquí hay algo que no se puede maquillar: MUCHAS VECES NO HAY DIRECCIÓN. «No operar»
+    no es que el sistema falle ni que se escaquee, es su respuesta cuando los datos no dan
+    para ninguno de los dos lados. Inventar una dirección para no dejar al usuario con las
+    manos vacías sería exactamente el tipo de respuesta que hace perder dinero.
+
+    Lo que sí se puede arreglar, y es lo que se arregla aquí, es CÓMO se dice: en vez de
+    soltar seis condiciones con sus umbrales, se contesta la pregunta tal como se hizo.
+    """
+    accion = d["accion"]
+    if accion == "COMPRAR":
+        return ("A la subida.",
+                "El sistema ve más probable que suba, y abajo tienes a qué precio entrar, "
+                "dónde cortar la pérdida y dónde recoger la ganancia.")
+    if accion == "SEÑAL BAJISTA: NO COMPRAR":
+        return ("A la bajada.",
+                "Esto no se compra hoy. Si quieres aprovechar la caída, abajo te digo con "
+                "qué se hace, porque el activo en sí no se puede vender si no lo tienes.")
+    if accion == "DETENIDO POR RIESGO":
+        return ("Hoy, nada.",
+                "No es que el mercado esté mal: es que se saltó una de tus propias normas "
+                "de seguridad. Eso manda por encima de cualquier señal.")
+    return ("Ni a la subida ni a la bajada.",
+            "No es un fallo ni una respuesta a medias: es la respuesta. Los datos de hoy "
+            "no dan para apostar a ningún lado, y quedarse fuera no cuesta dinero. "
+            "Equivocarse, sí.")
 
 
 def explicar_los_numeros(d: dict, quote: str) -> None:
@@ -498,9 +599,14 @@ def panel_de_la_traza(traza: list[dict]):
             c1.markdown("**Qué recibió**")
             # Lo que recibe puede ser el state entero; lo que devuelve es corto y es lo que
             # se quiere ver de un vistazo.
-            c1.json(paso["recibio"], expanded=False)
+            #
+            # Ya no va en JSON. Axel, 29-12-2026: «esto es codigo (...) el usuario pro, no
+            # es programador». Quien sabe de trading sabe de RSI y de stops, no de llaves y
+            # comillas, y un volcado no es más información: es la misma puesta de forma que
+            # hay que descifrarla.
+            c1.markdown(en_lineas(paso["recibio"]))
             c2.markdown("**Qué devolvió**")
-            c2.json(paso["devolvio"], expanded=True)
+            c2.markdown(en_lineas(paso["devolvio"]))
 
 
 def aviso_mercado(nombre_fuente: str):
@@ -805,70 +911,115 @@ with st.sidebar:
                               min_value=10.0, value=100.0, step=50.0)
     # La variable no se llama `estilo` porque este archivo importa el módulo `estilo`, y una
     # asignación aquí, al nivel del módulo, se lo llevaría por delante.
-    estilo_elegido = st.radio("Tu estilo", list(PERFILES), index=1, captions=PERFIL_AYUDA)
+    # EN MODO FÁCIL LA BARRA SOLO PREGUNTA EL DINERO.
+    #
+    # Axel, 29-12-2026: «sale tu estilo, el usuario no sabe de eso, sale ajustes avanzados,
+    # a penas sabe trading, porque ponerle ajustes avanzados, porque le pones donde van las
+    # ordenes? que es eso?».
+    #
+    # Tenía razón y el fallo era mío: el modo fácil solo tocaba la pestaña de analizar, así
+    # que la barra seguía siendo la de siempre. Una barra con «Prudente / Normal /
+    # Atrevido», ocho deslizadores y dos nombres de bróker no es una pantalla limpia por
+    # mucho que la de al lado lo sea.
+    #
+    # Lo que se esconde se queda en lo recomendado: estilo Normal y dinero de mentira. No
+    # se pierde ninguna protección, solo deja de preguntarse.
+    if TECNICO:
+        estilo_elegido = st.radio("Tu estilo", list(PERFILES), index=1, captions=PERFIL_AYUDA)
+    else:
+        estilo_elegido = list(PERFILES)[1]   # Normal, el mismo `index=1` de arriba.
     cfg = dict(PERFILES[estilo_elegido])
     usar_cache = True
 
-    with st.expander("Ajustes avanzados"):
-        st.caption("Si no sabes qué tocar, no toques nada: el estilo de arriba ya los fija.")
-        cfg["riesgo_pct"] = st.slider("Riesgo por operación (% del capital)", 0.25, 5.0,
-                                      float(cfg["riesgo_pct"]), 0.25)
-        cfg["rr"] = st.slider("Por cada 1 que arriesgo, quiero ganar", 1.0, 4.0, float(cfg["rr"]), 0.5)
-        cfg["atr_mult"] = st.slider(
-            "Distancia del stop (× volatilidad)", 0.5, 3.0, float(cfg["atr_mult"]), 0.25,
-            help="Más alto = stop más lejos, cantidad menor y menos probable que te saquen por ruido.")
-        cfg["umbral_confianza"] = st.slider("Claridad mínima exigida", 0.0, 1.0,
-                                            float(cfg["umbral_confianza"]), 0.05)
-        cfg["min_prob_long"] = st.slider("Probabilidad mínima de que suba", 0.0, 1.0,
-                                         float(cfg["min_prob_long"]), 0.05)
-        cfg["min_tendencia_long"] = st.slider("Fuerza mínima de la tendencia (0-4)", 0.0, 4.0,
-                                              float(cfg["min_tendencia_long"]), 0.25)
-        cfg["max_noticia_negativa"] = st.slider("Riesgo máximo por noticias", 0.0, 1.0,
-                                                float(cfg["max_noticia_negativa"]), 0.05)
-        cfg["max_sobreextendido"] = st.slider("Precio estirado: máximo tolerado", 0.0, 1.0,
-                                              float(cfg["max_sobreextendido"]), 0.05)
-        usar_cache = st.checkbox(
-            "Reutilizar análisis idénticos", value=True,
-            help="Si vuelves a pedir exactamente lo mismo, se reutiliza la respuesta guardada.")
+    # Los ocho deslizadores son de quien ya sabe qué mueve cada uno. En fácil no se
+    # dibujan: `cfg` se queda con los valores del estilo Normal, que son los mismos
+    # con los que arrancaban los deslizadores.
+    if TECNICO:
+        with st.expander("Ajustes avanzados"):
+            st.caption("Si no sabes qué tocar, no toques nada: el estilo de arriba ya los fija.")
+            cfg["riesgo_pct"] = st.slider("Riesgo por operación (% del capital)", 0.25, 5.0,
+                                          float(cfg["riesgo_pct"]), 0.25)
+            cfg["rr"] = st.slider("Por cada 1 que arriesgo, quiero ganar", 1.0, 4.0, float(cfg["rr"]), 0.5)
+            cfg["atr_mult"] = st.slider(
+                "Distancia del stop (× volatilidad)", 0.5, 3.0, float(cfg["atr_mult"]), 0.25,
+                help="Más alto = stop más lejos, cantidad menor y menos probable que te saquen por ruido.")
+            cfg["umbral_confianza"] = st.slider("Claridad mínima exigida", 0.0, 1.0,
+                                                float(cfg["umbral_confianza"]), 0.05)
+            cfg["min_prob_long"] = st.slider("Probabilidad mínima de que suba", 0.0, 1.0,
+                                             float(cfg["min_prob_long"]), 0.05)
+            cfg["min_tendencia_long"] = st.slider("Fuerza mínima de la tendencia (0-4)", 0.0, 4.0,
+                                                  float(cfg["min_tendencia_long"]), 0.25)
+            cfg["max_noticia_negativa"] = st.slider("Riesgo máximo por noticias", 0.0, 1.0,
+                                                    float(cfg["max_noticia_negativa"]), 0.05)
+            cfg["max_sobreextendido"] = st.slider("Precio estirado: máximo tolerado", 0.0, 1.0,
+                                                  float(cfg["max_sobreextendido"]), 0.05)
+            usar_cache = st.checkbox(
+                "Reutilizar análisis idénticos", value=True,
+                help="Si vuelves a pedir exactamente lo mismo, se reutiliza la respuesta guardada.")
 
     perfil = dec.Perfil(capital=capital, **cfg)
     st.info(f"Si salta el stop pierdes como mucho "
             f"**{capital * cfg['riesgo_pct'] / 100:.2f} {divisa}**.")
-    if capital > config._tope_por_orden():
+    # El aviso del tope nombra una variable de entorno: eso es de quien instala la app, no
+    # de quien la usa por primera vez.
+    if TECNICO and capital > config._tope_por_orden():
         # Se dice aquí y no después de analizar: enterarse al final de que la orden no se
         # puede mandar, con los números ya delante, es la peor forma de enterarse.
         st.warning(f"Con {capital:.0f} {divisa} la orden puede pasar del tope de "
                    f"{config._tope_por_orden():.0f} USD por orden, y entonces habrá que ponerla "
                    f"a mano. El tope se sube con la variable MAX_ORDER_USD.")
 
-    st.divider()
-    st.markdown("**Dónde van las órdenes**")
+    # «¿Dónde van las órdenes?» es una pregunta que nadie que empiece sabe contestar, y
+    # Axel lo dijo así: «porque le pones donde van las ordenes? que es eso?».
+    #
+    # En fácil se escoge el primer entorno de práctica y no se pregunta. No se pierde la
+    # protección: el dinero real sigue apagado y, si alguien lo enciende, ese entorno
+    # tampoco se elige solo, porque esta lista empieza por los de mentira.
     entornos_posibles = [c for c, e in brokers.ENTORNOS.items()
                          if not e.es_real or config.trading_real_habilitado()]
-    entorno_clave = st.radio(
-        "Entorno", entornos_posibles, key="entorno", label_visibility="collapsed",
-        format_func=lambda c: brokers.ENTORNOS[c].etiqueta,
-        help="Testnet y paper usan dinero de mentira. Empieza siempre ahí.")
+    de_practica = [c for c in entornos_posibles if not brokers.ENTORNOS[c].es_real]
+
+    if TECNICO:
+        st.divider()
+        st.markdown("**Dónde van las órdenes**")
+        entorno_clave = st.radio(
+            "Entorno", entornos_posibles, key="entorno", label_visibility="collapsed",
+            format_func=lambda c: brokers.ENTORNOS[c].etiqueta,
+            help="Testnet y paper usan dinero de mentira. Empieza siempre ahí.")
+    else:
+        entorno_clave = (de_practica or entornos_posibles)[0]
     entorno = brokers.ENTORNOS[entorno_clave]
+
+    # Esto se enseña SIEMPRE, en los dos modos: es dinero de verdad. Una advertencia que se
+    # esconde para no abrumar es exactamente la que no se puede esconder.
     if entorno.es_real:
         st.error("**DINERO DE VERDAD.** Cada orden que confirmes aquí se ejecuta con tu "
                  "dinero.", icon=":material/warning:")
-    if not entorno.disponible:
-        st.warning(f"Faltan las claves de este entorno. Mira la pestaña Ayuda.")
-    st.caption(f"Tope por orden: {config._tope_por_orden():.0f} USD."
-               + ("" if config.trading_real_habilitado()
-                  else " El dinero real está apagado (TRADING_ENABLED)."))
 
-    st.divider()
+    if TECNICO:
+        if not entorno.disponible:
+            st.warning(f"Faltan las claves de este entorno. Mira la pestaña Ayuda.")
+        st.caption(f"Tope por orden: {config._tope_por_orden():.0f} USD."
+                   + ("" if config.trading_real_habilitado()
+                      else " El dinero real está apagado (TRADING_ENABLED)."))
+
     jev_ok = config.jev_key_available()
+    # Las insignias dicen «todo bien», y «todo bien» no hace falta decirlo: en fácil solo se
+    # enseña lo que está MAL, que es lo único que cambia lo que puedes hacer. En técnico se
+    # ven las dos, porque ahí sirven para diagnosticar.
+    #
     # Eran dos emojis, uno de visto y otro de cruz. Ahora son insignias de Streamlit: llevan
     # el color Y la palabra, así que un proyector que lave el verde no borra la información.
-    st.markdown(":green-badge[Motor conectado]" if jev_ok
-                else ":red-badge[Falta la clave del motor]")
+    if TECNICO:
+        st.divider()
+        st.markdown(":green-badge[Motor conectado]" if jev_ok
+                    else ":red-badge[Falta la clave del motor]")
+        st.markdown(":green-badge[Resumen con IA activo]" if llm.available()
+                    else ":gray-badge[Resumen con IA sin configurar (opcional)]")
+    elif not jev_ok:
+        st.markdown(":red-badge[Falta la clave del motor]")
     if not jev_ok:
         st.caption("Mira la pestaña Ayuda.")
-    st.markdown(":green-badge[Resumen con IA activo]" if llm.available()
-                else ":gray-badge[Resumen con IA sin configurar (opcional)]")
 
     auth.barra_de_sesion()
 
@@ -1233,8 +1384,12 @@ with tab_analizar:
             (f", y me traje lo que decía la noticia. Solo queda pulsar Analizar."
              if heredada[1] else ". Solo queda pulsar Analizar."))
 
-    if TECNICO or paso != PASO_ACTIVO:
-        aviso_mercado(nombre_fuente)
+    # El aviso de «la bolsa está cerrada» se da en la PROPIA pregunta, no después.
+    #
+    # Axel, 29-12-2026: «si le da siguiente en un stock le manda el mensaje que la bolsa
+    # esta cerrada». Enterarte de que no se puede operar justo después de haber elegido es
+    # la peor forma de enterarte: ya hiciste el trabajo.
+    aviso_mercado(nombre_fuente)
 
     # El gráfico se dibuja aquí, pero se rellena al final del script: para entonces ya se sabe si
     # hay una decisión cuyas líneas pintar encima.
@@ -1411,8 +1566,13 @@ with tab_analizar:
                       "explicacion": ""}
 
             # Contestadas las dos preguntas: el formulario pasa a enseñar la respuesta.
+            #
+            # `paso` se actualiza TAMBIÉN en la variable local, no solo en la sesión: el
+            # resto del script sigue corriendo en esta misma pasada y lee la local. Sin
+            # esto, el resultado no se pintaba hasta la siguiente interacción, y el
+            # formulario de «¿qué hiciste con esto?» no llegaba a salir.
             if not TECNICO:
-                ss["paso"] = PASO_RESULTADO
+                ss["paso"] = paso = PASO_RESULTADO
 
             # El asistente cuenta el resultado. Recibe los números ya calculados: no los pide,
             # no los propone y no los puede cambiar.
@@ -1428,7 +1588,21 @@ with tab_analizar:
                 conv.uso = conv.uso + uso
 
     # ---- Resultado (se recalcula si cambias el dinero o el estilo) ----
-    if "res" in ss:
+    # EL RESULTADO SOLO SE PINTA CUANDO TOCA.
+    #
+    # Axel, 29-12-2026: «retrocedi al perfil de facil y se quedo con la pantalla de pro, no
+    # regreso». El fallo estaba aquí: el resultado se pintaba siempre que existiera un
+    # análisis guardado, mirase o no el paso en el que ibas. Al volver a modo newbie salía
+    # la primera pregunta Y debajo el resultado entero del análisis anterior, que es justo
+    # lo contrario de una pantalla limpia.
+    #
+    # El análisis NO se borra: sigue guardado y vuelve a salir en cuanto llegas al paso del
+    # resultado. Lo que cambia es cuándo se enseña.
+    # `d` es la decisión y vive dentro del bloque de abajo. Fuera tiene que existir igual,
+    # porque el gráfico mira si hay vetos para decidir si pinta las líneas.
+    d = None
+
+    if "res" in ss and (TECNICO or paso == PASO_RESULTADO):
         r = ss.res
         a = r["answers"]
         d = dec.decidir(a, r["ind"], r["filtros"], perfil, r["simbolo"],
@@ -1443,7 +1617,17 @@ with tab_analizar:
         estilo.veredicto(titulo, tono, explica)
         st.write(f"**{r['simbolo']}** · {r['tf']}")
         # Lo primero que se lee después del veredicto: hacia qué lado y qué le faltó.
-        st.info(en_una_linea(d, a))
+        if TECNICO:
+            st.info(en_una_linea(d, a))
+        else:
+            # En fácil se contesta primero la pregunta que se hizo («¿a la subida o a la
+            # bajada?») y después el porqué, en una frase. El detalle con los umbrales vive
+            # en el modo técnico.
+            lado, porque = a_donde_apuesta(d)
+            with st.container(border=True):
+                st.markdown(f"### {lado}")
+                st.write(porque)
+                st.caption(en_una_linea(d, a))
 
         for v in d.get("vetos", []):
             st.error(f"**{v['regla']}.** {v['motivo']}")
@@ -1482,7 +1666,17 @@ with tab_analizar:
                 for i, p in enumerate(d["pasos"], 1):
                     st.markdown(f"{i}. {p}")
 
-        with st.container(border=True):
+        # LA TABLA DE REGLAS Y UMBRALES, SOLO EN TÉCNICO.
+        #
+        # Axel, 29-12-2026: «pantalla limpia, y que mostrara solo lo necesario sin abrumar
+        # con información». Esto es seis reglas con sus porcentajes y sus mínimos, más las
+        # barras del motor. A quien sabe de trading le dice exactamente por qué; a quien
+        # empieza le dice que hay seis cosas que no entiende.
+        #
+        # No se pierde nada importante: el porqué en una frase ya está arriba, en
+        # `en_una_linea`, y es la misma información dicha para quien no sabe leerla.
+        if TECNICO:
+          with st.container(border=True):
             c1, c2 = st.columns(2)
             with c1:
                 st.markdown("**Qué se cumplió y qué no**")
@@ -1548,8 +1742,8 @@ with tab_analizar:
 
         # En modo técnico ya viene abierto: quien sabe de trading quiere los
         # indicadores a la vista, no detrás de un clic.
-        with st.expander("El mercado ahora",
-                         expanded=TECNICO or d["accion"] == "COMPRAR"):
+        if TECNICO:
+          with st.expander("El mercado ahora", expanded=True):
             ind = r["ind"]
             m = st.columns(4)
             m[0].metric("Precio", f"{ind['precio']:g}")
@@ -1577,14 +1771,14 @@ with tab_analizar:
                 st.caption("La CFTC no publica posicionamiento de este activo. No es que estén "
                            "igualados: es que no hay informe.")
 
-        # Esto ya existía plegado. En técnico se abre, y en fácil no se enseña: para quien
-        # no sabe de trading, un volcado de JSON no informa, asusta.
-        with st.expander("Detalle técnico", expanded=TECNICO):
-            st.caption(f"Respuesta del motor desde "
+        # En técnico se abre, y en fácil no se enseña. Ya no es un volcado de JSON: eso era
+        # código en pantalla, y quien sabe de trading no tiene por qué saber leerlo.
+        if TECNICO:
+          with st.expander("Lo que respondió el motor", expanded=True):
+            st.caption(f"Respuesta desde "
                        f"{'la copia guardada' if r['debug']['desde_cache'] else 'la API'}"
                        f" · guardada en Mis operaciones con el número {r['journal_id']}.")
-            st.json(a)
-            st.json(sin_identificar(r["debug"]))
+            tabla_del_motor(a)
 
         # ---- Y aquí mismo, si la hiciste y cómo acabó ----
         #
@@ -1602,7 +1796,10 @@ with tab_analizar:
         if r.get("journal_id"):
             apuntar_como_acabo(r, d)
 
-        if r.get("traza"):
+        # Los seis pasos del análisis son el argumento del proyecto delante de alguien que
+        # sabe («mira, la IA de texto no devuelve ningún monto»). Para quien empieza es un
+        # diagrama más que no pidió.
+        if TECNICO and r.get("traza"):
             with st.container(border=True):
                 st.markdown("#### Cómo se decidió")
                 st.caption("Los seis pasos del análisis, en orden, con lo que recibió y "
@@ -1619,7 +1816,7 @@ with tab_analizar:
              and ss.res.get("fuente", "binance") == nombre_fuente)
     # Con un veto no se pintan las líneas: la pantalla dice que no pongas la orden, y un
     # gráfico con la entrada y el objetivo dibujados invita justo a lo contrario.
-    pintar = mismo and not d.get("vetos")
+    pintar = mismo and d is not None and not d.get("vetos")
     if contenedor_grafico is not None:
         dibujar_grafico(contenedor_grafico, simbolo, tf, d if pintar else None, nombre_fuente)
 
