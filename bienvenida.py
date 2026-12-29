@@ -136,8 +136,19 @@ def interruptor() -> None:
     claves = list(MODOS)
     elegido = st.segmented_control(
         "Cómo te lo cuento", claves, default=actual, key="interruptor_modo",
-        format_func=lambda k: "Fácil" if k == "facil" else "Técnico",
+        # «Newbie», no «Fácil»: Axel lo pidió así el 29-12-2026, y es mejor nombre. «Fácil»
+        # suena a versión capada, y quien lo elige no quiere que le digan que necesita la
+        # versión fácil. «Newbie» dice de quién es, no de qué le falta.
+        #
+        # La CLAVE interna sigue siendo `facil`: está en las URLs que ya se compartieron y
+        # en las sesiones abiertas, y cambiarla rompería las dos sin ganar nada.
+        format_func=lambda k: "Newbie" if k == "facil" else "Técnico",
         help="Solo cambia lo que se enseña. La decisión y los números son los mismos.")
     if elegido and elegido != actual:
         elegir(elegido)
+        # Al volver al modo de pasos se recoloca el formulario: a la primera pregunta si no
+        # hay análisis, y a su resultado si lo hay. Perder un análisis por haber cambiado
+        # de modo sería peor que cualquier pantalla sucia.
+        if elegido != "tecnico":
+            st.session_state["paso"] = 3 if "res" in st.session_state else 1
         st.rerun()

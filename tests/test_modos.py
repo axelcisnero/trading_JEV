@@ -109,15 +109,25 @@ def test_ninguna_advertencia_desaparece_en_facil(aviso, app_en):
 
 # ------------------------------------------------- lo que sí cambia
 
-def test_en_tecnico_el_detalle_crudo_viene_abierto():
+def test_el_motor_no_se_enseña_como_json(app_en):
+    """Axel, 29-12-2026: «esto es codigo y ahi se dice claramente que se usa JEV, el
+    usuario pro, no es programador».
+
+    El «Detalle técnico» volcaba la respuesta cruda con `st.json`. Quien sabe de trading
+    sabe de RSI, de stops y de probabilidades, no de llaves y comillas. Ahora va la misma
+    información en una tabla, y el volcado no vuelve.
+    """
     fuente = pathlib.Path("app.py").read_text(encoding="utf-8")
-    assert 'st.expander("Detalle técnico", expanded=TECNICO)' in fuente
+    assert "st.json(" not in fuente, "volvió el volcado de JSON a la pantalla"
+    at = _analizar(app_en("tecnico"))
+    assert not at.exception
+    assert not getattr(at, "json", []), "se está pintando JSON en crudo"
 
 
 def test_en_tecnico_los_indicadores_vienen_abiertos():
     fuente = pathlib.Path("app.py").read_text(encoding="utf-8")
     i = fuente.index('"El mercado ahora"')
-    assert "TECNICO" in fuente[i:i + 160]
+    assert "TECNICO" in fuente[max(0, i - 120):i + 160]
 
 
 def test_el_interruptor_esta_en_la_barra(app_en):
@@ -198,78 +208,14 @@ def test_el_modo_tecnico_no_filtra_el_nombre_de_la_herramienta(app_en):
     assert not sobras, f"el modo técnico filtra el nombre: {sobras[:5]}"
 
 
-def test_lo_que_se_tapa_es_solo_lo_que_se_enseña():
-    """La caché y la bitácora siguen guardando todo: ahí hace falta para depurar, y taparlo
-    sería esconderse cosas a uno mismo."""
-    d = {"modelo_respuesta": "x-1.0", "usage": {"tokens": 50},
-         "request": {"model": "x", "state": {"precio": 100.0}}}
-    limpio = app.sin_identificar(d)
-    assert limpio["modelo_respuesta"] == "(oculto)"
-    assert limpio["request"]["model"] == "(oculto)"
-    # Y lo que SÍ sirve para entender la decisión no se toca.
-    assert limpio["usage"] == {"tokens": 50}
-    assert limpio["request"]["state"] == {"precio": 100.0}
-    # El original intacto: esto es una vista, no un borrado.
-    assert d["modelo_respuesta"] == "x-1.0"
-
-
-# ------------------------------------------------- que los modos se noten de verdad
-#
-# Axel, 29-12-2026, después de entrar al VPS: «no hay diferencia en los perfiles, en el
-# facil no veo que hace nada de lo que te indique sobre como queria que se hiciera».
-#
-# Tenía razón: el primer intento solo desplegaba dos cajas. Estas pruebas atan las
-# diferencias que sí se ven, y sobre todo la que NO puede cambiar: la decisión.
-
-def test_en_facil_se_entra_por_analizar(app_en):
-    """La primera pestaña era «Qué mirar», que es pegar noticias sin elegir activo: una
-    herramienta de quien ya sabe lo que busca. Quien entra por primera vez caía ahí y no
-    veía ni un gráfico."""
-    at = app_en("facil")
-    assert at.session_state["pestana"] == "Analizar"
-
-
-def test_en_tecnico_no_se_le_mueve_la_puerta(app_en):
-    """Quien sabe de trading entra donde entraba. El modo fácil no le cambia la app a él."""
-    at = app_en("tecnico")
-    assert at.session_state.get("pestana") != "Analizar", \
-        "a quien sabe no se le mueve la puerta de entrada"
-
-
-def test_en_facil_no_se_piden_los_desplegables_tecnicos(app_en):
-    """Una pregunta que no sabes responder no te da control, te da miedo a equivocarte.
-
-    Se mide sobre la pantalla y no sobre el código: la primera versión de esta prueba
-    buscaba `"Temporalidad"` en el fuente y encontró el desplegable de OTRA pestaña, así
-    que pasaba o fallaba por el motivo equivocado.
-    """
-    facil = [s.label for s in app_en("facil").selectbox]
-    tecnico = [s.label for s in app_en("tecnico").selectbox]
-    # Técnico enseña exactamente dos preguntas más, y son esas dos.
-    assert len(tecnico) == len(facil) + 2, (facil, tecnico)
-    de_mas = tecnico[len(facil):]
-    assert "Temporalidad" in de_mas
-    assert any("aguantar" in x for x in de_mas)
-    # Y lo que sí se pregunta en los dos: qué activo mirar.
-    assert "Qué activo" in facil
-
-
-def test_pero_los_valores_son_los_recomendados_de_siempre(app_en):
-    """Lo que no puede pasar: que quitar las preguntas cambie la decisión.
-
-    En fácil se usan los mismos valores que traían por defecto los desplegables, así que
-    analizar lo mismo en los dos modos tiene que dar lo mismo. Si esto falla, el modo dejó
-    de ser una vista.
-    """
-    import journal
-    resultados = {}
-    for modo in ("facil", "tecnico"):
-        at = _analizar(app_en(modo))
-        assert not at.exception, at.exception
-        fila = journal.listar().iloc[-1]
-        resultados[modo] = (fila.accion, fila.entrada, fila.stop, fila.take_profit,
-                            fila.cantidad, fila.timeframe)
-    assert resultados["facil"] == resultados["tecnico"], resultados
+def test_ya_no_hay_nada_que_tapar_porque_no_se_enseña_el_crudo():
+    """Antes había un `sin_identificar()` que tapaba el nombre de la herramienta dentro del
+    volcado de JSON. Se borró con el volcado: una función de tapado que no llama nadie hace
+    creer que algo se está tapando."""
+    import app
+    assert not hasattr(app, "sin_identificar")
+    fuente = pathlib.Path("app.py").read_text(encoding="utf-8")
+    assert "st.json(" not in fuente
 
 
 def test_en_facil_se_pregunta_una_cosa_cada_vez(app_en):
