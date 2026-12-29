@@ -53,7 +53,7 @@ class Paso:
     """Lo que hizo un agente."""
     agente: str
     rol: str
-    con_que: str                 # "código", "Jev", "LLM vía OpenRouter"...
+    con_que: str                 # "código", "motor de decisión", "asistente de texto"...
     recibio: dict = field(default_factory=dict)
     devolvio: dict = field(default_factory=dict)
     segundos: float = 0.0

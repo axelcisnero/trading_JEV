@@ -72,9 +72,14 @@ def test_un_analisis_completo_deja_los_seis_pasos(peticion, entorno):
 def test_cada_paso_dice_con_que_trabaja(peticion, entorno):
     r = analizar(peticion, entorno)
     con_que = {p.agente: p.con_que for p in r.traza.pasos}
-    assert con_que["Decisor"].startswith("Jev")
-    assert "OpenRouter" in con_que["Analista de contexto"]
+    # Dicen QUÉ hace cada paso, sin nombrar la herramienta (#92): la traza se enseña en
+    # pantalla, y ahí era de los pocos sitios donde el nombre se colaba en vivo.
+    assert con_que["Decisor"] == "motor de decisión"
+    assert con_que["Analista de contexto"] == "asistente de texto"
     assert con_que["Gestor de riesgo"] == "código"
+    # Lo que de verdad importa de este panel: se sigue viendo que el paso de IA de texto no
+    # es el que decide, que es el argumento del proyecto.
+    assert con_que["Decisor"] != con_que["Analista de contexto"]
 
 
 def test_la_traza_se_puede_enseñar_entera(peticion, entorno):
