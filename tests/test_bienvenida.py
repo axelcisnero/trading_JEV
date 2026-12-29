@@ -168,11 +168,68 @@ def test_la_animacion_se_apaga_para_quien_reduce_el_movimiento():
 
 def test_nada_aparece_con_retraso_largo():
     """Una animación que te hace esperar delante de quien le estás enseñando la app es peor
-    que no tener ninguna. Nada por encima de 300 ms, retraso incluido."""
+    que no tener ninguna.
+
+    Antes esto exigía que NINGÚN número pasara de 300 ms, y estaba mal medido: lo que
+    importa no es cada número suelto, es cuándo termina de aparecer la cosa, que es
+    retraso + duración. Con el límite viejo, además, no se podía hacer nada suave, y Axel
+    lo dijo el 29-12-2026: «las transiciones no son suaves ni como futuristas».
+
+    Así que ahora se mide lo que de verdad hace esperar, y el tope es más honesto: 600 ms
+    hasta que algo acaba de aparecer, y ningún retraso de más de 200 ms por su cuenta.
+    """
     import re
 
     import estilo
     css = estilo.css()
     for bruto in re.findall(r"animation:[^;]+;", css):
-        for valor in re.findall(r"(\d*\.?\d+)s", bruto):
-            assert float(valor) <= 0.3, f"demasiado lento: {bruto.strip()}"
+        tiempos = [float(v) for v in re.findall(r"(\d*\.?\d+)s", bruto)]
+        if not tiempos:
+            continue
+        duracion = tiempos[0]
+        retraso = tiempos[1] if len(tiempos) > 1 else 0.0
+        assert retraso <= 0.2, f"empieza demasiado tarde: {bruto.strip()}"
+        assert duracion + retraso <= 0.6, f"tarda demasiado en aparecer: {bruto.strip()}"
+
+
+def test_las_dos_tarjetas_miden_lo_mismo():
+    """Axel, 29-12-2026: «diferencias en los cuadros uno mas grande que otro».
+
+    La causa era tonta: la descripción de la izquierda ocupa una línea y la de la derecha
+    dos, así que la caja crecía con el texto. Dos opciones que valen lo mismo no pueden
+    verse como si una fuera más que la otra; el tamaño comunica aunque nadie lo lea.
+    """
+    import estilo
+    css = estilo.css()
+    assert ".st-key-bienvenida [data-testid=\"stColumn\"] { display: flex; }" in css
+    # El botón al fondo: es lo que los deja alineados aunque el texto de arriba mida distinto.
+    assert "margin-top: auto" in css
+    # Y la caja que se estira es `stVerticalBlock`. El primer intento apuntaba a
+    # `stVerticalBlockBorderWrapper`, que no existe en esta versión: el CSS cargaba y no
+    # hacía nada. Con `data-testid` hay que medir en el navegador, no suponer.
+    assert '[data-testid="stVerticalBlockBorderWrapper"]' not in css, \
+        "ese selector no existe en esta versión: el CSS cargaría y no haría nada"
+
+
+def test_el_movimiento_no_se_queda_solo_en_la_bienvenida():
+    """Axel: «las transiciones no son suaves ni como futuristas».
+
+    Tenía razón: solo estaba animada la bienvenida, así que cambiar de pestaña, cambiar de
+    modo o que apareciera el resultado daba un salto seco.
+    """
+    import estilo
+    css = estilo.css()
+    assert 'stTabs [data-baseweb="tab-panel"]' in css, "cambiar de pestaña no se mueve"
+    assert ".stButton > button {" in css and "transition:" in css, "los botones no responden"
+    assert ".jt-aparece" in css, "el resultado aparece de golpe"
+
+
+def test_quien_pide_menos_movimiento_no_ve_ninguno():
+    """No es un extra: hay gente a la que el movimiento le marea, y eso pesa más que el
+    efecto. Ahora que hay movimiento en toda la app, esto cubre también lo nuevo."""
+    import estilo
+    css = estilo.css()
+    i = css.index("prefers-reduced-motion")
+    bloque = css[i:i + 900]
+    for lo_nuevo in ('stTabs [data-baseweb="tab-panel"]', ".jt-aparece", ".stButton > button"):
+        assert lo_nuevo in bloque, f"se sigue moviendo: {lo_nuevo}"

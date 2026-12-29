@@ -41,6 +41,14 @@ def app_en(monkeypatch, tmp_path):
 
 
 def _analizar(at):
+    """Lleva la pantalla hasta el resultado, sea cual sea el modo.
+
+    En técnico está todo a la vez y basta con pulsar. En fácil hay que contestar la primera
+    pregunta antes de que aparezca la segunda, que es justamente lo que se quería.
+    """
+    siguiente = [b for b in at.button if (b.label or "") == "Siguiente"]
+    if siguiente:
+        at = siguiente[0].click().run()
     boton = next(b for b in at.button if (b.label or "").startswith("Analizar ahora"))
     return boton.click().run()
 
@@ -203,3 +211,108 @@ def test_lo_que_se_tapa_es_solo_lo_que_se_enseña():
     assert limpio["request"]["state"] == {"precio": 100.0}
     # El original intacto: esto es una vista, no un borrado.
     assert d["modelo_respuesta"] == "x-1.0"
+
+
+# ------------------------------------------------- que los modos se noten de verdad
+#
+# Axel, 29-12-2026, después de entrar al VPS: «no hay diferencia en los perfiles, en el
+# facil no veo que hace nada de lo que te indique sobre como queria que se hiciera».
+#
+# Tenía razón: el primer intento solo desplegaba dos cajas. Estas pruebas atan las
+# diferencias que sí se ven, y sobre todo la que NO puede cambiar: la decisión.
+
+def test_en_facil_se_entra_por_analizar(app_en):
+    """La primera pestaña era «Qué mirar», que es pegar noticias sin elegir activo: una
+    herramienta de quien ya sabe lo que busca. Quien entra por primera vez caía ahí y no
+    veía ni un gráfico."""
+    at = app_en("facil")
+    assert at.session_state["pestana"] == "Analizar"
+
+
+def test_en_tecnico_no_se_le_mueve_la_puerta(app_en):
+    """Quien sabe de trading entra donde entraba. El modo fácil no le cambia la app a él."""
+    at = app_en("tecnico")
+    assert at.session_state.get("pestana") != "Analizar", \
+        "a quien sabe no se le mueve la puerta de entrada"
+
+
+def test_en_facil_no_se_piden_los_desplegables_tecnicos(app_en):
+    """Una pregunta que no sabes responder no te da control, te da miedo a equivocarte.
+
+    Se mide sobre la pantalla y no sobre el código: la primera versión de esta prueba
+    buscaba `"Temporalidad"` en el fuente y encontró el desplegable de OTRA pestaña, así
+    que pasaba o fallaba por el motivo equivocado.
+    """
+    facil = [s.label for s in app_en("facil").selectbox]
+    tecnico = [s.label for s in app_en("tecnico").selectbox]
+    # Técnico enseña exactamente dos preguntas más, y son esas dos.
+    assert len(tecnico) == len(facil) + 2, (facil, tecnico)
+    de_mas = tecnico[len(facil):]
+    assert "Temporalidad" in de_mas
+    assert any("aguantar" in x for x in de_mas)
+    # Y lo que sí se pregunta en los dos: qué activo mirar.
+    assert "Qué activo" in facil
+
+
+def test_pero_los_valores_son_los_recomendados_de_siempre(app_en):
+    """Lo que no puede pasar: que quitar las preguntas cambie la decisión.
+
+    En fácil se usan los mismos valores que traían por defecto los desplegables, así que
+    analizar lo mismo en los dos modos tiene que dar lo mismo. Si esto falla, el modo dejó
+    de ser una vista.
+    """
+    import journal
+    resultados = {}
+    for modo in ("facil", "tecnico"):
+        at = _analizar(app_en(modo))
+        assert not at.exception, at.exception
+        fila = journal.listar().iloc[-1]
+        resultados[modo] = (fila.accion, fila.entrada, fila.stop, fila.take_profit,
+                            fila.cantidad, fila.timeframe)
+    assert resultados["facil"] == resultados["tecnico"], resultados
+
+
+def test_en_facil_se_pregunta_una_cosa_cada_vez(app_en):
+    """Axel, 29-12-2026: «te hace una sola pregunta a la vez; al responder, esa pregunta se
+    desvanece o desliza suavemente hacia arriba y aparece la siguiente».
+
+    Lo que se comprueba es lo que lo hace un formulario de pasos y no una lista de
+    encabezados: al abrir, la segunda pregunta NO está. Si estuviera, sería otra vez la
+    página larga con títulos.
+    """
+    at = app_en("facil")
+    pintado = texto(at).lower()
+    assert "¿qué quieres mirar?" in pintado
+    assert "¿sabes algo de" not in pintado, "la segunda pregunta no espera su turno"
+    assert not [b for b in at.button if (b.label or "").startswith("Analizar ahora")], \
+        "se puede analizar sin haber contestado la primera pregunta"
+
+
+def test_al_contestar_aparece_la_siguiente_y_la_primera_se_recoge(app_en):
+    """Contestada, la pregunta deja de ocupar la pantalla y queda como una línea."""
+    at = app_en("facil")
+    at = next(b for b in at.button if (b.label or "") == "Siguiente").click().run()
+    pintado = texto(at)
+    assert "¿Sabes algo de" in pintado, "no llegó la segunda pregunta"
+    assert "Vas a mirar" in pintado, "la contestada no se quedó recogida"
+    assert any((b.label or "") == "Cambiar" for b in at.button), \
+        "no se puede volver a una pregunta ya contestada"
+
+
+def test_en_tecnico_sigue_estando_todo_a_la_vez(app_en):
+    """A quien sabe de trading no se le trocea la pantalla: la tenía entera y la conserva."""
+    at = app_en("tecnico")
+    assert not [b for b in at.button if (b.label or "") == "Siguiente"]
+    assert [b for b in at.button if (b.label or "").startswith("Analizar ahora")]
+
+
+def test_en_facil_se_explican_los_numeros_con_sus_numeros():
+    """No un glosario: «stop loss: precio al que vendes para limitar pérdidas» no le dice a
+    nadie cuánto va a perder. Tiene que decir cuánto pierde ÉL en ESTA operación."""
+    fuente = pathlib.Path("app.py").read_text(encoding="utf-8")
+    i = fuente.index("def explicar_los_numeros")
+    trozo = fuente[i:i + 2000]
+    for dato in ("d['entrada']", "d['stop']", "d['take_profit']", "d['perdida_max']",
+                 "d['ganancia_obj']"):
+        assert dato in trozo, f"la explicación no usa {dato}"
+    assert "no es una promesa" in trozo.lower(), "explicar no puede sonar a garantía"

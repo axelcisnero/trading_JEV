@@ -200,6 +200,68 @@ def sin_identificar(dato):
     return dato
 
 
+#: Los pasos del formulario conversacional del modo fácil.
+PASO_ACTIVO, PASO_NOTICIAS, PASO_RESULTADO = 1, 2, 3
+
+
+def ya_contestado(etiqueta: str, valor: str, volver_a: int, key: str) -> None:
+    """Una pregunta ya contestada, recogida en una línea, con cómo volver a ella.
+
+    Axel, 29-12-2026: «te hace una sola pregunta a la vez; al responder, esa pregunta se
+    desvanece o desliza suavemente hacia arriba y aparece la siguiente».
+
+    Lo que Streamlit no deja hacer, y conviene decirlo: no se puede animar la SALIDA de un
+    elemento, porque al recargarse el script el que se va sencillamente ya no está. Lo que
+    sí se anima es la llegada: la pregunta contestada se convierte en esta línea compacta y
+    la siguiente entra deslizando. Visto de seguido se lee igual, pero no es lo mismo por
+    dentro.
+    """
+    c1, c2 = st.columns([6, 1])
+    c1.markdown(
+        f'<div class="jt-contestado"><span>{etiqueta}</span><strong>{fuera(valor)}</strong></div>',
+        unsafe_allow_html=True)
+    if c2.button("Cambiar", key=key, width="stretch"):
+        ss["paso"] = volver_a
+        st.rerun()
+
+
+def pregunta(titulo: str, ayuda: str = "") -> None:
+    """El encabezado de la pregunta que toca ahora."""
+    st.markdown(f'<div class="jt-pregunta">{titulo}</div>', unsafe_allow_html=True)
+    if ayuda:
+        st.caption(ayuda)
+
+
+def explicar_los_numeros(d: dict, quote: str) -> None:
+    """Los cuatro números de arriba, dichos en palabras normales.
+
+    Axel, 28-12-2026: «el stop loss que debe colocar, el take profit que debe colocar y
+    explicarle en terminos no avanzados en trading, sino en termino que el newbie pueda
+    entender».
+
+    No es un glosario: usa SUS números, los de esta operación. «Stop loss: precio al que
+    vendes para limitar pérdidas» no le dice a nadie cuánto va a perder. «Si baja a 48 500
+    se vende solo y pierdes 1,00 USDT» sí.
+    """
+    with st.container(border=True):
+        st.markdown("##### Qué quieren decir estos números")
+        st.markdown(
+            f"- **Compra a {d['entrada']:g}**: el precio al que entras. Si el mercado no "
+            f"llega ahí, no compras nada y no pasa nada.\n"
+            f"- **Stop loss {d['stop']:g}**: tu red de seguridad. Si el precio baja hasta "
+            f"ahí, se vende solo y pierdes {d['perdida_max']:.2f} {quote}, no más. Es lo "
+            f"que evita que una operación mala se lleve por delante a las demás.\n"
+            f"- **Objetivo {d['take_profit']:g}**: si sube hasta ahí, se vende y ganas "
+            f"{d['ganancia_obj']:.2f} {quote}.\n"
+            f"- **Cantidad {d['cantidad']:g}**: cuánto compras del activo.")
+        st.caption("Las dos órdenes se ponen a la vez: la que gana y la que corta la "
+                   "pérdida. Salte la que salte, la otra se cancela sola, así que no te "
+                   "quedas con las dos puestas.")
+        st.warning("Esto no es una promesa. Puede salir mal, y por eso el stop se pone "
+                   "ANTES de entrar y no después: cuando el precio está cayendo ya no se "
+                   "piensa bien.")
+
+
 def apuntar_como_acabo(r: dict, d: dict) -> None:
     """«¿La hiciste?», al final del propio análisis y no en otra pestaña.
 
@@ -816,6 +878,17 @@ def _manual() -> str | None:
     return manual.html()
 
 
+# En modo fácil se entra por «Analizar», no por «Qué mirar».
+#
+# Axel, 29-12-2026: «en el facil no veo que hace nada de lo que te indique». Parte del
+# problema era este: la primera pestaña es la de pegar un montón de noticias sin elegir
+# activo, que es una herramienta de alguien que ya sabe lo que busca. Quien entra por
+# primera vez caía ahí y no veía ni un gráfico.
+#
+# No se esconde: sigue estando y se puede pulsar. Solo deja de ser la puerta.
+if not TECNICO and "pestana" not in ss:
+    ss["pestana"] = "Analizar"
+
 tab_explorar, tab_analizar, tab_ops, tab_tablero, tab_manual, tab_ayuda = st.tabs(
     ["Qué mirar", "Analizar", "Mis operaciones", "¿Funciona?", "Manual de uso", "Ayuda"],
     key="pestana", on_change="rerun")
@@ -1082,25 +1155,70 @@ with tab_explorar:
 
 with tab_analizar:
     st.title("Kanalo")
-    st.caption("Elige el activo, pega lo que esté pasando y pulsa Analizar. Te digo si hay compra, "
-               "a qué precio, cuánto comprar y dónde poner el stop. Si quieres, pone la "
-               "orden por ti, pero solo después de que tú la confirmes.")
+    if TECNICO:
+        st.caption("Elige el activo, pega lo que esté pasando y pulsa Analizar. Te digo si hay compra, "
+                   "a qué precio, cuánto comprar y dónde poner el stop. Si quieres, pone la "
+                   "orden por ti, pero solo después de que tú la confirmes.")
+    else:
+        st.caption("Te pregunto una cosa cada vez. Cuando contestes, paso a la siguiente.")
 
-    mercado = st.segmented_control("¿Qué quieres mirar?", list(ACTIVOS), default="Cripto",
-                                   key="mercado") or "Cripto"
+    paso = ss.setdefault("paso", PASO_ACTIVO) if not TECNICO else None
+
+    # ---- Pregunta 1: qué mirar ----
+    if TECNICO or paso == PASO_ACTIVO:
+        if not TECNICO:
+            pregunta("¿Qué quieres mirar?",
+                     "Elige el mercado y el activo. Si no sabes cuál, deja el que viene puesto.")
+        mercado = st.segmented_control("¿Qué quieres mirar?", list(ACTIVOS), default="Cripto",
+                                       key="mercado",
+                                       label_visibility="collapsed" if not TECNICO else "visible"
+                                       ) or "Cripto"
+    else:
+        # Contestada: se queda guardada y la pregunta se recoge en una línea.
+        mercado = ss.get("facil_mercado", "Cripto")
     nombre_fuente, catalogo = ACTIVOS[mercado]
 
-    c1, c2, c3 = st.columns(3)
-    # Un solo control: la lista se escribe para buscar, y lo que no esté se escribe entero.
-    eleccion = c1.selectbox("Qué activo", list(catalogo), accept_new_options=True, key=f"activo_{mercado}",
-                            help="Escribe para buscar. Si no está en la lista, escribe el símbolo "
-                                 "tal cual lo usa el mercado: LINKUSDT en cripto, AMD en acciones.")
-    simbolo = catalogo.get(eleccion) or str(eleccion).upper().strip()
+    # En fácil, un solo control a lo ancho. Los dos desplegables técnicos no desaparecen
+    # porque estorben: desaparecen porque quien entra por primera vez no tiene forma de
+    # elegir bien entre «velas de 15 minutos» y «velas de 4 horas», y una pregunta que no
+    # sabes responder no te da control, te da miedo a equivocarte.
+    #
+    # Se quedan en los valores recomendados, que son los MISMOS que traían por defecto. El
+    # modo no cambia la decisión: cambia cuántas preguntas te hace antes.
+    if TECNICO or paso == PASO_ACTIVO:
+        columnas = st.columns(1 if not TECNICO else 3)
+        c1 = columnas[0]
+        # Un solo control: la lista se escribe para buscar, y lo que no esté se escribe entero.
+        eleccion = c1.selectbox("Qué activo", list(catalogo), accept_new_options=True,
+                                key=f"activo_{mercado}",
+                                help="Escribe para buscar. Si no está en la lista, escribe el "
+                                     "símbolo tal cual lo usa el mercado: LINKUSDT en cripto, "
+                                     "AMD en acciones.")
+        simbolo = catalogo.get(eleccion) or str(eleccion).upper().strip()
+    else:
+        simbolo = ss.get("facil_simbolo", "")
+        ya_contestado("Vas a mirar", simbolo, PASO_ACTIVO, "cambiar_activo")
     # Intradía con velas de 1h por decisión de Axel (11-12-2026). El motivo es que una
     # decisión a días tarda 5 días en resolverse, y así no hay forma de saber si el sistema
     # acierta antes de la presentación. Con 1h el horizonte son 12 velas: medio día.
-    tf = TEMPORALIDADES[c2.selectbox("Temporalidad", list(TEMPORALIDADES), index=1)]
-    horizonte = HORIZONTES[c3.selectbox("¿Cuánto aguantarías la operación?", list(HORIZONTES), index=0)]
+    if TECNICO:
+        c2, c3 = columnas[1], columnas[2]
+        tf = TEMPORALIDADES[c2.selectbox("Temporalidad", list(TEMPORALIDADES), index=1)]
+        horizonte = HORIZONTES[c3.selectbox("¿Cuánto aguantarías la operación?",
+                                            list(HORIZONTES), index=0)]
+    else:
+        # Los recomendados, idénticos a los `index=` de arriba: el modo no cambia la decisión.
+        tf = TEMPORALIDADES[list(TEMPORALIDADES)[1]]
+        horizonte = HORIZONTES[list(HORIZONTES)[0]]
+        if paso == PASO_ACTIVO:
+            st.caption("Miro velas de 1 hora y una operación de unas horas, que es lo "
+                       "recomendado. Si quieres elegirlo tú, cambia a **Técnico** en la barra "
+                       "de la izquierda.")
+            if st.button("Siguiente", type="primary", width="stretch", key="paso1_listo"):
+                ss["facil_mercado"] = mercado
+                ss["facil_simbolo"] = simbolo
+                ss["paso"] = PASO_NOTICIAS
+                st.rerun()
 
     # Cambiar de activo tira la noticia heredada: la de NET no vale para MRVL, y una
     # noticia pegada al activo equivocado es peor que no tener ninguna.
@@ -1115,18 +1233,41 @@ with tab_analizar:
             (f", y me traje lo que decía la noticia. Solo queda pulsar Analizar."
              if heredada[1] else ". Solo queda pulsar Analizar."))
 
-    aviso_mercado(nombre_fuente)
+    if TECNICO or paso != PASO_ACTIVO:
+        aviso_mercado(nombre_fuente)
 
     # El gráfico se dibuja aquí, pero se rellena al final del script: para entonces ya se sabe si
     # hay una decisión cuyas líneas pintar encima.
-    contenedor_grafico = st.container()
+    #
+    # En fácil no aparece hasta que hay resultado. Axel lo pidió en ese orden: «al momento de
+    # que el newbie le de analizar (...) le muestra la grafica de velas». Un gráfico antes de
+    # preguntar nada es justo el bombardeo que se quería evitar.
+    contenedor_grafico = st.container() if (TECNICO or paso == PASO_RESULTADO) else None
 
     conv = ss.setdefault("conv", asistente.Conversacion())
     hay_asistente = llm.available()
     noticias_sueltas = ""
 
-    with st.expander("¿Está pasando algo? Cuéntaselo al asistente (opcional, pero mejora la "
-                     "decisión)", expanded=bool(conv.mensajes)):
+    captura = None
+
+    # ---- Pregunta 2: qué se dice de este activo ----
+    #
+    # Axel: «ya cuando el sistema le pida noticias o chismes del mercado». Antes esto era un
+    # desplegable cerrado que ponía «opcional»: nadie lo abría, así que el sistema decidía
+    # casi siempre sin el contexto que lo mejora.
+    if not TECNICO and paso == PASO_NOTICIAS:
+        pregunta(f"¿Sabes algo de {simbolo}?",
+                 "Si leíste una noticia, viste un comentario o te llegó algo por el grupo, "
+                 "pégalo aquí. Si no tienes nada, puedes analizar igual.")
+    elif not TECNICO and paso == PASO_RESULTADO:
+        ya_contestado("Vas a mirar", simbolo, PASO_ACTIVO, "cambiar_activo_r")
+        ya_contestado("Le conté", conv.texto_pegado[:70] + "..." if len(conv.texto_pegado) > 70
+                      else (conv.texto_pegado or "nada, analiza solo con el precio"),
+                      PASO_NOTICIAS, "cambiar_noticias")
+
+    if TECNICO or paso == PASO_NOTICIAS:
+      with st.expander("¿Está pasando algo? Cuéntaselo al asistente (opcional, pero mejora la "
+                       "decisión)", expanded=bool(conv.mensajes) or not TECNICO):
         if hay_asistente:
             st.caption("Pega noticias, posts, rumores, lo que sea. También **capturas, y "
                        "varias a la vez**: arrástralas todas al cuadro de abajo o selecciónalas "
@@ -1164,7 +1305,7 @@ with tab_analizar:
                                    help="Opcional. Si la subes, el motor también mira el dibujo "
                                         "de las velas.")
 
-    if hay_asistente:
+    if hay_asistente and (TECNICO or paso == PASO_NOTICIAS):
         pegado = st.chat_input(
             "Pega aquí lo que has leído, o arrastra una captura",
             accept_file="multiple", file_type=["png", "jpg", "jpeg", "webp", "gif"])
@@ -1233,7 +1374,11 @@ with tab_analizar:
             st.error("La captura del gráfico no vale: " + fuera(e))
             grafico = None
 
-    if st.button("Analizar ahora", type="primary", width="stretch", disabled=not jev_ok):
+    # En fácil el botón solo sale en la pregunta de las noticias: es lo que la cierra.
+    # En el resultado no se repite, porque ahí ya no es una pregunta sino una respuesta.
+    hay_boton = TECNICO or paso == PASO_NOTICIAS
+    if hay_boton and st.button("Analizar ahora", type="primary", width="stretch",
+                               disabled=not jev_ok):
         peticion = orq.Peticion(
             simbolo=simbolo, timeframe=tf, horizonte=horizonte, perfil=perfil,
             nombre_fuente=nombre_fuente, noticias=noticias, redes=redes,
@@ -1264,6 +1409,10 @@ with tab_analizar:
                       "debug": res.debug, "ctx": res.contexto,
                       "journal_id": res.journal_id, "traza": res.traza.como_lista(),
                       "explicacion": ""}
+
+            # Contestadas las dos preguntas: el formulario pasa a enseñar la respuesta.
+            if not TECNICO:
+                ss["paso"] = PASO_RESULTADO
 
             # El asistente cuenta el resultado. Recibe los números ya calculados: no los pide,
             # no los propone y no los puede cambiar.
@@ -1318,6 +1467,9 @@ with tab_analizar:
                         delta=f"+{d['ganancia_obj']:.2f} {quote}")
             m[3].metric("Cantidad", f"{d['cantidad']:g}", help="Cuánto comprar del activo")
             st.caption(f"Son unos {d['notional']:.2f} {quote} de los {capital:.2f} que tienes.")
+
+            if not TECNICO:
+                explicar_los_numeros(d, quote)
 
             aviso = ss.pop(f"resultado_orden_{r.get('journal_id')}", None)
             if aviso:
@@ -1468,7 +1620,8 @@ with tab_analizar:
     # Con un veto no se pintan las líneas: la pantalla dice que no pongas la orden, y un
     # gráfico con la entrada y el objetivo dibujados invita justo a lo contrario.
     pintar = mismo and not d.get("vetos")
-    dibujar_grafico(contenedor_grafico, simbolo, tf, d if pintar else None, nombre_fuente)
+    if contenedor_grafico is not None:
+        dibujar_grafico(contenedor_grafico, simbolo, tf, d if pintar else None, nombre_fuente)
 
 
 # ================= MIS OPERACIONES =================
