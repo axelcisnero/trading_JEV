@@ -46,9 +46,11 @@ def _analizar(at):
     En técnico está todo a la vez y basta con pulsar. En fácil hay que contestar la primera
     pregunta antes de que aparezca la segunda, que es justamente lo que se quería.
     """
-    siguiente = [b for b in at.button if (b.label or "") == "Siguiente"]
-    if siguiente:
-        at = siguiente[0].click().run()
+    # En newbie la primera pregunta la contesta el sistema («Busca tú en…»), pero para las
+    # pruebas se usa la salida manual, que no sale a la red ni tarda medio minuto.
+    manual = [b for b in at.button if (b.label or "") == "Mirar este"]
+    if manual:
+        at = manual[0].click().run()
     boton = next(b for b in at.button if (b.label or "").startswith("Analizar ahora"))
     return boton.click().run()
 
@@ -228,7 +230,7 @@ def test_en_facil_se_pregunta_una_cosa_cada_vez(app_en):
     """
     at = app_en("facil")
     pintado = texto(at).lower()
-    assert "¿qué quieres mirar?" in pintado
+    assert "¿qué miro hoy?" in pintado
     assert "¿sabes algo de" not in pintado, "la segunda pregunta no espera su turno"
     assert not [b for b in at.button if (b.label or "").startswith("Analizar ahora")], \
         "se puede analizar sin haber contestado la primera pregunta"
@@ -237,7 +239,7 @@ def test_en_facil_se_pregunta_una_cosa_cada_vez(app_en):
 def test_al_contestar_aparece_la_siguiente_y_la_primera_se_recoge(app_en):
     """Contestada, la pregunta deja de ocupar la pantalla y queda como una línea."""
     at = app_en("facil")
-    at = next(b for b in at.button if (b.label or "") == "Siguiente").click().run()
+    at = next(b for b in at.button if (b.label or "") == "Mirar este").click().run()
     pintado = texto(at)
     assert "¿Sabes algo de" in pintado, "no llegó la segunda pregunta"
     assert "Vas a mirar" in pintado, "la contestada no se quedó recogida"
@@ -248,8 +250,33 @@ def test_al_contestar_aparece_la_siguiente_y_la_primera_se_recoge(app_en):
 def test_en_tecnico_sigue_estando_todo_a_la_vez(app_en):
     """A quien sabe de trading no se le trocea la pantalla: la tenía entera y la conserva."""
     at = app_en("tecnico")
-    assert not [b for b in at.button if (b.label or "") == "Siguiente"]
+    assert not [b for b in at.button if (b.label or "") == "Mirar este"]
     assert [b for b in at.button if (b.label or "").startswith("Analizar ahora")]
+
+
+def test_en_newbie_el_sistema_se_ofrece_a_buscar(app_en):
+    """Axel, 29-12-2026: «deberia analizar primero antes de ponerle un stock de una vez».
+
+    Pedirle a quien no sabe de trading que elija un activo es pedirle justo lo que no sabe,
+    y como el desplegable viene con algo puesto, acaba analizando lo que le tocó.
+    """
+    at = app_en("facil")
+    buscar = [b for b in at.button if "Busca tú" in (b.label or "")]
+    assert buscar, "el sistema no se ofrece a buscar por él"
+
+
+def test_pero_quien_ya_sabe_puede_elegir_a_mano(app_en):
+    """La salida manual se queda: esperar un barrido cuando ya sabes qué quieres mirar es
+    hacerte perder el tiempo."""
+    at = app_en("facil")
+    assert [b for b in at.button if (b.label or "") == "Mirar este"]
+
+
+def test_en_tecnico_no_se_le_ofrece_buscar(app_en):
+    """A quien sabe no se le cambia la pantalla: tiene «Qué mirar» como pestaña propia."""
+    at = app_en("tecnico")
+    assert not [b for b in at.button if "Busca tú en" in (b.label or "")
+                and "newbie" in str(getattr(b, "key", ""))]
 
 
 def test_en_facil_se_explican_los_numeros_con_sus_numeros():
@@ -262,3 +289,18 @@ def test_en_facil_se_explican_los_numeros_con_sus_numeros():
                  "d['ganancia_obj']"):
         assert dato in trozo, f"la explicación no usa {dato}"
     assert "no es una promesa" in trozo.lower(), "explicar no puede sonar a garantía"
+
+
+def test_el_recuento_de_propuestas_no_infla_la_selectividad():
+    """Esto me salió mal a la primera y es de los errores caros.
+
+    Decía «de los 20 que miré, estos 14 dan señal de compra»: suena a que el 70 % del
+    mercado se puede comprar. Se criban 200 y solo los 20 mejores llegan a analizarse, así
+    que son 14 sobre 200, un 7 %. De los números que se inflan, los optimistas son los que
+    hacen perder dinero.
+    """
+    fuente = pathlib.Path("app.py").read_text(encoding="utf-8")
+    i = fuente.index("def _enseña_propuestas")
+    trozo = fuente[i:i + 2600]
+    assert "explorador.UNIVERSO" in trozo, "el recuento no menciona cuántos se miraron"
+    assert "De los {len(ex.analizados)} que miré" not in trozo

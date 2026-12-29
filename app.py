@@ -216,6 +216,122 @@ def pregunta(titulo: str, ayuda: str = "") -> None:
         st.caption(ayuda)
 
 
+def propone_que_mirar(mercado: str, catalogo: dict, nombre_fuente: str,
+                      perfil, tf: str, horizonte: str) -> str:
+    """La primera pregunta del modo newbie, contestada por el sistema.
+
+    Axel, 29-12-2026: «deberia analizar primero antes de ponerle un stock de una vez».
+
+    Pedirle a alguien que no sabe de trading que elija un activo es pedirle justo lo que no
+    sabe. Y como el desplegable viene con algo puesto, lo que acaba analizando es lo que le
+    tocó por defecto. Aquí el sistema mira el mercado, lo criba y propone, con el motivo de
+    cada propuesta.
+
+    La salida manual se queda, plegada: quien ya sabe qué quiere mirar no tiene por qué
+    esperar un barrido.
+
+    Devuelve el símbolo que haya en el selector manual, que es lo que el resto de la
+    pantalla necesita para seguir existiendo aunque todavía no se haya elegido nada.
+    """
+    ex = ss.get("propuestas")
+
+    if ex is None:
+        st.caption("Miro los activos más negociados, descarto los que no tienen nada que "
+                   "hacer y pregunto por los mejores. Tarda medio minuto.")
+        if st.button(f"Busca tú en {mercado.lower()}", type="primary", width="stretch",
+                     key="buscar_newbie"):
+            barra = st.progress(0.0, text="Empezando...")
+
+            def avanzar(etapa: str, hechos: int, total: int) -> None:
+                texto = (f"Mirando precios: {hechos} de {total}" if etapa == "cribar"
+                         else f"Preguntando por los mejores: {hechos} de {total}")
+                barra.progress(hechos / total if total else 1.0, text=texto)
+
+            try:
+                ss["propuestas"] = explorador.barrer_mercado(
+                    nombre_fuente, timeframe=tf, horizonte=horizonte, perfil=perfil,
+                    al_avanzar=avanzar)
+            finally:
+                barra.empty()
+            st.rerun()
+    else:
+        _enseña_propuestas(ex, mercado)
+
+    with st.expander("Prefiero elegirlo yo"):
+        eleccion = st.selectbox("Qué activo", list(catalogo), accept_new_options=True,
+                                key=f"activo_{mercado}",
+                                help="Escribe para buscar. Si no está en la lista, escribe el "
+                                     "símbolo tal cual lo usa el mercado.")
+        simbolo = catalogo.get(eleccion) or str(eleccion).upper().strip()
+        if st.button("Mirar este", key="paso1_manual", width="stretch"):
+            _elegido_en_newbie(simbolo, mercado)
+        return simbolo
+    return ""
+
+
+def _elegido_en_newbie(simbolo: str, mercado: str) -> None:
+    """Activo elegido: se guarda y el formulario pasa a la siguiente pregunta."""
+    ss["facil_mercado"] = mercado
+    ss["facil_simbolo"] = simbolo
+    ss["paso"] = PASO_NOTICIAS
+    st.rerun()
+
+
+def _enseña_propuestas(ex, mercado: str) -> None:
+    """Lo que salió del barrido, dicho para quien no sabe de trading.
+
+    Se enseñan POCAS. Una tabla de cuarenta filas ordenadas por puntaje es exactamente el
+    bombardeo que se quería evitar: quien no sabe no necesita el ranking, necesita saber
+    por dónde empezar.
+    """
+    if ex.error:
+        st.error(fuera(ex.error))
+        if st.button("Probar otra vez", key="reintentar_newbie"):
+            ss.pop("propuestas", None)
+            st.rerun()
+        return
+
+    buenos = [c for c in ex.analizados if c.accion == "COMPRAR"]
+    mirables = buenos or [c for c in ex.analizados if c.puntaje > 0][:3]
+
+    if not mirables:
+        st.info("Miré el mercado y hoy no hay nada que valga la pena comprar. **Eso es una "
+                "respuesta, no un fallo**: los días sin oportunidad son la mayoría, y "
+                "quedarse fuera no cuesta dinero.")
+    else:
+        # OJO CON ESTE NÚMERO, que me salió mal a la primera.
+        #
+        # Decía «de los 20 que miré, estos 14 dan señal de compra», y eso es falso de una
+        # forma peligrosa: suena a que el 70 % del mercado se puede comprar. En realidad se
+        # criban 200 y solo los 20 mejores llegan a analizarse, así que 14 sobre 200 es un
+        # 7 %. Contar solo sobre los finalistas infla la selectividad del sistema, y de los
+        # números que se inflan, los optimistas son los que hacen perder dinero.
+        mirados = explorador.UNIVERSO
+        if buenos:
+            st.success(
+                f"Miré los {mirados} más negociados, me quedé con los {len(ex.analizados)} "
+                f"que mejor pinta tenían, y de esos "
+                + ("uno da señal de compra:" if len(buenos) == 1
+                   else f"{len(buenos)} dan señal de compra:"))
+        else:
+            st.info(f"Miré los {mirados} más negociados y ninguno da señal clara de compra "
+                    "hoy. Estos son los que mejor pinta tenían, por si quieres verlos de "
+                    "cerca:")
+
+        for c in mirables[:3]:
+            with st.container(border=True):
+                st.markdown(f"**{fuera(c.nombre or c.simbolo)}** ({fuera(c.simbolo)})")
+                if c.por_que:
+                    st.caption(fuera(c.por_que))
+                if st.button(f"Mirar {c.simbolo}", key=f"prop_{c.simbolo}",
+                             type="primary" if buenos else "secondary", width="stretch"):
+                    _elegido_en_newbie(c.simbolo, mercado)
+
+    if st.button("Buscar otra vez", key="rebuscar_newbie"):
+        ss.pop("propuestas", None)
+        st.rerun()
+
+
 def en_lineas(dato, nivel: int = 0) -> str:
     """Un diccionario puesto en líneas que se leen, sin llaves ni comillas.
 
@@ -1316,10 +1432,22 @@ with tab_analizar:
     paso = ss.setdefault("paso", PASO_ACTIVO) if not TECNICO else None
 
     # ---- Pregunta 1: qué mirar ----
+    #
+    # Axel, 29-12-2026: «deberia analizar primero antes de ponerle un stock de una vez».
+    #
+    # Tenía razón y era el fallo de raíz del modo newbie: la primera pregunta le pedía
+    # elegir un activo, que es justo lo que no sabe. Y como el desplegable viene con algo
+    # puesto (Bitcoin, o Apple en acciones), quien no sabe acaba analizando lo que le tocó
+    # por defecto, no lo que tenía sentido mirar hoy.
+    #
+    # Ahora la primera pregunta la contesta el sistema: mira el mercado, lo criba y propone.
+    # Esto no es nuevo, es la pestaña «Qué mirar» de siempre; lo que cambia es que en
+    # newbie es la PUERTA y no una herramienta aparte que hay que descubrir.
     if TECNICO or paso == PASO_ACTIVO:
         if not TECNICO:
-            pregunta("¿Qué quieres mirar?",
-                     "Elige el mercado y el activo. Si no sabes cuál, deja el que viene puesto.")
+            pregunta("¿Qué miro hoy?",
+                     "No hace falta que sepas qué activo. Miro el mercado y te digo cuál "
+                     "tiene mejor pinta ahora mismo.")
         mercado = st.segmented_control("¿Qué quieres mirar?", list(ACTIVOS), default="Cripto",
                                        key="mercado",
                                        label_visibility="collapsed" if not TECNICO else "visible"
@@ -1336,9 +1464,19 @@ with tab_analizar:
     #
     # Se quedan en los valores recomendados, que son los MISMOS que traían por defecto. El
     # modo no cambia la decisión: cambia cuántas preguntas te hace antes.
-    if TECNICO or paso == PASO_ACTIVO:
-        columnas = st.columns(1 if not TECNICO else 3)
-        c1 = columnas[0]
+    # Intradía con velas de 1h por decisión de Axel (11-12-2026). El motivo es que una
+    # decisión a días tarda 5 días en resolverse, y así no hay forma de saber si el sistema
+    # acierta antes de la presentación. Con 1h el horizonte son 12 velas: medio día.
+    #
+    # En newbie se fijan aquí arriba porque el barrido los necesita antes de proponer nada.
+    # Son los MISMOS valores que traían por defecto los desplegables del modo técnico.
+    if not TECNICO:
+        tf = TEMPORALIDADES[list(TEMPORALIDADES)[1]]
+        horizonte = HORIZONTES[list(HORIZONTES)[0]]
+
+    if TECNICO:
+        columnas = st.columns(3)
+        c1, c2, c3 = columnas
         # Un solo control: la lista se escribe para buscar, y lo que no esté se escribe entero.
         eleccion = c1.selectbox("Qué activo", list(catalogo), accept_new_options=True,
                                 key=f"activo_{mercado}",
@@ -1346,30 +1484,20 @@ with tab_analizar:
                                      "símbolo tal cual lo usa el mercado: LINKUSDT en cripto, "
                                      "AMD en acciones.")
         simbolo = catalogo.get(eleccion) or str(eleccion).upper().strip()
-    else:
-        simbolo = ss.get("facil_simbolo", "")
-        ya_contestado("Vas a mirar", simbolo, PASO_ACTIVO, "cambiar_activo")
-    # Intradía con velas de 1h por decisión de Axel (11-12-2026). El motivo es que una
-    # decisión a días tarda 5 días en resolverse, y así no hay forma de saber si el sistema
-    # acierta antes de la presentación. Con 1h el horizonte son 12 velas: medio día.
-    if TECNICO:
-        c2, c3 = columnas[1], columnas[2]
         tf = TEMPORALIDADES[c2.selectbox("Temporalidad", list(TEMPORALIDADES), index=1)]
         horizonte = HORIZONTES[c3.selectbox("¿Cuánto aguantarías la operación?",
                                             list(HORIZONTES), index=0)]
+    elif paso == PASO_ACTIVO:
+        simbolo = propone_que_mirar(mercado, catalogo, nombre_fuente, perfil, tf, horizonte)
     else:
-        # Los recomendados, idénticos a los `index=` de arriba: el modo no cambia la decisión.
-        tf = TEMPORALIDADES[list(TEMPORALIDADES)[1]]
-        horizonte = HORIZONTES[list(HORIZONTES)[0]]
+        simbolo = ss.get("facil_simbolo", "")
+        ya_contestado("Vas a mirar", simbolo, PASO_ACTIVO, "cambiar_activo")
         if paso == PASO_ACTIVO:
+            # Ya no hay botón «Siguiente»: elegir un activo ES contestar la pregunta, y un
+            # paso de confirmación en medio no añade nada.
             st.caption("Miro velas de 1 hora y una operación de unas horas, que es lo "
                        "recomendado. Si quieres elegirlo tú, cambia a **Técnico** en la barra "
                        "de la izquierda.")
-            if st.button("Siguiente", type="primary", width="stretch", key="paso1_listo"):
-                ss["facil_mercado"] = mercado
-                ss["facil_simbolo"] = simbolo
-                ss["paso"] = PASO_NOTICIAS
-                st.rerun()
 
     # Cambiar de activo tira la noticia heredada: la de NET no vale para MRVL, y una
     # noticia pegada al activo equivocado es peor que no tener ninguna.
