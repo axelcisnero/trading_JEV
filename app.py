@@ -52,6 +52,12 @@ if bienvenida.hace_falta_elegir():
 
 ss = st.session_state
 
+#: En qué modo se está mirando la app. Cambia QUÉ SE ENSEÑA y nada más: el veredicto, los
+#: números y lo que se guarda en la bitácora son idénticos en los dos. Si el modo tocara algo
+#: de eso dejaría de ser una vista y pasaría a ser otra aplicación, y dos personas con el
+#: mismo análisis verían decisiones distintas.
+TECNICO = bienvenida.modo_actual() == "tecnico"
+
 def moneda_de(mercado: str) -> str:
     """En qué se cuenta el dinero en ese mercado. Con acciones no son USDT, son dólares."""
     return "USD" if mercado == "Acciones de EE. UU." else "USDT"
@@ -169,6 +175,64 @@ HACIA_DONDE = {
     "short": "Lo ve bajando",
     "no_operar": "No lo ve claro hacia ningún lado",
 }
+
+
+#: Campos del detalle técnico que identifican la herramienta. Se tapan al ENSEÑARLOS, no al
+#: guardarlos: la caché y la bitácora siguen con todo, porque ahí hacen falta para depurar.
+CAMPOS_QUE_IDENTIFICAN = ("modelo_respuesta", "archivo_cache", "model")
+
+
+def sin_identificar(dato):
+    """El detalle técnico sin el nombre de la herramienta.
+
+    Esto lo encontré mirando la pantalla, no el código: el modo técnico enseñaba «modelo
+    jev-1.14.0» y la ruta de `jev_cache/`, y los dos salen de la respuesta en vivo, no de un
+    texto que se pudiera buscar. Una prueba que solo mire el código fuente NO lo caza.
+
+    Ojo con lo que esto es: tapa el nombre en pantalla. El repositorio sigue siendo público
+    (#92), así que quien vaya a buscarlo lo encuentra igual.
+    """
+    if isinstance(dato, dict):
+        return {k: ("(oculto)" if k in CAMPOS_QUE_IDENTIFICAN else sin_identificar(v))
+                for k, v in dato.items()}
+    if isinstance(dato, list):
+        return [sin_identificar(x) for x in dato]
+    return dato
+
+
+def apuntar_como_acabo(r: dict, d: dict) -> None:
+    """«¿La hiciste?», al final del propio análisis y no en otra pestaña.
+
+    Lo que está a dos clics y una búsqueda no se apunta. Y sin resultados apuntados, el
+    tablero no puede decir nunca si el sistema funciona: se queda en «—», que es lo honesto
+    pero no sirve de nada. Esto es lo que hace que la bitácora se llene sola, de paso.
+
+    No pisa nada del evaluador automático: escribe en `resultado` y `pnl`, que son las
+    columnas de lo que Axel anota a mano.
+    """
+    hubo_niveles = d.get("entrada") and d.get("stop")
+    with st.container(border=True):
+        st.markdown("#### ¿Qué hiciste con esto?")
+        if hubo_niveles:
+            st.caption("Apúntalo aquí mismo, aunque no la hayas hecho. Es lo que permite que "
+                       "la pestaña «¿Funciona?» te diga algún día si esto te sirve de verdad: "
+                       "sin resultados apuntados se queda en «—» para siempre.")
+        else:
+            st.caption("Aquí no había nada que comprar, pero si operaste por tu cuenta "
+                       "puedes apuntarlo igual: cuenta para saber si el sistema acierta.")
+
+        with st.form(f"acabo_{r['journal_id']}"):
+            c = st.columns([2, 2, 3])
+            res = c[0].selectbox("¿Qué pasó?",
+                                 ["no la hice", "ganada", "perdida", "breakeven"],
+                                 help="«No la hice» también es un dato: dice que el sistema "
+                                      "avisó y tú decidiste no entrar.")
+            pnl = c[1].number_input("Ganaste o perdiste", value=0.0, step=0.5,
+                                    help="En negativo si perdiste. Déjalo en 0 si no la hiciste.")
+            notas = c[2].text_input("Nota para ti", placeholder="Qué harías distinto")
+            if st.form_submit_button("Apuntarlo", type="primary"):
+                journal.actualizar_resultado(int(r["journal_id"]), res, float(pnl), notas)
+                st.success(f"Apuntado en la operación Nº {r['journal_id']}.")
 
 
 def en_una_linea(d: dict, a: dict) -> str:
@@ -1330,7 +1394,10 @@ with tab_analizar:
                         v = a[k]["noul"]
                         st.progress(v, text=f"{et}: {v:.0%} ({nivel(v)})")
 
-        with st.expander("El mercado ahora", expanded=d["accion"] == "COMPRAR"):
+        # En modo técnico ya viene abierto: quien sabe de trading quiere los
+        # indicadores a la vista, no detrás de un clic.
+        with st.expander("El mercado ahora",
+                         expanded=TECNICO or d["accion"] == "COMPRAR"):
             ind = r["ind"]
             m = st.columns(4)
             m[0].metric("Precio", f"{ind['precio']:g}")
@@ -1358,13 +1425,30 @@ with tab_analizar:
                 st.caption("La CFTC no publica posicionamiento de este activo. No es que estén "
                            "igualados: es que no hay informe.")
 
-        with st.expander("Detalle técnico"):
+        # Esto ya existía plegado. En técnico se abre, y en fácil no se enseña: para quien
+        # no sabe de trading, un volcado de JSON no informa, asusta.
+        with st.expander("Detalle técnico", expanded=TECNICO):
             st.caption(f"Respuesta del motor desde "
                        f"{'la copia guardada' if r['debug']['desde_cache'] else 'la API'}"
-                       f" · modelo {r['debug']['modelo_respuesta']}"
                        f" · guardada en Mis operaciones con el número {r['journal_id']}.")
             st.json(a)
-            st.json(r["debug"])
+            st.json(sin_identificar(r["debug"]))
+
+        # ---- Y aquí mismo, si la hiciste y cómo acabó ----
+        #
+        # Axel, 28-12-2026: «más abajo le indique dónde colocar si lo hizo y si le funcionó
+        # para que el sistema vaya manteniendo la bitácora».
+        #
+        # Esto ya existía, pero en la pestaña «Mis operaciones»: había que cambiar de
+        # pestaña, buscar tu análisis en una lista y rellenar un formulario. Lo que está en
+        # otra pestaña no se apunta, y sin resultados apuntados la pestaña «¿Funciona?» se
+        # queda en «—» para siempre y el sistema nunca puede demostrar si sirve. Lo que
+        # Axel pidió desde el principio (que aprenda de sus resultados) depende de esto.
+        #
+        # Escribe en `resultado` y `pnl`, que son las columnas de lo que Axel anota a mano.
+        # Las `auto_*` del evaluador no se tocan, ni al revés: ese reparto está decidido.
+        if r.get("journal_id"):
+            apuntar_como_acabo(r, d)
 
         if r.get("traza"):
             with st.container(border=True):

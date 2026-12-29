@@ -128,7 +128,7 @@ def analizar(p: Peticion, *,
 
     # ---- 2. Analista de contexto ----
     hay_texto = bool(p.noticias or p.redes)
-    with traza.medir("Analista de contexto", "resume noticias y redes", "LLM vía OpenRouter",
+    with traza.medir("Analista de contexto", "resume noticias y redes", "asistente de texto",
                      {"noticias": p.noticias, "redes": p.redes}) as paso:
         if p.contexto_ya_hecho is not None:
             r.contexto = p.contexto_ya_hecho
@@ -151,7 +151,7 @@ def analizar(p: Peticion, *,
     r.state = _armar_state(p, r, estado)
 
     # ---- 3. Decisor ----
-    with traza.medir("Decisor", "veredicto con probabilidades", "Jev (TypeSafe)",
+    with traza.medir("Decisor", "veredicto con probabilidades", "motor de decisión",
                      {"state": r.state}) as paso:
         try:
             r.answers, r.debug = jev.ask(r.state, p.imagen, p.formato_imagen,
@@ -168,7 +168,7 @@ def analizar(p: Peticion, *,
     # ---- 4. Gestor de riesgo ----
     with traza.medir("Gestor de riesgo", "monto, stop, objetivo y topes; puede vetar", "código",
                      {"capital": p.perfil.capital, "riesgo_pct": p.perfil.riesgo_pct,
-                      "veredicto_de_jev": r.answers.get("direccion", {}).get("choice")}) as paso:
+                      "veredicto_del_motor": r.answers.get("direccion", {}).get("choice")}) as paso:
         d = dec.decidir(r.answers, r.indicadores, r.filtros, p.perfil, p.simbolo, r.tipo_activo)
         vetos = riesgo.revisar(d, df=df, timeframe=p.timeframe, estado_mercado=estado,
                                capital=p.perfil.capital,
