@@ -128,14 +128,14 @@ def _entrar():
 
 
 def pantalla_de_login():
-    st.title("Jev Trader")
+    st.title("Kanalo")
     st.write("Esta aplicación es privada. Inicia sesión con tu cuenta de Google para entrar.")
     st.button("Entrar con Google", type="primary", on_click=_entrar)
     st.caption("Solo pueden entrar las cuentas autorizadas por Axel.")
 
 
 def pantalla_sin_login_configurado():
-    st.title("Jev Trader")
+    st.title("Kanalo")
     st.error("Esta instalación exige login y no encuentro la configuración de Google.")
     st.write("La app no se abre sin puerta. Revisa `secrets.toml` en el servidor: la sección "
              "`[auth]`, el archivo montado y que el contenedor pueda leerlo. Los pasos están en "

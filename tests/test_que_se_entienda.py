@@ -188,21 +188,38 @@ def test_ninguna_pantalla_nombra_la_herramienta():
     Por eso se vigilan las pantallas y los textos que lee Axel, no el código interno.
     """
     import pathlib
-    pantallas = ["app.py", "decision.py", "dashboard.py", "estilo.py", "bienvenida.py",
-                 "GUIA.md"]
+    import re
+
+    # Antes esto era una LISTA DE ARCHIVOS escrita a mano, y se le escapó `auth.py`: la
+    # pantalla de login siguió diciendo «Jev Trader» hasta que la vi en el VPS, que es lo
+    # PRIMERO que ve cualquiera que abra la app, Axel presentando incluido.
+    #
+    # Una lista que hay que acordarse de ampliar se queda vieja sola. Ahora se miran todos
+    # los archivos y se busca el nombre DENTRO DE LO QUE SE PINTA, no en los comentarios:
+    # en el #92 quedó decidido que se vigilan las pantallas, no el código interno.
+    PINTA = re.compile(
+        r"""st\.(?:title|header|subheader|write|caption|markdown|text|info|error|warning|"""
+        r"""success|button|metric|toast|expander|tab|radio|selectbox|checkbox|"""
+        r"""text_input|number_input|form_submit_button)\s*\(\s*(["'])(.*?)\1""",
+        re.DOTALL)
+
     culpables = {}
-    for nombre in pantallas:
-        ruta = pathlib.Path(nombre)
+    for ruta in sorted(pathlib.Path(".").glob("*.py")) + [pathlib.Path("GUIA.md")]:
         if not ruta.exists():
             continue
-        lineas = [f"{nombre}:{i}" for i, l in enumerate(ruta.read_text(encoding="utf-8")
-                                                        .splitlines(), 1)
-                  # `JEV_API_KEY` sí se queda: es el nombre real de la variable y el comando
-                  # de la Ayuda tiene que funcionar. Lo que no puede quedar es la prosa.
-                  if "Jev" in l and "JEV_API_KEY" not in l]
-        if lineas:
-            culpables[nombre] = lineas
-    assert not culpables, f"volvió a aparecer: {culpables}"
+        texto = ruta.read_text(encoding="utf-8")
+        if ruta.suffix == ".md":
+            # En el manual se mira la prosa entera: ahí todo es texto que Axel lee.
+            sospechas = [l for l in texto.splitlines()
+                         if "Jev" in l and "JEV_API_KEY" not in l]
+        else:
+            # `JEV_API_KEY` sí se queda: es el nombre real de la variable y el comando de la
+            # Ayuda tiene que funcionar. Lo que no puede quedar es la prosa.
+            sospechas = [m.group(2)[:60] for m in PINTA.finditer(texto)
+                         if "Jev" in m.group(2) and "JEV_API_KEY" not in m.group(2)]
+        if sospechas:
+            culpables[ruta.name] = sospechas
+    assert not culpables, f"volvió a aparecer en pantalla: {culpables}"
 
 
 def test_la_ayuda_sigue_dando_un_comando_que_funciona():
