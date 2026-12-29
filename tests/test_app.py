@@ -103,7 +103,23 @@ def app(monkeypatch, tmp_path):
     monkeypatch.setattr("auth.login_obligatorio", lambda: False)
 
     st.cache_data.clear()
-    return AppTest.from_file(APP, default_timeout=60).run(), llamadas
+    at = AppTest.from_file(APP, default_timeout=60)
+    # Con el modo ya elegido: estas pruebas son de la app, no de la bienvenida, y sin esto
+    # la bienvenida las pararía a todas antes de dibujar nada. El portón tiene las suyas en
+    # `tests/test_bienvenida.py`.
+    at.session_state["modo"] = "facil"
+    return at.run(), llamadas
+
+
+
+def _con_modo(at, modo: str = "facil"):
+    """La app con el modo ya elegido.
+
+    Sin esto la bienvenida para la app antes de dibujar nada, y estas pruebas no son de la
+    bienvenida: esa tiene las suyas en `tests/test_bienvenida.py`.
+    """
+    at.session_state["modo"] = modo
+    return at
 
 
 def texto(at) -> str:
@@ -274,7 +290,7 @@ def test_sin_clave_de_jev_avisa_y_no_deja_analizar(monkeypatch, tmp_path):
     simular_mercados(monkeypatch)
     st.cache_data.clear()
 
-    at = AppTest.from_file(APP, default_timeout=60).run()
+    at = _con_modo(AppTest.from_file(APP, default_timeout=60)).run()
     assert not at.exception
     assert any("clave de Jev" in str(e.value) for e in at.error)
     assert _analizar_ahora(at).disabled
@@ -316,7 +332,7 @@ def app_con_login(monkeypatch, tmp_path):
     def lanzar(usuario):
         monkeypatch.setattr(st, "user", usuario)
         st.cache_data.clear()
-        return AppTest.from_file(APP, default_timeout=60).run()
+        return _con_modo(AppTest.from_file(APP, default_timeout=60)).run()
 
     return lanzar, llamadas
 
@@ -377,7 +393,7 @@ def test_sin_login_configurado_pero_obligatorio_la_app_se_cierra(monkeypatch, tm
                         lambda *a, **k: llamadas.append("mercado"))
 
     st.cache_data.clear()
-    at = AppTest.from_file(APP, default_timeout=60).run()
+    at = _con_modo(AppTest.from_file(APP, default_timeout=60)).run()
 
     assert not at.exception
     assert any("exige login" in str(e.value) for e in at.error)
@@ -980,7 +996,7 @@ def _app_con_interruptor(monkeypatch, tmp_path, encendido: bool):
     monkeypatch.setattr(st, "secrets", SecretosFalsos(falla=True))
     monkeypatch.setattr("auth.login_obligatorio", lambda: False)
     st.cache_data.clear()
-    return AppTest.from_file(APP, default_timeout=60).run()
+    return _con_modo(AppTest.from_file(APP, default_timeout=60)).run()
 
 
 def test_con_el_dinero_real_apagado_no_aparece_en_la_pantalla(monkeypatch, tmp_path):
