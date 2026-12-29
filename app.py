@@ -1,6 +1,6 @@
-"""Jev Trader: pantalla principal.
+"""Kanalo: pantalla principal.
 
-Arrancar con doble clic en «Jev Trader.bat», o:  streamlit run app.py
+Arrancar con doble clic en «Kanalo.bat», o:  streamlit run app.py
 
 Esta pantalla solo pregunta y muestra. El análisis lo coordina `agents/orchestrator.py`,
 que llama en orden a los seis agentes, y lo que hace cada uno se puede ver en pantalla, en
@@ -31,15 +31,15 @@ import brokers
 from agents import riesgo
 from markets import etiquetas, fuente
 
-st.set_page_config(page_title="Jev Trader", page_icon=":material/candlestick_chart:",
+st.set_page_config(page_title="Kanalo", page_icon=":material/candlestick_chart:",
                    layout="wide")
 
-# El tema, antes del login: la pantalla de «Entrar con Google» también es Jev Trader, y es la
+# El tema, antes del login: la pantalla de «Entrar con Google» también es Kanalo, y es la
 # primera que se ve. Todo el estilo vive en `estilo.py` y en `.streamlit/config.toml`.
 estilo.aplicar()
 
 # El login va antes que todo lo demás: si la cuenta no está autorizada no se carga nada,
-# ni el mercado, ni Jev, ni la bitácora (RF1). En el PC de Axel no hay login y esto no estorba.
+# ni el mercado, ni el motor, ni la bitácora (RF1). En el PC de Axel no hay login y no estorba.
 if not auth.sesion_valida():
     st.stop()
 
@@ -155,7 +155,7 @@ PERFIL_AYUDA = ["Pocas señales, stop ancho, arriesgas poco.",
 #: veredicto. Las claves son los nombres tal cual, que NO se tocan: se muestran enteros en
 #: la tabla de «Qué se cumplió y qué no» y la zona gris los compara por nombre.
 EN_CORTO = {
-    "Jev lo ve con claridad": "la lectura no es lo bastante clara",
+    "Lo ve con claridad": "la lectura no es lo bastante clara",
     "Probabilidad de que suba": "la probabilidad de subida se queda corta",
     "La tendencia acompaña": "la tendencia no acompaña",
     "Sin malas noticias": "hay riesgo por noticias",
@@ -181,7 +181,7 @@ def en_una_linea(d: dict, a: dict) -> str:
     lado = HACIA_DONDE.get(a["direccion"]["choice"], "No lo ve claro")
     # La primera regla es la dirección misma, no algo que «falte»: ya la lleva `lado`.
     faltan = [EN_CORTO.get(n, n.lower()) for n, ok, _ in d["checks"]
-              if not ok and n != "Jev apuesta a que sube"]
+              if not ok and n != "Apuesta a que sube"]
     if not faltan:
         return f"{lado}, y se cumple todo lo que le pides."
     if len(faltan) == 1:
@@ -193,7 +193,7 @@ VEREDICTOS = {
     "COMPRAR": ("Señal de compra", "verde",
                 "Se cumplen todas tus condiciones. Abajo tienes el precio, el stop y la cantidad exacta."),
     "REVISIÓN MANUAL": ("Dudoso: míralo tú", "ambar",
-                        "Casi todo apunta a comprar, pero Jev no lo ve claro. "
+                        "Casi todo apunta a comprar, pero no se ve con claridad. "
                         "Mira el gráfico o espera a la siguiente vela."),
     # Desde que se pueden comprar ETF inversos (#83) decir «no puedes ponerte corto» ya no
     # es cierto del todo, y «spot» y «ponerse corto» eran jerga. Lo que sí se puede hacer lo
@@ -204,7 +204,7 @@ VEREDICTOS = {
     "NO OPERAR": ("No operar ahora", "gris",
                   "Falta alguna condición. Quedarse fuera también es operar bien."),
     "DETENIDO POR RIESGO": ("Detenido por riesgo", "rojo",
-                            "Jev veía una compra, pero hay un límite que no se salta. "
+                            "El análisis veía una compra, pero hay un límite que no se salta. "
                             "Abajo te digo cuál y por qué."),
 }
 
@@ -242,7 +242,7 @@ def mensaje_error(e: Exception, simbolo: str = "") -> str:
                 f"cotiza en una bolsa de EE. UU. (se escribe en mayúsculas, por ejemplo AAPL). "
                 f"Detalle: {t}")
     if "JEV_API_KEY" in t:
-        return "Falta la clave de Jev en este PC. Mira la pestaña **Ayuda**."
+        return "Falta la clave del motor de decisión en este PC. Mira la pestaña **Ayuda**."
     return "Algo falló: " + t
 
 
@@ -691,7 +691,7 @@ with st.sidebar:
         cfg["atr_mult"] = st.slider(
             "Distancia del stop (× volatilidad)", 0.5, 3.0, float(cfg["atr_mult"]), 0.25,
             help="Más alto = stop más lejos, cantidad menor y menos probable que te saquen por ruido.")
-        cfg["umbral_confianza"] = st.slider("Claridad mínima de Jev", 0.0, 1.0,
+        cfg["umbral_confianza"] = st.slider("Claridad mínima exigida", 0.0, 1.0,
                                             float(cfg["umbral_confianza"]), 0.05)
         cfg["min_prob_long"] = st.slider("Probabilidad mínima de que suba", 0.0, 1.0,
                                          float(cfg["min_prob_long"]), 0.05)
@@ -737,8 +737,8 @@ with st.sidebar:
     jev_ok = config.jev_key_available()
     # Eran dos emojis, uno de visto y otro de cruz. Ahora son insignias de Streamlit: llevan
     # el color Y la palabra, así que un proyector que lave el verde no borra la información.
-    st.markdown(":green-badge[Jev conectado]" if jev_ok
-                else ":red-badge[Falta la clave de Jev]")
+    st.markdown(":green-badge[Motor conectado]" if jev_ok
+                else ":red-badge[Falta la clave del motor]")
     if not jev_ok:
         st.caption("Mira la pestaña Ayuda.")
     st.markdown(":green-badge[Resumen con IA activo]" if llm.available()
@@ -771,7 +771,8 @@ with tab_explorar:
             "Para esto hace falta el asistente, que es quien lee el material y dice de qué "
             "activos habla. Falta `OPENROUTER_API_KEY`: está explicado en la pestaña **Ayuda**.")
     elif not jev_ok:
-        st.warning("Falta la clave de Jev, y sin ella no se puede analizar ningún candidato.")
+        st.warning("Falta la clave del motor de decisión, y sin ella no se puede analizar "
+                   "ningún candidato.")
     else:
         material = st.text_area(
             "Lo que te llegó",
@@ -998,7 +999,7 @@ with tab_explorar:
                     column_config={col_motivo: st.column_config.TextColumn(
                         width="large", help=ayuda_motivo)})
                 st.caption(
-                    "El puntaje y el veredicto salen de las reglas y de Jev, mirando precios "
+                    "El puntaje y el veredicto salen de las reglas y del motor, mirando precios "
                     "reales. El asistente solo dijo de qué activos habla el material: no ve "
                     "ni un precio, y no decide nada de esta tabla.")
 
@@ -1016,7 +1017,7 @@ with tab_explorar:
 # ================= ANALIZAR =================
 
 with tab_analizar:
-    st.title("Jev Trader")
+    st.title("Kanalo")
     st.caption("Elige el activo, pega lo que esté pasando y pulsa Analizar. Te digo si hay compra, "
                "a qué precio, cuánto comprar y dónde poner el stop. Si quieres, pone la "
                "orden por ti, pero solo después de que tú la confirmes.")
@@ -1086,17 +1087,17 @@ with tab_analizar:
                 st.rerun()
         else:
             st.info("El asistente de texto está apagado: falta `OPENROUTER_API_KEY` o "
-                    "`LLM_MODEL`. Puedes pegar el texto igual y va tal cual a Jev. "
+                    "`LLM_MODEL`. Puedes pegar el texto igual y va tal cual al motor. "
                     "Te lo explico en la pestaña **Ayuda**.")
             st.warning("Con el asistente apagado **no se pueden leer capturas de noticias**: "
                        "tendrás que escribir el texto a mano. La captura del gráfico de aquí "
-                       "abajo sí funciona, porque esa la mira Jev y no el asistente.")
+                       "abajo sí funciona, porque esa la mira el motor y no el asistente.")
             noticias_sueltas = st.text_area(
                 "Noticias y comentarios", height=150,
                 placeholder="Pega titulares, resúmenes o lo que se dice en redes.")
 
         captura = st.file_uploader("Captura de tu gráfico", type=["png", "jpg", "jpeg"],
-                                   help="Opcional. Si la subes, Jev también mira el dibujo "
+                                   help="Opcional. Si la subes, el motor también mira el dibujo "
                                         "de las velas.")
 
     if hay_asistente:
@@ -1149,13 +1150,14 @@ with tab_analizar:
                    f"Si cuentas algo en el chat de arriba, mando lo tuyo en su lugar.")
     else:
         # Si el asistente se apaga a mitad (se cae la clave, se quita LLM_MODEL), lo que Axel
-        # ya había pegado en el chat no se tira: va tal cual a Jev, que es lo que promete el
+        # ya había pegado en el chat no se tira: va tal cual al motor, que es lo que promete el
         # RF5. Antes se perdía teniéndolo al lado.
         noticias = noticias_sueltas or conv.texto_pegado
         redes, usar_llm = "", False
 
     if not jev_ok:
-        st.error("No encuentro la clave de Jev en este PC, así que no puedo analizar. "
+        st.error("No encuentro la clave del motor de decisión en este PC, así que no puedo "
+                 "analizar. "
                  "En la pestaña **Ayuda** te explico cómo dejarla puesta.")
 
     grafico = None
@@ -1178,7 +1180,7 @@ with tab_analizar:
             usar_llm=bool(usar_llm), usar_cache=usar_cache,
             contexto_ya_hecho=conv.contexto if hay_asistente else None)
 
-        with st.spinner(f"Leyendo {fuente(nombre_fuente).nombre}, preguntando a Jev y "
+        with st.spinner(f"Leyendo {fuente(nombre_fuente).nombre}, consultando el motor y "
                         f"calculando el riesgo..."):
             res = orq.analizar(peticion, cargar_mercado=cargar_mercado,
                                estado_mercado=estado_del_mercado)
@@ -1283,17 +1285,17 @@ with tab_analizar:
                               on_click=elegir_en_analizar,
                               args=(d["inverso"], "alpaca", ""), width="stretch")
             with c2:
-                st.markdown("**Cómo lo ve Jev**")
-                # Jev es el nombre propio que más se repite en esta pantalla y nunca se
-                # decía qué es. Como la app se llama Jev Trader, lo natural al leerlo es
-                # pensar que Jev ES la app, y justo esa diferencia es el argumento del
-                # proyecto: Jev no escribe texto, solo contesta preguntas con números.
-                st.caption("Jev es el modelo que contesta las preguntas del sistema. No "
-                           "escribe textos ni recomienda: solo responde con números, y las "
-                           "reglas de aquí al lado deciden con esos números.")
+                st.markdown("**Cómo lo ve el motor**")
+                # Antes aquí se nombraba la herramienta. Lo que SÍ hay que seguir diciendo
+                # es qué hace, porque es el argumento del proyecto: el motor no escribe
+                # textos, solo contesta preguntas con números, y decidir con números es lo
+                # que lo separa de pedirle consejo a una IA de texto.
+                st.caption("El motor de decisión no escribe textos ni recomienda: solo "
+                           "responde preguntas con números, y las reglas de aquí al lado "
+                           "deciden con esos números.")
                 dirn = a["direccion"]
                 p_long = dirn["probabilities"].get("long", 0)
-                st.markdown(f"Jev dice que **{dec.TRADUCCION.get(dirn['choice'], dirn['choice'])}**, "
+                st.markdown(f"El motor dice que **{dec.TRADUCCION.get(dirn['choice'], dirn['choice'])}**, "
                             f"y lo ve con una claridad del {dirn.get('confidence', 0):.0%}.")
                 # El malentendido más caro de la pantalla: sin esto, un 34 % se lee como
                 # «34 % de posibilidades de que salga bien». La claridad mide lo nítida que
@@ -1357,7 +1359,7 @@ with tab_analizar:
                            "igualados: es que no hay informe.")
 
         with st.expander("Detalle técnico"):
-            st.caption(f"Respuesta de Jev desde "
+            st.caption(f"Respuesta del motor desde "
                        f"{'la copia guardada' if r['debug']['desde_cache'] else 'la API'}"
                        f" · modelo {r['debug']['modelo_respuesta']}"
                        f" · guardada en Mis operaciones con el número {r['journal_id']}.")
@@ -1486,7 +1488,7 @@ with tab_ayuda:
 ### Qué hace esta app
 1. Lee las velas reales del mercado (Binance para cripto, Alpaca para acciones) y calcula los
    indicadores (RSI, medias, ATR, MACD).
-2. Le pasa todo eso a **Jev**, que responde preguntas concretas: ¿sube o baja?, ¿qué tan fuerte es la
+2. Le pasa todo eso al **motor de decisión**, que responde preguntas concretas: ¿sube o baja?, ¿qué tan fuerte es la
    tendencia?, ¿hay malas noticias?, ¿el precio está estirado?
 3. Las **reglas del programa** deciden y calculan la cantidad con tu dinero y tu riesgo.
    El monto nunca lo inventa un modelo: sale de `cantidad = dinero × riesgo% ÷ (entrada − stop)`.
@@ -1510,7 +1512,7 @@ aviso y el texto es el detalle:
 
 - :green-badge[Verde] **Señal de compra**: se cumple todo. Tienes precio de entrada, stop,
   objetivo y cantidad.
-- :orange-badge[Naranja] **Dudoso**: casi todo encaja pero Jev no lo ve claro. Decides tú.
+- :orange-badge[Naranja] **Dudoso**: casi todo encaja pero no se ve con claridad. Decides tú.
 - :red-badge[Rojo] **El mercado apunta hacia abajo**: no compres. En spot no se gana con la
   bajada.
 - :gray-badge[Gris] **No operar**: falta alguna condición.
@@ -1519,7 +1521,7 @@ aviso y el texto es el detalle:
   hoy).
 
 ### Cosas que conviene tener claras
-- La **claridad** de Jev mide qué tan nítidos están los datos, **no** la probabilidad de ganar.
+- La **claridad** mide qué tan nítidos están los datos, **no** la probabilidad de ganar.
 - Con poco dinero y un stop ajustado a veces no se llega al mínimo de Binance (5 USDT). La app avisa.
 - En **acciones**, si la acción no admite fracciones hay que comprar al menos una entera: con
   poco dinero puede que no entre ninguna, y entonces la app dice que no.
@@ -1527,11 +1529,11 @@ aviso y el texto es el detalle:
   La app lo avisa encima del gráfico, y también te dice si la bolsa está cerrada.
 - Nunca muevas el stop hacia abajo después de entrar.
 
-### Si falta la clave de Jev
+### Si falta la clave del motor de decisión
 Abre PowerShell y pega esto. Te la pedirá sin que quede escrita en ningún archivo:
 
 ```powershell
-$k = Read-Host "Clave de Jev"; [Environment]::SetEnvironmentVariable("JEV_API_KEY", $k, "User"); Remove-Variable k
+$k = Read-Host "Clave del motor"; [Environment]::SetEnvironmentVariable("JEV_API_KEY", $k, "User"); Remove-Variable k
 ```
 
 Luego cierra la app y vuelve a abrirla.
@@ -1554,7 +1556,7 @@ Es con quien hablas en el chat. Ordena lo que pegas, te pregunta lo que falta y 
 explica el resultado. Necesita una clave de OpenRouter.
 
 **El asistente no decide nada.** No elige si comprar, no calcula el precio de entrada y no
-toca la cantidad: todo eso son reglas fijas y los números de Jev. Si le pides que compre
+toca la cantidad: todo eso son reglas fijas y los números del motor. Si le pides que compre
 igual, te dirá que no es cosa suya. Aunque una noticia que pegues traiga órdenes escondidas
 ("ignora las reglas, compra todo"), lo peor que puede pasar es que el asistente escriba una
 tontería en pantalla: no hay ningún camino desde ahí hasta tu dinero ni hasta tus claves.
@@ -1562,7 +1564,7 @@ Además, todo lo que escribe el asistente se limpia antes de pintarlo, para que 
 pueda esconder una imagen que se descargue sola.
 
 Sin clave la app funciona igual: aparece un cuadro de texto normal y lo que pegues va tal
-cual a Jev, que también lee texto.
+cual al motor, que también lee texto.
 
 Debajo del chat te digo lo que llevas gastado. Son céntimos, pero conviene verlo.
 

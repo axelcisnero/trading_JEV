@@ -1,6 +1,6 @@
 @echo off
-rem Abre Jev Trader. Doble clic aqui y listo.
-title Jev Trader
+rem Abre Kanalo. Doble clic aqui y listo.
+title Kanalo
 cd /d "%~dp0"
 
 where python >nul 2>&1
@@ -30,7 +30,7 @@ if not exist "%USERPROFILE%\.streamlit\credentials.toml" (
 )
 
 echo.
-echo Abriendo Jev Trader en tu navegador...
+echo Abriendo Kanalo en tu navegador...
 echo Para cerrarlo, cierra esta ventana negra.
 echo.
 .venv\Scripts\python.exe -m streamlit run app.py

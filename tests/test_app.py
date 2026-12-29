@@ -150,7 +150,7 @@ def _analizar_ahora(at):
 def test_la_app_arranca_sin_errores(app):
     at, _ = app
     assert not at.exception
-    assert any("Jev Trader" in str(t.value) for t in at.title)
+    assert any("Kanalo" in str(t.value) for t in at.title)
     assert not at.error, [e.value for e in at.error]
 
 
@@ -292,7 +292,7 @@ def test_sin_clave_de_jev_avisa_y_no_deja_analizar(monkeypatch, tmp_path):
 
     at = _con_modo(AppTest.from_file(APP, default_timeout=60)).run()
     assert not at.exception
-    assert any("clave de Jev" in str(e.value) for e in at.error)
+    assert any("clave del motor de decisión" in str(e.value) for e in at.error)
     assert _analizar_ahora(at).disabled
 
 
@@ -365,7 +365,7 @@ def test_la_cuenta_autorizada_entra_y_puede_cerrar_sesion(app_con_login):
     at = lanzar(UsuarioFalso(is_logged_in=True, email="Axel@Gmail.com", email_verified=True))
 
     assert not at.exception
-    assert any("Jev Trader" in str(t.value) for t in at.title)
+    assert any("Kanalo" in str(t.value) for t in at.title)
     assert any("Analizar" in b.label for b in at.button)
     assert any("Cerrar sesión" in b.label for b in at.sidebar.button)
 
@@ -1415,7 +1415,7 @@ def test_leyendo_noticias_la_noticia_si_viaja(app, monkeypatch):
 def test_las_barras_que_frenan_son_las_que_bajan_el_puntaje():
     """Ata el rótulo de la pantalla al cálculo, para que no se separen nunca.
 
-    En «Cómo lo ve Jev» hay dos grupos: «mejor cuanto más llena» y «mejor cuanto más vacía».
+    En «Cómo lo ve el motor» hay dos grupos: «mejor cuanto más llena» y «mejor cuanto más vacía».
     Si alguien añade una pregunta a Jev y olvida clasificarla, su barra cae en el grupo de las
     que suman y se leerá justo al revés de lo que significa. Esto lo caza sin mirar textos:
     sube cada una, baja cada una, y comprueba si el puntaje la trata como freno.

@@ -118,9 +118,13 @@ def test_claridad_muy_baja_no_entra_en_la_zona_gris(answers_compra, indicadores,
 
 
 def test_la_zona_gris_compara_por_nombre_de_regla(answers_compra, indicadores, filtros):
-    """Si se renombra esta regla hay que actualizar la zona gris de decision.py (ver CLAUDE.md)."""
+    """Si se renombra esta regla hay que actualizar la zona gris de decision.py (ver CLAUDE.md).
+
+    Pasó de verdad al quitar el nombre de la herramienta (#92): la regla se llamaba «Jev lo
+    ve con claridad» y la comparación de la zona gris tuvo que cambiar en el mismo commit.
+    """
     d = dec.decidir(answers_compra, indicadores, filtros, perfil(), "BTCUSDT")
-    assert "Jev lo ve con claridad" in [n for n, _, _ in d["checks"]]
+    assert "Lo ve con claridad" in [n for n, _, _ in d["checks"]]
 
 
 def test_capital_bajo_no_llega_al_minimo_del_par(answers_compra, indicadores, filtros):
