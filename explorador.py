@@ -21,6 +21,7 @@ import re
 from concurrent.futures import ThreadPoolExecutor, as_completed
 from dataclasses import dataclass, field
 
+import catalogo
 import config
 import criba
 import decision as dec
@@ -55,6 +56,13 @@ _SUFIJOS_CRIPTO = ("USDT", "USDC", "BUSD")
 
 #: Un símbolo de bolsa plausible. Sirve para no salir a pedir velas de «EL BANCO CENTRAL».
 _PARECE_TICKER = re.compile(r"^[A-Z]{1,5}$")
+
+#: Palabras que delatan un fondo, un ETF o un producto apalancado o inverso. Dentro de uno
+#: de estos nombres, «bitcoin» o «s&p 500» dicen qué SIGUE el fondo, no qué es, así que el
+#: alias por trozos no puede opinar: o lo dice el catálogo del bróker, o se descarta.
+_PARECE_FONDO = re.compile(
+    r"\b(etf|etn|fund|trust|index|ishares|spdr|vanguard|invesco|direxion|proshares|"
+    r"roundhill|bear|bull|short|inverse|leveraged|[0-9]x)\b")
 
 #: Cuántas capturas van en CADA llamada al asistente. El tope de la API son 25, pero el tope
 #: de la API no es el tope del problema: con 36 capturas se hacen cinco llamadas cortas que
@@ -173,15 +181,36 @@ def resolver(nombre: str, simbolo: str, tipo: str) -> tuple[str, str]:
     if clave in ALIAS:
         return _con_fuente(ALIAS[clave])
 
+    # EL CATÁLOGO DEL BRÓKER MANDA, y va ANTES que el alias suelto de abajo.
+    #
+    # La tabla de alias acertaba el 6 % medido contra las 100 acciones más negociadas de
+    # verdad (29-12-2026): 92 de cada 100 se descartaban por no saber su símbolo. El bróker
+    # tiene esa lista, con 13 500 nombres, así que se le pregunta en vez de adivinar.
+    #
+    # El orden importa, y no por rendimiento: el alias de abajo busca por trozos, y sobre
+    # el nombre de un fondo eso resuelve AL REVÉS. Dos casos reales medidos:
+    #   «iShares Bitcoin Trust ETF» (IBIT) -> BTCUSDT, que es otro instrumento.
+    #   «Direxion Daily S&P 500 Bear 1X ETF» (SPDN) -> SPY, que es lo CONTRARIO.
+    # El segundo es el peligroso de verdad: el sistema diría «compra» mirando el índice y
+    # Axel compraría el fondo que gana cuando el índice baja.
+    del_catalogo = catalogo.simbolo_de(nombre)
+    if del_catalogo:
+        return _con_fuente(del_catalogo)
+
     # «el bitcoin», «las acciones de Apple», «Nvidia Corp»: en un grupo de trading nadie
     # escribe el nombre pelado. Se busca el alias como PALABRA ENTERA, no como trozo, para
     # que «meta» no salte dentro de «metales» ni «sol» dentro de «solamente».
     # Ojo con el nombre de estas variables: si la del bucle se llamara `simbolo`, al no
     # encontrar ningún alias se quedaría pisando el parámetro con el ÚLTIMO de la tabla, y
     # «Boeing» acabaría resuelto como QQQ. Pasó.
-    for alias, destino in ALIAS.items():
-        if re.search(rf"(?<![\w]){re.escape(alias)}(?![\w])", clave):
-            return _con_fuente(destino)
+    #
+    # Y no se aplica a nombres de fondos, por lo dicho arriba: dentro del nombre de un ETF,
+    # «bitcoin» o «s&p 500» dicen QUÉ SIGUE el fondo, no qué es. Si uno de esos no está en
+    # el catálogo, se descarta y se dice; adivinarlo es como se analiza lo contrario.
+    if not _PARECE_FONDO.search(clave):
+        for alias, destino in ALIAS.items():
+            if re.search(rf"(?<![\w]){re.escape(alias)}(?![\w])", clave):
+                return _con_fuente(destino)
 
     simbolo = _sin_acentos(simbolo or "").strip().upper()
     if not simbolo:

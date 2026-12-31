@@ -195,8 +195,18 @@ class AlpacaMarket(Market):
         Ordenar por acciones llenaría el embudo de ruido, así que se vuelve a pedir el precio
         y se reordena por dinero movido, que es lo que de verdad mide la liquidez.
         """
+        # OJO con el tope: Alpaca RECHAZA `top` mayor que 100 con un 400, no lo recorta.
+        #
+        # Antes esto pedía `limite * 3`, así que con cualquier límite por encima de 33 la
+        # llamada moría. El barrido de mercado pide 200, de modo que «Busca tú en acciones»
+        # no funcionaba NUNCA: fallaba entero antes de mirar una sola vela. Lo encontré el
+        # 29-12-2026 midiendo otra cosa, y llevaba desplegado desde que existe el barrido.
+        #
+        # Pedir 3 veces más servía para reordenar por dinero movido y quedarse con los
+        # mejores. Con el tope de la API eso ya no se puede, así que se piden los 100 que
+        # deja y se reordenan esos. Son los más activos de todas formas.
         datos = _get(DATOS, "/v1beta1/screener/stocks/most-actives",
-                     {"top": min(max(limite * 3, 100), 1000)})
+                     {"top": min(max(limite * 3, 100), 100)})
         simbolos = []
         for a in datos.get("most_actives", []):
             sim = (a.get("symbol") or "").upper()
