@@ -233,6 +233,13 @@ class Broker(ABC):
     @abstractmethod
     def _cancelar_abiertas(self, simbolo: str) -> Resultado: ...
 
+    #: ¿El take profit y el stop loss van DENTRO de la orden de compra?
+    #:
+    #: En Binance no: primero se compra y después se pone la OCO, y entre las dos cosas hay
+    #: un hueco en el que la posición está sin proteger. En Alpaca sí (bracket), así que no
+    #: hay un segundo paso que pedirle a Axel ni un hueco que vigilar.
+    salidas_van_con_la_entrada = False
+
     @abstractmethod
     def get_order(self, simbolo: str, id_broker: str) -> Resultado: ...
 

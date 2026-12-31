@@ -85,6 +85,26 @@ calcula con ella. 1,3 s. Ojo con un hueco que esto dejó a la vista: nada compru
 captura sea del activo que se está analizando, así que una captura de otra empresa entra sin
 quejarse.
 
+**Alpaca paper verificado el 31-12-2026** contra la cuenta real de papel: compra, consulta,
+cancelación, bracket que se llena, seguimiento y PnL con ejecuciones de verdad (compró a
+12,30, vendió a 12,28, −0,02 USD). La cuenta quedó plana y en 99.999,98.
+
+La prueba destapó que **Alpaca solo estaba a medias**: `get_fills` y `get_order_list` no
+estaban implementados, así que `seguimiento.py` no podía cerrar ninguna operación de papel
+y el tablero nunca habría enseñado un resultado. Y peor: ganar o perder se decidía con
+`"LIMIT_MAKER" in tipo`, que son los nombres de Binance, de modo que **una operación ganada
+en Alpaca se habría apuntado como perdida**, ensuciando el win rate. Las dos cosas
+arregladas; ahora se mira si la salida lleva precio de disparo, que distingue un stop en
+cualquier bróker.
+
+Una diferencia con Binance que conviene saber: en Alpaca el take profit y el stop loss van
+DENTRO de la orden de compra (bracket), así que no hay segundo paso ni hueco en el que la
+posición esté sin proteger. En Binance sí lo hay.
+
+Lo que NO está verificado: que una pata salte sola. El mercado no llegó al objetivo durante
+la prueba, así que el cierre por take profit o por stop está probado en su lectura (estados
+y tipos de las dos patas) pero no visto dispararse.
+
 **Binance testnet verificado el 11-12-2026**, con las claves ya en el PC: firma HMAC a la
 primera, entrada límite que se llena, OCO con sus dos patas (`/v3/orderList/oco`), el tope
 rechazando antes de salir a la red, y la cancelación. La prueba destapó que el
