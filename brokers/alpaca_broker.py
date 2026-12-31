@@ -61,6 +61,11 @@ def id_de_orden(orden: Orden, sufijo: str = "") -> str:
 
 
 class AlpacaBroker(Broker):
+    #: En Alpaca el take profit y el stop loss van DENTRO de la orden de compra (bracket),
+    #: así que no hay un segundo paso que poner ni que confirmar. Y es mejor que en Binance,
+    #: donde entre la compra y la OCO hay un hueco en el que la posición está sin proteger.
+    salidas_van_con_la_entrada = True
+
     def __init__(self, entorno: Entorno, **kw):
         super().__init__(entorno, **kw)
         self._sesion = requests.Session()
@@ -199,6 +204,74 @@ class AlpacaBroker(Broker):
         return Resultado(ok=True, id_broker=str(r.get("id", "")),
                          estado=str(r.get("status", "")), crudo=r)
 
+    def get_order_list(self, simbolo: str, id_lista: str) -> Resultado:
+        """Las dos salidas del bracket, que en Alpaca viven DENTRO de la orden de entrada.
+
+        En Binance la OCO es una orden aparte con su propio identificador. Aquí no: el take
+        profit y el stop loss son «patas» (`legs`) de la compra, así que `id_lista` es el
+        identificador de la propia entrada.
+
+        Se devuelven con la misma forma que las da Binance (una lista bajo `orders`, cada
+        una con su `orderId`) para que `seguimiento.py` no tenga que saber de qué bróker
+        vinieron.
+        """
+        try:
+            r = self._pedir("GET", f"/v2/orders/{id_lista}", params={"nested": "true"})
+        except _ErrorDeAlpaca as e:
+            if e.no_habia_nada:
+                return Resultado(ok=False, estado="no_existe", mensaje=e.mensaje)
+            raise NoPudePreguntar(e.mensaje) from e
+        except Exception as e:
+            raise NoPudePreguntar(str(e)) from e
+
+        patas = r.get("legs") or []
+        if not patas:
+            # Una entrada sin patas no es «las salidas están bien»: es que no hay salidas.
+            # Decir que no existen deja que el seguimiento avise de la posición desprotegida.
+            return Resultado(ok=False, estado="no_existe",
+                             mensaje="Esa compra no llevaba salidas dentro.")
+        return Resultado(ok=True, id_broker=str(r.get("id", "")),
+                         estado=str(r.get("status", "")),
+                         crudo={"orders": [{"orderId": p.get("id")} for p in patas],
+                                "legs": patas})
+
+    def get_fills(self, simbolo: str, id_broker: str) -> list[dict]:
+        """Las ejecuciones de una orden, de las actividades de la cuenta.
+
+        **Sobre la comisión.** Alpaca no la da por ejecución, y en acciones de EE. UU. no
+        cobra ninguna, así que va en cero. Eso NO es «no lo sé puesto a cero»: es que no la
+        hay. La diferencia importa porque el PnL alimenta el tope de pérdida diaria, y ahí
+        equivocarse por optimismo es el lado peligroso.
+
+        Por eso esto solo vale mientras el entorno sea de mentira. En una cuenta real de
+        Alpaca hay tasas regulatorias en las ventas (SEC y TAF) que no salen aquí, y darlas
+        por cero haría la pérdida más pequeña de lo que fue. Si algún día se añade un
+        entorno real de Alpaca, esto tiene que mirar las actividades de tasas antes de
+        devolver nada, y mientras tanto prefiere no contestar.
+        """
+        if self.entorno.es_real:
+            raise NoPudePreguntar(
+                "En una cuenta real de Alpaca no sé las tasas regulatorias de la venta, así "
+                "que no puedo dar el dinero exacto. Míralo en Alpaca.")
+        try:
+            actividades = self._pedir("GET", "/v2/account/activities/FILL",
+                                      params={"page_size": 100})
+        except _ErrorDeAlpaca as e:
+            raise NoPudePreguntar(e.mensaje) from e
+        except Exception as e:
+            raise NoPudePreguntar(str(e)) from e
+
+        fills = []
+        for a in (actividades or []):
+            if str(a.get("order_id") or "") != str(id_broker):
+                continue
+            fills.append({"cantidad": float(a.get("qty") or 0),
+                          "precio": float(a.get("price") or 0),
+                          "comision": 0.0,
+                          "moneda_comision": "",
+                          "compra": str(a.get("side") or "").lower().startswith("buy")})
+        return fills
+
 
 def _texto(n: float) -> str:
     return f"{n:.6f}".rstrip("0").rstrip(".") or "0"
@@ -210,6 +283,15 @@ class _ErrorDeAlpaca(Exception):
         self.codigo_http = codigo_http
         self.mensaje = str(cuerpo.get("message", ""))
         super().__init__(self.mensaje)
+
+    @property
+    def no_habia_nada(self) -> bool:
+        """404: esa orden no existe. Es distinto de «no pude preguntar».
+
+        La diferencia vale dinero: «no existe» deja seguir, y «no pude preguntar» tiene que
+        parar el seguimiento en vez de dar la operación por cerrada.
+        """
+        return self.codigo_http == 404
 
     @property
     def es_duplicada(self) -> bool:

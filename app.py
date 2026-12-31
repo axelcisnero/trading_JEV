@@ -907,6 +907,13 @@ def _segundo_paso(d: dict, r: dict, entorno, ya: dict) -> None:
                    f"tienes qué vender.")
         return
 
+    # Donde las salidas van dentro de la compra (Alpaca), no hay segundo paso que ofrecer.
+    # Enseñar un botón de «poner las salidas» cuando ya están puestas invita a duplicarlas.
+    if getattr(brokers.crear(entorno.clave), "salidas_van_con_la_entrada", False):
+        st.success("El take profit y el stop loss se pusieron a la vez que la compra, "
+                   "dentro de la misma orden. No hay un segundo paso.")
+        return
+
     enviada = ya.get("enviada") or {}
     if not enviada:
         st.warning("No tengo guardados los números con los que se mandó la compra, así que "
@@ -982,6 +989,13 @@ def _enviar(d: dict, r: dict, entorno, id_bitacora) -> None:
         # orden anterior que sí existe, y el panel volvería a ofrecer mandarla: dos compras.
         journal.anotar_orden(id_bitacora, entorno.clave, res, cliente_id,
                              enviada=dict(orden.__dict__))
+        # En Alpaca las salidas se fueron DENTRO de esta misma orden, así que se apuntan
+        # aquí. Sin esto, la bitácora se queda sin `salidas_id`, y el seguimiento lee eso
+        # como «compraste y no hay salidas puestas»: avisaría de una posición desprotegida
+        # que en realidad tiene su stop y su objetivo. Un aviso falso de ese tipo se acaba
+        # ignorando, y entonces tampoco se ve el aviso de cuando sí es verdad.
+        if getattr(broker, "salidas_van_con_la_entrada", False):
+            journal.anotar_salidas(id_bitacora, res)
     ss[f"resultado_orden_{id_bitacora}"] = {"ok": res.ok, "mensaje": res.mensaje,
                                             "estado": res.estado}
 

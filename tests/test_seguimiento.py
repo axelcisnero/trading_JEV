@@ -328,11 +328,87 @@ def test_una_cancelada_de_verdad_si_se_cierra(bitacora):
 
 
 def test_un_broker_que_no_sabe_consultar_lo_dice_sin_reventar():
-    """Alpaca no implementa estas dos. El fallback de la base usaba `entorno.nombre`, que no
-    existe, así que lanzaba AttributeError en vez de decirlo."""
+    """El que NO sepa contestar tiene que decirlo, no reventar ni inventarse una respuesta.
+
+    Alpaca ya sabe (se implementó el 31-12-2026), así que aquí se prueba la red de
+    seguridad de la clase base con un bróker que no la pisa. Sigue importando: un bróker
+    que no sepa decir cómo acabaron las salidas NO puede hacer que una operación se dé por
+    cerrada.
+    """
+    from brokers.base import Broker, NoPudePreguntar
+
+    class BrokerMudo(Broker):
+        def _comprobar_propio(self, orden): ...
+        def _enviar_entrada(self, orden): ...
+        def _enviar_salidas(self, orden): ...
+        def _cancelar_abiertas(self, simbolo): ...
+        def get_order(self, simbolo, id_broker): ...
+
     import brokers
-    from brokers.base import NoPudePreguntar
-    b = brokers.crear("alpaca_paper")
+    b = BrokerMudo(brokers.ENTORNOS["alpaca_paper"])
     for fn in (lambda: b.get_order_list("AAPL", "1"), lambda: b.get_fills("AAPL", "1")):
         with pytest.raises(NoPudePreguntar):
             fn()
+
+
+def test_en_alpaca_las_salidas_son_las_patas_de_la_compra(monkeypatch):
+    """En Binance la OCO es una orden aparte; en Alpaca son «patas» dentro de la compra.
+
+    Se devuelven con la forma que espera `seguimiento.py` para que no tenga que saber de
+    qué bróker vinieron.
+    """
+    import brokers
+    b = brokers.crear("alpaca_paper")
+    monkeypatch.setattr(b, "_pedir", lambda *a, **k: {
+        "id": "ENTRADA", "status": "filled",
+        "legs": [{"id": "TP", "type": "limit"}, {"id": "SL", "type": "stop_limit"}]})
+    r = b.get_order_list("F", "ENTRADA")
+    assert r.ok
+    assert [o["orderId"] for o in r.crudo["orders"]] == ["TP", "SL"]
+
+
+def test_una_compra_sin_patas_no_es_una_compra_protegida(monkeypatch):
+    """Si la entrada no trae salidas dentro, se dice que no existen.
+
+    Contestar «todo bien» aquí dejaría una posición sin stop ni objetivo pasando por
+    protegida, que es justo lo que el seguimiento tiene que avisar.
+    """
+    import brokers
+    b = brokers.crear("alpaca_paper")
+    monkeypatch.setattr(b, "_pedir", lambda *a, **k: {"id": "X", "status": "filled",
+                                                      "legs": []})
+    r = b.get_order_list("F", "X")
+    assert not r.ok and r.estado == "no_existe"
+
+
+def test_en_una_cuenta_real_de_alpaca_no_se_inventa_la_comision(monkeypatch):
+    """Alpaca no cobra comisión en acciones, pero en una cuenta REAL hay tasas en la venta.
+
+    Darlas por cero haría la pérdida más pequeña de lo que fue, y ese número alimenta el
+    tope de pérdida diaria, donde equivocarse por optimismo es el lado peligroso. Así que
+    mientras no se miren esas tasas, en real no se contesta.
+    """
+    import brokers
+    from brokers.base import Entorno, NoPudePreguntar
+    from brokers.alpaca_broker import AlpacaBroker
+    real = Entorno("alpaca_real_de_mentirijillas", "Alpaca REAL", True,
+                   "https://api.alpaca.markets", ("ALPACA_API_KEY", "ALPACA_API_SECRET"))
+    with pytest.raises(NoPudePreguntar):
+        AlpacaBroker(real).get_fills("F", "1")
+
+
+@pytest.mark.parametrize("crudo, es_stop, que", [
+    ({"type": "LIMIT_MAKER"}, False, "take profit de Binance"),
+    ({"type": "STOP_LOSS_LIMIT", "stopPrice": "11.5"}, True, "stop de Binance"),
+    ({"type": "limit", "limit_price": "13.52"}, False, "take profit de Alpaca"),
+    ({"type": "stop_limit", "stop_price": "11.68"}, True, "stop de Alpaca"),
+])
+def test_ganar_o_perder_no_se_decide_con_nombres_de_un_broker(crudo, es_stop, que):
+    """Esto habría apuntado como PERDIDA una operación ganada en Alpaca.
+
+    La comprobación era `"LIMIT_MAKER" in tipo or "TAKE_PROFIT" in tipo`, que son los
+    nombres de Binance. El take profit de Alpaca es de tipo `limit` a secas, así que no
+    casaba ninguno. No es un detalle de texto: ensucia el win rate, que es el número con el
+    que Axel va a decidir si opera con dinero de verdad.
+    """
+    assert sg._es_el_stop(crudo) is es_stop, que

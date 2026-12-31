@@ -131,6 +131,37 @@ def _patas(broker, simbolo: str, salidas_crudo: dict, salidas_id: str):
     return detalles, lista
 
 
+def _es_el_stop(crudo: dict) -> bool:
+    """¿La salida que saltó era el stop loss, o el objetivo?
+
+    Se mira lo que distingue a un stop en CUALQUIER bróker: que lleva precio de disparo. El
+    take profit es una orden límite normal y no lo lleva. Los nombres de tipo no sirven,
+    porque cada bróker usa los suyos (`STOP_LOSS_LIMIT` en Binance, `stop_limit` en Alpaca).
+
+    Ante la duda dice que NO era el stop, es decir, que se ganó. Puede parecer el lado
+    optimista, y lo es, pero aquí no hay dinero en juego: el PnL se calcula aparte con las
+    ejecuciones reales, así que esto solo decide la etiqueta. Y una etiqueta equivocada se
+    ve en «Mis operaciones», donde Axel la corrige a mano.
+    """
+    tipo = str(crudo.get("type") or "").upper()
+    if "STOP" in tipo:
+        return True
+    for clave in ("stopPrice", "stop_price"):
+        valor = crudo.get(clave)
+        try:
+            if valor is not None and float(valor) > 0:
+                return True
+        except (TypeError, ValueError):
+            continue
+    return False
+
+
+def _donde(broker) -> str:
+    """El nombre del sitio donde se está operando, para no decir «Binance» en Alpaca."""
+    etiqueta = getattr(getattr(broker, "entorno", None), "etiqueta", "") or "el bróker"
+    return etiqueta.split(":")[0].strip()
+
+
 def revisar_fila(broker, fila: dict) -> Seguimiento:
     """Qué pasó con la operación de una fila de la bitácora."""
     id_fila = int(fila["id"])
@@ -174,8 +205,8 @@ def revisar_fila(broker, fila: dict) -> Seguimiento:
                           str(fila["salidas_id"]))
     if patas is None:
         return Seguimiento(id_fila, EN_POSICION, crudo=entrada.crudo,
-                           detalle="Compraste y el bróker ya no encuentra las salidas. "
-                                   "Míralo en Binance: puede que las cancelaras.")
+                           detalle=f"Compraste y el bróker ya no encuentra las salidas. "
+                                   f"Míralo en {_donde(broker)}: puede que las cancelaras.")
 
     llena = next((r for r in patas if _lleno(r.estado)), None)
     if llena is None:
@@ -192,9 +223,14 @@ def revisar_fila(broker, fila: dict) -> Seguimiento:
                            detalle=f"Compraste y las salidas siguen esperando ({vivas}). "
                                    f"Todavía no ha saltado ninguna.")
 
-    # Saltó una. ¿Cuál? El take profit es LIMIT_MAKER; el stop, STOP_LOSS_LIMIT.
-    tipo = str(llena.crudo.get("type", "")).upper()
-    gano = "LIMIT_MAKER" in tipo or "TAKE_PROFIT" in tipo
+    # Saltó una. ¿Cuál? Esto NO puede decidirse con los nombres de tipo de un bróker.
+    #
+    # Antes era `"LIMIT_MAKER" in tipo or "TAKE_PROFIT" in tipo`, que son los nombres de
+    # Binance. En Alpaca el take profit es de tipo `limit` a secas, así que ninguno de los
+    # dos casaba y **una operación ganada se habría apuntado como perdida**. Eso no es un
+    # detalle de texto: ensucia el win rate, que es justo el número con el que Axel va a
+    # decidir si opera con dinero de verdad.
+    gano = not _es_el_stop(llena.crudo)
 
     try:
         compras = broker.get_fills(simbolo, str(fila["orden_id"]))
