@@ -1,0 +1,398 @@
+[
+ [
+  "State Street SPDR S&P 500 ETF Trust",
+  "SPY"
+ ],
+ [
+  "NVIDIA",
+  "NVDA"
+ ],
+ [
+  "Space Exploration Technologies",
+  "SPCX"
+ ],
+ [
+  "Micron Technology",
+  "MU"
+ ],
+ [
+  "Anthropic, PBC",
+  "ANT"
+ ],
+ [
+  "Apple",
+  "AAPL"
+ ],
+ [
+  "Invesco QQQ Trust, Series 1",
+  "QQQ"
+ ],
+ [
+  "Tesla",
+  "TSLA"
+ ],
+ [
+  "Sandisk",
+  "SNDK"
+ ],
+ [
+  "Amazon.com",
+  "AMZN"
+ ],
+ [
+  "Intel",
+  "INTC"
+ ],
+ [
+  "iShares National Muni Bond ETF",
+  "MUB"
+ ],
+ [
+  "Netflix",
+  "NFLX"
+ ],
+ [
+  "Vanguard Tax-Exempt Bond Index Fund",
+  "VTEB"
+ ],
+ [
+  "Vanguard FTSE Developed Markets ETF",
+  "VEA"
+ ],
+ [
+  "iShares Semiconductor ETF",
+  "SOXX"
+ ],
+ [
+  "Roundhill Memory ETF",
+  "DRAM"
+ ],
+ [
+  "iShares 20 Year Treasury Bond ETF",
+  "TLT"
+ ],
+ [
+  "Direxion Daily Semiconductor Bull 3X ETF",
+  "SOXL"
+ ],
+ [
+  "MP Materials",
+  "MP"
+ ],
+ [
+  "iShares Bitcoin Trust ETF Shares",
+  "IBIT"
+ ],
+ [
+  "Cisco Systems",
+  "CSCO"
+ ],
+ [
+  "CoreWeave",
+  "CRWV"
+ ],
+ [
+  "Strategy",
+  "MSTR"
+ ],
+ [
+  "Pfizer",
+  "PFE"
+ ],
+ [
+  "GraniteShares ETF Trust GraniteShares 2x Short NVDA Daily ETF",
+  "NVD"
+ ],
+ [
+  "iShares China Large-Cap ETF",
+  "FXI"
+ ],
+ [
+  "Schwab US Dividend Equity ETF",
+  "SCHD"
+ ],
+ [
+  "iShares 0-3 Month Treasury Bond ETF",
+  "SGOV"
+ ],
+ [
+  "ProShares UltraPro QQQ",
+  "TQQQ"
+ ],
+ [
+  "Direxion Daily Semiconductor Bear 3X ETF",
+  "SOXS"
+ ],
+ [
+  "IREN",
+  "IREN"
+ ],
+ [
+  "ProShares UltraPro Short QQQ",
+  "SQQQ"
+ ],
+ [
+  "Nu",
+  "NU"
+ ],
+ [
+  "Direxion Shares ETF Trust Direxion Daily TSLA Bull 2X ETF",
+  "TSLL"
+ ],
+ [
+  "USA Rare Earth",
+  "USAR"
+ ],
+ [
+  "Direxion Daily MSCI South Korea Bull 3X ETF",
+  "KORU"
+ ],
+ [
+  "American Airlines",
+  "AAL"
+ ],
+ [
+  "TeraWulf",
+  "WULF"
+ ],
+ [
+  "United States Natural Gas Fund, LP Unit",
+  "UNG"
+ ],
+ [
+  "Ford Motor",
+  "F"
+ ],
+ [
+  "Nokia",
+  "NOK"
+ ],
+ [
+  "Snap",
+  "SNAP"
+ ],
+ [
+  "Rivian Automotive",
+  "RIVN"
+ ],
+ [
+  "Hecla Mining",
+  "HL"
+ ],
+ [
+  "SoFi Technologies",
+  "SOFI"
+ ],
+ [
+  "Direxion Daily S&P 500 Bear 1X ETF",
+  "SPDN"
+ ],
+ [
+  "BitMine Immersion Technologies",
+  "BMNR"
+ ],
+ [
+  "Cipher Digital",
+  "CIFR"
+ ],
+ [
+  "IonQ",
+  "IONQ"
+ ],
+ [
+  "Ondas",
+  "ONDS"
+ ],
+ [
+  "Stellantis N.V.",
+  "STLA"
+ ],
+ [
+  "AGNC Investment",
+  "AGNC"
+ ],
+ [
+  "Grab",
+  "GRAB"
+ ],
+ [
+  "Energy Fuels",
+  "UUUU"
+ ],
+ [
+  "Critical Metals",
+  "CRML"
+ ],
+ [
+  "AMC ENTERTAINMENT",
+  "AMC"
+ ],
+ [
+  "Banco Bradesco S.A",
+  "BBD"
+ ],
+ [
+  "GraniteShares ETF Trust GraniteShares 2x Long NVDA Daily ETF",
+  "NVDL"
+ ],
+ [
+  "Archer Aviation",
+  "ACHR"
+ ],
+ [
+  "NIO",
+  "NIO"
+ ],
+ [
+  "NuScale Power",
+  "SMR"
+ ],
+ [
+  "T-REX 2X Long SNDK Daily Target ETF",
+  "SNDU"
+ ],
+ [
+  "T-REX 2X Inverse CRWV Daily Target ETF",
+  "CORD"
+ ],
+ [
+  "Eos Energy Enterprises",
+  "EOSE"
+ ],
+ [
+  "SEALSQ",
+  "LAES"
+ ],
+ [
+  "BigBear.ai",
+  "BBAI"
+ ],
+ [
+  "Trump Media & Technology",
+  "DJT"
+ ],
+ [
+  "Direxion Shares ETF Trust Direxion Daily MU Bull 2X ETF",
+  "MUU"
+ ],
+ [
+  "Xerox",
+  "XRX"
+ ],
+ [
+  "Plug Power",
+  "PLUG"
+ ],
+ [
+  "T1 Energy",
+  "TE"
+ ],
+ [
+  "Australian Oilseeds",
+  "COOT"
+ ],
+ [
+  "GoPro",
+  "GPRO"
+ ],
+ [
+  "Direxion Shares ETF Trust Direxion Daily Anthropic Bear 2X ETF",
+  "ANTD"
+ ],
+ [
+  "UWM",
+  "UWMC"
+ ],
+ [
+  "Opendoor Technologies",
+  "OPEN"
+ ],
+ [
+  "SIMPPLE",
+  "SPPL"
+ ],
+ [
+  "Hertz Global",
+  "HTZ"
+ ],
+ [
+  "China SXT Pharmaceuticals",
+  "SXTC"
+ ],
+ [
+  "Sable Offshore",
+  "SOC"
+ ],
+ [
+  "Geron",
+  "GERN"
+ ],
+ [
+  "Optimum Communications",
+  "OPTU"
+ ],
+ [
+  "Everli Global",
+  "EVRL"
+ ],
+ [
+  "Rafael",
+  "RFL"
+ ],
+ [
+  "InspireMD",
+  "NSPR"
+ ],
+ [
+  "Algorhythm",
+  "RIME"
+ ],
+ [
+  "Blue Gold",
+  "BGL"
+ ],
+ [
+  "Biddance AI Systems",
+  "BDAI"
+ ],
+ [
+  "Murano Global Investments",
+  "MRNO"
+ ],
+ [
+  "Huachen AI Parking Management Technology",
+  "HCAI"
+ ],
+ [
+  "ReTo Eco-Solutions",
+  "RETO"
+ ],
+ [
+  "TMD Energy",
+  "TMDE"
+ ],
+ [
+  "Azio AI",
+  "AZIO"
+ ],
+ [
+  "FibroBiologics",
+  "FBLG"
+ ],
+ [
+  "Hang Feng Technology Innovation",
+  "FOFO"
+ ],
+ [
+  "IM Cannabis",
+  "IMCC"
+ ],
+ [
+  "Ohmyswift",
+  "OMSW"
+ ],
+ [
+  "Alpha Modus",
+  "AMOD"
+ ]
+]
